@@ -624,6 +624,11 @@ shape PageFile
   // The Mac has no page with this id or key: a tab of that page says so.
   gone: bool
 
+// How tall an HTML document of a chat says it is (`html` row), by the id of its row.
+shape FrameHeight
+  id: string
+  height: number
+
 // What a page asks the app (docs/exact.md, Pages), checked by app.ts: a link to open, with its host. Empty for a
 // message that the app does not take.
 shape PageAsk

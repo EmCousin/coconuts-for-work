@@ -13,7 +13,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, Spend from "./shapes.contract"
+use Ack, Arranged, Change, FrameHeight, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, Spend from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -57,6 +57,8 @@ fn tabName(tab: string): string = tab == "finance" ? "Finance" : tab == "product
 // The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
 // (`pictured`). A tile draws only the picture of the theme that the screen shows.
 fn picturePath(shot: string): string = `app:/data/pictures/${shot}.png`
+// How tall the HTML document of a row is, in points: what the document said (`htmlSized`), and 360 until it says.
+fn htmlTall(heights: FrameHeight[], id: string): number = match heights.filter(h => h.id == id).at(0) { case some(h) => h.height, case none => 360 }
 fn hasWords(name: string, words: string[]): bool = not words.map(w => name.toLowerCase().includes(w)).includes(false)
 // One field of a line of the places that the bar sends (`decideGo`): a tab or a line break inside a value becomes a
 // space, so a name of two lines makes no second field or row.
@@ -251,6 +253,9 @@ component Coconut
   // scrolled out of sight: the bar then shows the title of the page. A page that never says keeps the bar of before.
   state titleTold: string[] = []
   state titleUp: string[] = []
+  // How tall each HTML document that a chat drew says it is, newest first (`htmlSized`): a row that comes back into
+  // view has its height at once.
+  state htmlHeights: FrameHeight[] = []
   // The files of the pages that showed, so a page under another page on the stack keeps its own file.
   state pagesKept: PageFile[] = []
   // The pages that the person opened on this phone, newest first (the band of Recent), and the pictures of their first
@@ -393,10 +398,12 @@ component Coconut
   // The open page as one HTML file of the Mac (GET /v1/documents/<id>/page), or of the fixture. It reads again when the
   // Mac says that a page changed, and the old file shows until the new one is ready.
   resource pageFile = openPage(pageId, mode == "live", pageRound, live.pages) when pageId != "" and mode != "pair" as shape PageFile else empty()
+  // The HTML documents of the open chat, written as files that its rows draw (drawHtml).
+  resource drawn = drawHtml(openId, mode == "live", live.version) when openId != "" and mode != "pair" as shape number else empty()
   // A file of a chat with a space agent, full screen (openFile).
   resource fileShown = openFile(fileId, mode == "live") when fileId != "" and mode != "pair" as shape PageFile else empty()
   // A chat reads its rows again for each photo that the phone kept (`media.n`), and its days in the zone of the person.
-  resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n, streaming) when openId != "" and mode != "pair" as shape Chat else empty()
+  resource chat = loadChat(time.epochAtZero, openId, mode == "live", live.version, time.utcOffset, opened, media.n, streaming, drawn) when openId != "" and mode != "pair" as shape Chat else empty()
   // The photos of the open chat come from the Mac one in each answer (`mediaRound`, see `fetchingMedia`).
   resource media = loadMedia(mediaChat, mode == "live", mediaRound) when mediaChat != "" and mode == "live" as shape Media else empty()
   // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
@@ -447,6 +454,10 @@ component Coconut
   derive scanFound = match first(scan.seen.filter(s => s.rawValue.trim().toLowerCase().startsWith("coconut://pair/"))) { case some(s) => s.rawValue, case none => "" }
   derive scanMiss = scanFound != "" ? "" : match first(scan.seen) { case some(s) => "This code is not a pairing link. Show the QR code that your Mac prints.", case none => "" }
   derive fileId = match stack(nav).filter(e => e.name == "file").at(-1) { case some(e) => e.params.id, case none => "" }
+  // The file that shows is an HTML document, drawn (openFile names the drawn copy `-h.html`): the viewer stands on the
+  // ground of a document. And it is one that an agent wrote as a message (`html` row), which shows its own title.
+  derive fileDrawn = fileShown.id == fileId and fileShown.path.endsWith("-h.html")
+  derive fileWritten = chat.messages.filter(m => m.id == fileId and m.kind == "html").length > 0
   // The one bar: the layout with Home and one field, and no tab bar. Off is the default, the tabs. Before the layout
   // is read, the phone's copy says it.
   derive oneBar = mode != "pair" and (layout.json != "" ? layout.oneBar : arrangementJson.includes("\"oneBar\":true"))
@@ -484,6 +495,9 @@ component Coconut
   // On a Mac the window draws the bars that UIKit draws on an iPhone: the tab bar, the field of Ask and the bar of a
   // screen get their own look there, and a bottom bar keeps its own space from the edge of the window.
   derive mac = page.platform == "macos"
+  // The most of an HTML document that a chat draws in its row: four screens. A longer one is cut there, and a tap
+  // opens it whole.
+  derive htmlCap = max(480, viewport.height * 4)
   // The field in use with no words: the pins show above it.
   derive barOpen = barFocus and tellDraft.trim() == ""
   // The bar out of view after a scroll down on this screen, never while its field is in use.
@@ -912,6 +926,14 @@ component Coconut
     pagesOpened = [id].concat(pagesOpened.filter(p => p != id)).slice(0, 20)
   action openFile(id: string)
     nav = push(nav, path("file", id))
+  // An HTML document of a chat says how tall it is (`coconut-height:<points>`, inlineHtml of app.ts). The document
+  // is an agent's and runs in a sandbox: the app reads a number from it and nothing else, and keeps it between 44 and
+  // 20,000 points. The row cuts it at `htmlCap`.
+  action htmlSized(id: string, data: string)
+    if data.startsWith("coconut-height:")
+      let tall = match parseNumber(data.slice(15)) { case some(h) => min(20000, max(44, ceil(h))), case none => 0 }
+      if tall > 0 and (htmlTall(htmlHeights, id) != tall or htmlHeights.filter(x => x.id == id).length == 0)
+        htmlHeights = [FrameHeight(id=id, height=tall)].concat(htmlHeights.filter(x => x.id != id)).slice(0, 60)
   action retryPage
     pageRound = pageRound + 1
   // All pages on the stack (a pin, or a sentence of the bar). It reads the Library's list again.
@@ -2423,6 +2445,35 @@ component Coconut
                                 PageCard(m=m, open=openPage(m.detail))
                               else
                                 ProcessRow(m=m)
+                          else if m.kind == "html"
+                            // An agent's message that is one HTML document, drawn in its row: a card as wide as the
+                            // words of the chat (24 points from the edges of the screen, as a photo, and at most
+                            // 45rem, which a wide window of the Mac would pass), with the corners of a photo, as tall
+                            // as the document says (`htmlSized`), with the document's own ground. The frame takes no touch, so a drag over
+                            // it scrolls the chat and never the document, and a tap anywhere on the card opens the
+                            // document full screen, where it scrolls and takes touches. Its scripts run in a sandbox
+                            // with no origin, and the file has the policy that loads nothing from the web. Until the
+                            // phone wrote the file, the row is the card of a file.
+                            column gap=2 width="100%" testId=`entry-${m.id}`
+                              if m.sender != ""
+                                SenderLine(sender=m.sender, mine=m.mine)
+                              if m.detail == ""
+                                button press=openFile(m.id) appearance="none" aria-label=`Open ${m.title}` text-align="start" testId=`open-${m.id}`
+                                  ArtifactCard(m=m)
+                              else
+                                button press=openFile(m.id) appearance="none" aria-label=`Open ${m.title} full screen` display="flex" flex-direction="column" text-align="start" align-self="stretch" max-width="45rem" border-radius=20 overflow="hidden" border-width=0.5 border-style="solid" border-color=hair() background-color="light-dark(#ffffff, #1c1c1e)" testId=`open-${m.id}`
+                                  column position="relative" width="100%"
+                                    iframe m.detail sandbox="allow-scripts" message=htmlSized(m.id) title=m.title width="100%" height=min(htmlTall(htmlHeights, m.id), htmlCap) border="none" pointer-events="none" testId=`html-frame-${m.id}`
+                                    // A document longer than the row shows: a soft shade over its last line, which
+                                    // reads on any ground that the document has.
+                                    if htmlTall(htmlHeights, m.id) > htmlCap
+                                      view position="absolute" left=0 right=0 bottom=0 height=28 background-image="linear-gradient(rgba(0,0,0,0), light-dark(rgba(0,0,0,0.14), rgba(0,0,0,0.5)))" pointer-events="none" aria-hidden=true testId=`html-cut-${m.id}`
+                                  // The foot names the document and says what a tap does.
+                                  row align-items="center" gap=8 width="100%" box-sizing="border-box" padding="10px 16px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+                                    image "symbol:document" font="-exact-subheadline" flex-shrink=0 color="-exact-secondary-label" aria-hidden=true
+                                    text m.title font="-exact-footnote" font-weight=600 line-clamp=1 flex=1 min-width=0 testId=`html-title-${m.id}`
+                                    text (htmlTall(htmlHeights, m.id) > htmlCap ? "Read the rest" : "Open") font="-exact-footnote" color=quiet() flex-shrink=0 testId=`html-open-${m.id}`
+                                    image "symbol:forward-chevron" font="-exact-caption1" flex-shrink=0 color="-exact-tertiary-label" aria-hidden=true
                           else if m.kind == "handoff"
                             HandoffRow(m=m, open=openChat(m.detail))
                           // A space agent's chat shows its typing sign; an agent of the Mac its phase and time.
@@ -2703,18 +2754,22 @@ component Coconut
                       ControlRound(first=false, d=44, still=still, keep=false, disabled=(viewAt >= viewed.length - 1), pick=showPhoto(viewAt + 1), label="Next photo", test="viewer-next")
                         image "symbol:forward-chevron" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
               // A file of a chat with a space agent, full screen: Close, its name, and a video or a sound in a player, any
-              // other file in a web view with no scripts, or why it did not open.
+              // other file in a web view with no scripts, or why it did not open. An HTML document stands on its own
+              // ground (the ground of its card in the chat), so the bar of Close and the document are one sheet. The
+              // route keeps no band over the home indicator (`-exact-safe-area`): the web view runs to the foot of the
+              // screen and scrolls its last line clear, and a player keeps the band itself. A document that an agent
+              // wrote as a message shows its own title, so the bar does not say it again; the frame keeps the name.
               if e.name == "file"
-                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="file-viewer"
-                  row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
+                column navigationKey=`${e.id}` navigationPresentation="fullscreen" -exact-safe-area="bottom" position="absolute" inset=0 display="flex" flex-direction="column" background-color=(fileDrawn ? "light-dark(#ffffff, #1c1c1e)" : ground()) color=primary() testId="file-viewer"
+                  row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=16 padding-right=16 padding-bottom=8 flex-shrink=0
                     ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Close", test="file-close")
                       image "symbol:close" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
-                    text fileShown.title role="heading" aria-level=2 flex=1 text-align="center" font-weight=600 line-clamp=1 testId="file-title"
+                    text (fileWritten ? "" : fileShown.title) role="heading" aria-level=2 flex=1 min-width=0 text-align="center" font="-exact-headline" line-clamp=1 testId="file-title"
                     view width=44 height=44
                   // A video or a sound plays in a player with its controls (openFile keeps its ending); any other file
                   // shows in the web view.
                   if fileShown.id == e.params.id and fileShown.path != "" and [".mp4", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".aac"].map(x => fileShown.path.toLowerCase().endsWith(x)).includes(true)
-                    video fileShown.path aria-label=fileShown.title autoplay=true playsinline=true controls=true object-fit="contain" flex=1 min-height=0 width="100%" testId="file-player"
+                    video fileShown.path aria-label=fileShown.title autoplay=true playsinline=true controls=true object-fit="contain" flex=1 min-height=0 width="100%" margin-bottom="var(--exact-safe-area-inset-bottom)" testId="file-player"
                   else if fileShown.id == e.params.id and fileShown.path != ""
                     iframe fileShown.path sandbox=(fileShown.path.endsWith("-h.html") ? "allow-scripts" : "") title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
                   else if fileShown.id == e.params.id and fileShown.error != ""

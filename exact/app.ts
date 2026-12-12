@@ -405,6 +405,8 @@ const build = (): State => {
       ...[['failed-payouts', 'Failed payouts by reason'], ['webhook-answers', 'Webhook answers by hour']].map(([name, caption], i) => message(`${FIXTURE_SPACE_AGENT}-p${i}`, 'photos', false, -24 * MINUTE + i * SECOND, '', {
         author: 'Juno', from: `assistant ${FIXTURE_SPACE_AGENT.slice(3)}`, photos: [{ key: `url:assets/fixture/${name}.png`, file: '', url: `assets/fixture/${name}.png`, caption, width: 1260, height: 810 }],
       })),
+      // A report that the agent wrote as one HTML document: the chat draws it in its row (FIXTURE_HTML).
+      message(`${FIXTURE_SPACE_AGENT}-h`, 'html', false, -24 * MINUTE + 30 * SECOND, 'HTML · Tap to open', { author: 'Juno', title: htmlTitle(FIXTURE_HTML) }),
       // A table of the held payouts.
       ...[
         '| Account | Held | Decision |\n| --- | --- | --- |\n| paperhouse | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
@@ -412,6 +414,7 @@ const build = (): State => {
       message(`${FIXTURE_SPACE_AGENT}-4`, 'text', false, -23 * MINUTE + 10 * SECOND, 'Three holds stand until the sellers answer. I released three, and one is in review.', { author: 'Juno' }),
     ],
   });
+  directFiles.set(`${FIXTURE_SPACE_AGENT}-h`, { path: '', name: htmlTitle(FIXTURE_HTML), html: FIXTURE_HTML });
   // A chat that the person started with the space agent, with a question of an earlier version of the app and the answer that the person tapped: plain messages now.
   const offsite = `${FIXTURE_SPACE_AGENT}-fixtureoffsite`;
   chats.set(offsite, {
@@ -806,6 +809,48 @@ let drafting = true;
 const SPACE_PAGE = 50;
 // The fixture's space agent, by the id that `openDirect` opens for the space bot ID `t-acme-juno`.
 const FIXTURE_SPACE_AGENT = 'dm-t-acme-juno';
+// The HTML document of the fixture: a small report with its own styles, light and dark.
+const FIXTURE_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Refunds this week</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1c1c1e; --quiet: #6e6e73; --line: #e5e5ea; --ground: #ffffff; --up: #1a7f37; --down: #c62828; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f2f2f7; --quiet: #98989f; --line: #38383a; --ground: #1c1c1e; --up: #4cc26a; --down: #ff6b6b; } }
+  body { margin: 0; padding: 16px; font: 15px/1.4 -apple-system, system-ui, sans-serif; color: var(--ink); background: var(--ground); }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  p { margin: 0 0 14px; color: var(--quiet); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--quiet); margin: 18px 0 6px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 600; color: var(--quiet); font-size: 13px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+</style>
+</head>
+<body>
+<h1>Refunds this week</h1>
+<p>Monday to Friday, against the week before.</p>
+<h2>By day</h2>
+<table>
+<tr><th>Day</th><th>Refunds</th><th>Amount</th><th>Change</th></tr>
+<tr><td>Monday</td><td>12</td><td>$418</td><td class="up">−8%</td></tr>
+<tr><td>Tuesday</td><td>9</td><td>$301</td><td class="up">−21%</td></tr>
+<tr><td>Wednesday</td><td>14</td><td>$512</td><td class="down">+6%</td></tr>
+<tr><td>Thursday</td><td>11</td><td>$377</td><td class="up">−3%</td></tr>
+<tr><td>Friday</td><td>31</td><td>$1,204</td><td class="down">+164%</td></tr>
+</table>
+<h2>By reason</h2>
+<table>
+<tr><th>Reason</th><th>Refunds</th><th>Share</th></tr>
+<tr><td>Charged twice</td><td>22</td><td>29%</td></tr>
+<tr><td>Did not want it</td><td>19</td><td>25%</td></tr>
+<tr><td>File did not open</td><td>17</td><td>22%</td></tr>
+<tr><td>Other</td><td>19</td><td>25%</td></tr>
+</table>
+</body>
+</html>`;
 // The fixture's group chat: `dm-g-<room>-<group>`, as a group chat of the Mac.
 const FIXTURE_GROUP = 'dm-g-acme-launch';
 // A chat with a space agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
@@ -1071,8 +1116,10 @@ const htmlTitle = (html: string): string => {
   return t === '' ? 'HTML' : t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 };
 // The HTML that the file viewer draws: the document with a policy before all else that lets it load nothing from the
-// web (its styles, scripts, pictures and fonts are its own, inline or `data:`), so opening it tells no server. The
-// viewer runs its scripts in a sandbox with no origin, as a page of the Library.
+// web (its styles, scripts, pictures and fonts are its own, inline or `data:`). The viewer runs its scripts in a
+// sandbox with no origin, as a page of the Library. The policy does not stop the document from moving its own frame to
+// a web address (a `<meta http-equiv="refresh">` or a script that sets `location`): such a document can still tell a
+// server that it was opened.
 const HTML_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:">`;
 const HTML_VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 const safeHtml = (html: string): string => {
@@ -1082,6 +1129,28 @@ const safeHtml = (html: string): string => {
   return `${doctype || '<!doctype html>'}\n${HTML_POLICY}${viewport}\n${rest}`;
 };
 const HTML_NAME = /\.x?html?$/i;
+// The copy that a chat draws in the row of the message (`html` row): the same document under the same policy, which
+// never scrolls by itself (the chat scrolls) and tells the app how tall it is, at once and each time its height
+// changes. A frame cannot measure its guest, and the guest runs in a sandbox with no origin, so it says its height in
+// a message (`htmlSized` of the view), which is all that the app reads from it.
+const HTML_HEIGHT = 'coconut-height:';
+const HTML_INLINE = `<style>html{overflow:hidden}</style>`;
+const HTML_TELLS = `<script>(function(){var last=0;function tell(){var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d.getBoundingClientRect().height,b?b.scrollHeight:0));if(h>0&&h!==last){last=h;parent.postMessage('${HTML_HEIGHT}'+h,'*')}}addEventListener('load',tell);addEventListener('resize',tell);if(window.ResizeObserver)new ResizeObserver(tell).observe(document.documentElement)})()</script>`;
+const inlineHtml = (html: string): string => {
+  const safe = safeHtml(html);
+  const head = safe.indexOf('\n', safe.indexOf(HTML_POLICY)) + 1;
+  return `${safe.slice(0, head)}${HTML_INLINE}\n${safe.slice(head)}\n${HTML_TELLS}`;
+};
+// The inline copy of each `html` row that the phone wrote, by the id of its row: its file, and the document that the
+// file holds, so a message whose words changed is written again under another name (drawHtml).
+const htmlDrawn = new Map<string, { path: string; html: string }>();
+let htmlCount = 0;
+// A short name for the words of a document (FNV-1a), for the name of its inline copy.
+const htmlMark = (html: string): string => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < html.length; i++) h = Math.imul(h ^ html.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36);
+};
 
 const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   const id = `${d.id}-${m.id}`;
@@ -1097,12 +1166,13 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   if (photo && photo.address.startsWith('https:')) {
     return message(id, 'photos', false, at, '', { author: d.name, entry: m.id, photos: [photoRef(photo.address, photo.caption)], from: `assistant ${d.other}` });
   }
-  // An agent's message that is an HTML document: a card that opens it drawn (openFile).
+  // An agent's message that is an HTML document: the chat draws it in its row (drawHtml), and a tap opens it full
+  // screen (openFile).
   const html = mine || m.card ? null : htmlIn(m.text);
   if (html !== null) {
     const title = htmlTitle(html);
     directFiles.set(id, { path: '', name: title, html });
-    return message(id, 'artifact', false, at, 'HTML · Tap to open', { author: d.group ? m.writer_name ?? '' : d.name, entry: m.id, title, ...quote });
+    return message(id, 'html', false, at, 'HTML · Tap to open', { author: d.group ? m.writer_name ?? '' : d.name, entry: m.id, title, ...quote });
   }
   // A message of a group chat names its writer.
   return message(id, 'text', mine, at, m.text, { author: mine ? '' : d.group ? m.writer_name ?? '' : d.name, entry: m.id, ...quote });
@@ -4042,21 +4112,47 @@ const sources: Sources = {
     }
   },
 
+  // The HTML documents of the open chat, each written once as its inline copy (`inlineHtml`), so the row of its message
+  // has a file to draw. It answers the count of the copies written so far, which loadChat reads again on. A copy that
+  // does not write leaves its row the card that opens the document full screen.
+  drawHtml: async ([id, live, _version], _store, storage): Promise<number> => {
+    useLive = live;
+    for (const m of ensure().chats.get(id)?.messages ?? []) {
+      const html = m.kind === 'html' ? directFiles.get(m.id)?.html : undefined;
+      if (html === undefined || htmlDrawn.get(m.id)?.html === html) continue;
+      const path = `${FILES}/${pairs}-${m.id.replace(/[^A-Za-z0-9-]/g, '')}-${htmlMark(html)}-hi.html`;
+      try {
+        if (!(await storage.fs.stat(path).then(() => true, () => false))) {
+          await makeFolder(storage, UPLOADS);
+          await makeFolder(storage, FILES);
+          await storage.fs.atomicWriteFile(path, new TextEncoder().encode(inlineHtml(html)));
+        }
+        htmlDrawn.set(m.id, { path, html });
+        htmlCount += 1;
+      } catch {
+        // The row stays a card.
+      }
+    }
+    return htmlCount;
+  },
+
   // A file of a chat with a space agent, full screen: the phone reads it from the Mac once, keeps it with the extension
   // of its name, so the web view knows its type. A PDF or a picture shows as itself, and an HTML file (or an agent's
-  // message that is an HTML document) drawn, with the policy of `safeHtml`, so opening it tells no server. Every other
-  // file shows as its text.
+  // message that is an HTML document) drawn, with the policy of `safeHtml`, so it loads nothing from the web (but see
+  // safeHtml: it can still move its own frame). Every other file shows as its text.
   openFile: async ([id, live], _store, storage): Promise<PageFile> => {
     useLive = live;
     const file = directFiles.get(id);
-    if (!live || !file) return pageFailed(id, file?.name ?? '', 'This file is not on this phone.');
+    // A document that an agent wrote as a message is on the phone already, also in the fixture.
+    if (!file || (!live && file.html === undefined)) return pageFailed(id, file?.name ?? '', 'This file is not on this phone.');
     // The name starts with the count of pairings, so a copy of an earlier pairing is never read. A file that the phone
     // keeps opens with no connection; only a file that it does not keep needs the Mac.
     const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? '';
     // A video or a sound keeps its own ending, so the file viewer plays it and does not show its bytes as text.
     const html = file.html !== undefined || HTML_NAME.test(file.name);
     // `-h` names the drawn copy, so a copy that an older build kept as text is never read as HTML.
-    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${html ? '-h.html' : /^\.(pdf|png|jpe?g|gif|heic|webp|mp4|mov|m4v|mp3|m4a|wav|aac)$/.test(ext) ? ext : '.txt'}`;
+    // A document that an agent wrote as a message is named by its words too, so an edited message never opens an old copy.
+    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${file.html !== undefined ? `-${htmlMark(file.html)}` : ''}${html ? '-h.html' : /^\.(pdf|png|jpe?g|gif|heic|webp|mp4|mov|m4v|mp3|m4a|wav|aac)$/.test(ext) ? ext : '.txt'}`;
     try {
       if (!(await storage.fs.stat(path).then(() => true, () => false))) {
         let body: Uint8Array;
@@ -4207,7 +4303,7 @@ const sources: Sources = {
     return done;
   },
 
-  loadChat: ([zero, id, live, _version, offset, opened, _media, drafts]): Chat => {
+  loadChat: ([zero, id, live, _version, offset, opened, _media, drafts, _drawn]): Chat => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
@@ -4252,7 +4348,8 @@ const sources: Sources = {
         const plain = (k: string): boolean => k === 'text' || k === 'photos' || k === 'activity';
         const follows = !stamped && !!last && last.mine === m.mine && plain(last.kind) && plain(m.kind);
         lines.push({
-          id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.detail,
+          // An `html` row names the file of its inline copy once the phone wrote it (drawHtml).
+          id: m.id, kind: m.kind, mine: m.mine, author: m.author, at: time, title: m.title, body: m.body, detail: m.kind === 'html' ? htmlDrawn.get(m.id)?.path ?? '' : m.detail,
           failed: m.failed, startsDay: day !== lastDay, stamped, follows, tail: true, newLine: read && !m.mine,
           sender: m.sender, quote: m.quote, quoteAuthor: m.quoteAuthor, photos, quoteRow, quotePhotos,
           aboutKey: m.aboutKey ?? '', streaming: m.streaming === true,

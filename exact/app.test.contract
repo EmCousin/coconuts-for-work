@@ -439,6 +439,30 @@ test "a chat shows the page and the photo that a message is about"
   clock data
   expect tree has "page-pin-preview-summary"
 
+// An agent's message that is one HTML document is drawn in its row: a frame with the file that the app wrote for it,
+// and a foot with the title of the document. A tap opens the document in the file viewer.
+test "a chat draws an agent's HTML document in its row, and a tap opens it full screen"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-t-acme-juno"
+  clock settle
+  clock data
+  expect tree has "entry-dm-t-acme-juno-h"
+  expect tree has "html-frame-dm-t-acme-juno-h"
+  expect text "html-title-dm-t-acme-juno-h" == "Refunds this week"
+  expect text "html-open-dm-t-acme-juno-h" == "Open"
+  expect tree missing "html-cut-dm-t-acme-juno-h"
+  expect tree missing "artifact-dm-t-acme-juno-h"
+  tap "open-dm-t-acme-juno-h"
+  clock settle
+  clock data
+  // The document shows its own title, so the bar of the viewer does not say it again.
+  expect text "file-title" == ""
+  expect tree has "file-frame"
+
 // Streaming: the words that an agent still writes show in the chat, and Settings turns them off for this app.
 test "a reply shows while the agent writes it, and Streaming off in Settings hides it"
   stored fixture true
