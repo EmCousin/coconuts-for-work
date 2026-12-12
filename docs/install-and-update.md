@@ -36,6 +36,7 @@ A Mac with no person at it can join a space from a message, as `coconuts member 
 | `coconuts chat [--space <name or ID>] [--json]` | With the phones on: prints each group chat of the space, with its ID, its members and its agent. |
 | `coconuts chat create <name> --creator <member> --with <member>[,<member>]... [--agent <name>] [--space <name or ID>]` | Makes a group chat of phone members, as the member after `--creator` would on the phone ([the team log](team-log.md#group-chats-of-phone-members)). Without `--agent`, the chat has no agent. |
 | `coconuts spend [--days <N>] [--json]` | Prints the spend of the agents of this Mac as JSON. |
+| `coconuts spend --by hour\|day\|agent\|chat\|model\|kind\|turn [--range day\|week\|month] [--tz <minutes>] [--json]` | Prints the spend over time as a table: by hour or by day, or the same turns by agent, chat, model or kind of token, or the dearest turns. With `--json`, one object. |
 | `coconuts space leave --confirm <name of the space> [--space <name or ID>] [--json]` | Leaves the space, and deletes its copy and its keys on this Mac. The name after `--confirm` chooses the space; `--space <ID>` is necessary only when two spaces of this Mac have the same name. Without `--confirm`, it prints what a leave does and the exact command for each space. |
 
 - The invite link is a secret. The tool reads it only from standard input, and no output of the tool has it. In a terminal, the tool asks for the link and does not show it.

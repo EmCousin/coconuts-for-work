@@ -206,6 +206,11 @@ The service keeps one row of `turn_usage` for each turn that has tokens or a cos
   the change since the last row of that session (`usage.record_turn_usage`).
 - `coconuts spend` (`GET /v1/agents/usage`, `usage.usage_summary`) gives the spend of the last days, by agent, model,
   day and starter. Each member of a space of the Mac can see it: this is the owner's decision (2026-12-06).
+- `coconuts spend --by <part>` (`GET /v1/agents/spend?range=day|week|month&tz=<minutes>`, `spend.spend_report`) gives
+  the spend over time: the hours of today or the days of a week or a month, with the period before, a pace, and the
+  same turns by agent, chat, model and kind of token, with the dearest turns. The phone of a member reads the same
+  sums for its space (`GET /v1/team/rooms/<room>/spend`, docs/team-log.md): the section AI spend of Finance. A chat
+  of another member has no title in either answer.
 
 A row without a cost gets an estimate when a report reads it (`usage.priced`), never in the table. The tokens are
 facts, and prices change.

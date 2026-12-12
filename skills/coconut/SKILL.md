@@ -1,7 +1,7 @@
 ---
 name: coconut
 description: Update, pair, repair, and join spaces with Coconuts. Pages, issues, routines and usage.
-version: 1.9.0
+version: 1.10.0
 author: Coconuts
 platforms: [macos]
 metadata:
@@ -71,7 +71,7 @@ Each command is one noun, then a verb: `coconuts space join`. The noun alone lis
 | Copy the skills of Coconuts into the agent folder | `coconuts skills install` |
 | Give the agent the key of a model, read from standard input | `coconuts agent key --stdin` |
 | Show `gh`, its account and the repository of the space, or set the repository | `coconuts github status`, `coconuts github use <owner>/<name>` |
-| Read or record the usage of the agents | `coconuts spend`, `coconuts usage record` |
+| Read or record the usage of the agents | `coconuts spend`, `coconuts spend --by hour\|day\|agent\|chat\|model\|kind\|turn`, `coconuts usage record` |
 
 Each command whose result you read takes `--json` and then prints one JSON object: read its fields, not the lines for a person (`references/cli.md`, "JSON results"). A failure prints its line on standard error and exits with a status that is not 0.
 

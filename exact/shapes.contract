@@ -225,6 +225,69 @@ shape Cost
   parts: CostPart[]
   hint: string
 
+// The AI spend of the space (the owner, 2026-12-12), as Finance shows it near its top and as its detail lists it
+// (`GET /v1/team/rooms/<room>/spend`, backend/coconut/spend.py). The Mac does the sums; app.ts writes the words.
+// One bar of the chart: an hour of today or a day. `fraction` is its height from 0 to 1 against the tallest bar of the
+// chart, `before` the same for the same hour or day of the period before, `ahead` is true for a time that has not
+// come, and `label` says the time and the amount to VoiceOver.
+shape SpendBar
+  key: string
+  fraction: number
+  before: number
+  ahead: bool
+  label: string
+
+// One row of a breakdown: an agent, a chat, a model or a kind of token. `cost` is the dollars, or "No price" when no
+// turn of the row has a price; `share` is its percent of the spend ("" without one) and `fraction` the same from 0
+// to 1; `detail` is the gray line under the name; `chat` is the chat that a tap opens ("" for none).
+shape SpendRow
+  key: string
+  name: string
+  detail: string
+  cost: string
+  share: string
+  fraction: number
+  chat: string
+
+// One of the dearest turns: where it ran, the model with how long it took and when, its cost with the parts that the
+// Cost sheet of a chat shows, and the chat that the sheet offers to open ("" for none).
+shape SpendTurn
+  key: string
+  name: string
+  detail: string
+  cost: string
+  estimated: bool
+  parts: CostPart[]
+  hint: string
+  chat: string
+
+// `state` is "" until the first answer, then "ready", "off" (a Mac that has no such route: Finance shows no section)
+// or "error" (`error` says why). `range` is day, week or month. `total` is the dollars of the range, `change` the
+// line against the period before ("" without one), `pace` the projection, `estimate` and `noPrice` the two lines of
+// honesty ("" when they do not apply), `zone` whose days these are. `lines` are the two or three lines on what drives
+// the spend. `axis` are the labels under the chart, from the left. `empty` is true when the range has no turn.
+shape Spend
+  state: string
+  range: string
+  error: string
+  empty: bool
+  total: string
+  summary: string
+  change: string
+  pace: string
+  estimate: string
+  noPrice: string
+  zone: string
+  lines: string[]
+  bars: SpendBar[]
+  axis: string[]
+  agents: SpendRow[]
+  chats: SpendRow[]
+  moreChats: string
+  models: SpendRow[]
+  kinds: SpendRow[]
+  turns: SpendTurn[]
+
 shape Turn
   running: bool
   startedAt: number

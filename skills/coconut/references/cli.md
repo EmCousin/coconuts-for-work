@@ -46,6 +46,7 @@ Each command whose result you read takes `--json`. It then prints one JSON objec
 | `coconuts github use <owner>/<name> [--folder <agent folder>] [--json]` | Writes the repository of the work of the space into `github.json` of the agent folder. `--folder` can name only the folder of the agent of this Mac. |
 | `coconuts usage record --agent <name or ID> ...` | Records the usage of one run that Coconuts did not get from the harness. See below. |
 | `coconuts spend [--days <N>] [--json]` | Prints the spend of the agents of this Mac for the last N days (1 to 42, 7 by default) as JSON, with and without `--json`. See `references/spend-page.md`. |
+| `coconuts spend --by hour\|day\|agent\|chat\|model\|kind\|turn [--range day\|week\|month] [--tz <minutes>] [--json]` | Prints the spend over time as a table: the total with its change against the period before, its estimate and its pace (a projection), then the hours of today (`--by hour`), the days of the last 7 or 30 days (`--by day`), or the same turns by agent, chat, model or kind of token, or the dearest turns (`--by turn`). The range is `day`, or `week` for `--by day`; `--range` alone prints the hours or the days. A day follows the clock of the Mac, or the clock `--tz` minutes east of UTC. A turn without a price is "no price", never $0. Use it to find what to change: a chat that pays mostly for cache writes, a model that is dear for its share of the turns. With `--json`, the one object of the service (`GET /v1/agents/spend`). |
 | `coconuts page save --home <agent folder> --key <key> --title <title> [--format markdown\|html] [--summary <text>] --audience team --file <path or -> [--json]` | Saves a page of the Library. See below. |
 | `coconuts page delete --home <agent folder> --key <key> [--json]` | Deletes the page of the key with all its versions. A key with no page changes nothing. |
 | `coconuts version [--json]` | Prints the version of Coconut.app. With `--json`: `version` and `build`. |
@@ -85,6 +86,7 @@ With `--json`, a command prints one JSON object. Read the fields below, not the 
 | `github use` | `repository`, `file` (the path of `github.json`). |
 | `usage record` | The answer of the service: `recorded`, `name`. |
 | `spend`, `page read` | The answer of the service. These two print JSON with and without `--json`. |
+| `spend --by`, `spend --range` | The answer of the service: `range`, `bucket`, `utc_offset_minutes`, `start`, `end`, `now`, `total` (`cost_usd`, `known_usd`, `estimated_usd`, `turns`, `tokens`, `no_price_turns`, `no_price_tokens`, `before_usd`, `before_to_now_usd`, `change`, `pace`), `buckets`, `agents`, `chats`, `chat_count`, `models`, `kinds`, `work`, `turns`. A chat of a member has `member_name` and no title. |
 | `page save`, `page delete` | The answer of the service: `status`, and for a save `version` and `notes`. |
 | `version` | `version`, `build`. |
 

@@ -45,7 +45,8 @@ to its harness agent sets it to true. While it is true, the `bot` entry of the a
 the agent after `@`. A change of `chat` writes the entry again in each space of the agent at the next pass.
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
 - `POST /v1/agents/<name or ID>/usage` for `coconuts usage record` (usage.record_outside_run), and
-  `GET /v1/agents/usage` for `coconuts spend` (usage.usage_summary). Coconuts opens no agent folder here, so the
+  `GET /v1/agents/usage` for `coconuts spend` (usage.usage_summary), with `GET /v1/agents/spend` for
+  `coconuts spend --range` (spend.spend_report). Coconuts opens no agent folder here, so the
   spend of an agent is its rows of the usage record. `GET /v1/agents` stays refused: the agents of this Mac are in
   `GET /v1/team/bots`.
 - `POST /v1/gateway/poll`, `/v1/gateway/events`, `/v1/gateway/messages` and `/v1/gateway/files` for the team adapter.
@@ -75,6 +76,7 @@ from .team_phone_people import TeamPhonePeople
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
+from .spend import Spend
 from .usage import Usage, open_turn_usage
 from .team_turns import SAID, SAY_FAILED, TeamTurns, parse_chat, parts
 
@@ -151,7 +153,7 @@ def code_version(project: Path) -> str | None:
 
 
 class Service(TeamGroups, TeamPhonePush, TeamPhoneFiles, TeamPhonePages, TeamPhonePeople,
-              TeamPhones, TeamTurns, Documents, Team, Usage):
+              TeamPhones, TeamTurns, Documents, Team, Usage, Spend):
     """The one service object. server.Handler serves it with Handler._service_routes."""
 
     # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).

@@ -233,6 +233,121 @@ test "a chat shows what each reply and the whole chat cost, and a tap says what 
   expect text "cost-chat-total" == "$0.96"
   expect text "cost-estimate" == "An estimate from list prices."
 
+// The owner, 2026-12-12: "add daily hourly etc ai spend with some nuance and tap for more details", near the top of
+// Finance. The section shows what the agents of the space cost today against yesterday at this time, the hours of
+// today as bars, and what drives the spend. The fixture is a Thursday at 2:36 PM whatever the clock of the test says.
+test "Finance shows the AI spend of today near its top, with what drives it"
+  stored fixture true
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect tree has "spend"
+  expect text "spend-heading" == "AI spend"
+  expect text "spend-total" == "$12.48"
+  expect text "spend-change" == "21% less than yesterday at this time"
+  expect text "spend-line-0" == "40% went to what the agents wrote"
+  expect text "spend-line-1" == "Juno · $9.36 · 90 turns"
+  expect text "spend-line-2" == "Claude Fable 5.2: 58% of the spend in 12% of the turns"
+  expect tree has "spend-bars"
+  expect tree has "tab-page-frame"
+  // Product and Support have no such section.
+  tap "tab-product"
+  clock settle
+  clock data
+  clock settle
+  expect tree missing "spend"
+
+test "the AI spend changes its range to a week and a month"
+  stored fixture true
+  clock data
+  clock settle
+  clock data
+  clock settle
+  tap "spend-range-week"
+  clock data
+  clock settle
+  expect text "spend-total" == "$105"
+  expect text "spend-change" == "2% less than the 7 days before"
+  // A turn without a price is said, never counted as $0.
+  expect text "spend-line-2" == "3 turns have no price"
+  tap "spend-range-month"
+  clock data
+  clock settle
+  expect text "spend-total" == "$466"
+  expect text "spend-change" == "3% more than the 30 days before"
+
+// A tap on the section opens the detail: the chart, the breakdowns by agent, chat, model and kind of token, and the
+// dearest turns. A turn opens what it paid for, as the Cost sheet of a chat does, and a chat of the person opens.
+test "a tap on the AI spend opens its breakdowns, and a turn says what it paid for"
+  stored fixture true
+  clock data
+  clock settle
+  clock data
+  clock settle
+  tap "spend-open"
+  clock settle
+  clock data
+  clock settle
+  expect text "spend-title" == "AI spend"
+  expect text "spend-detail-total" == "$12.48"
+  expect text "spend-detail-change" == "21% less than yesterday at this time"
+  expect text "spend-detail-pace" == "At this pace: $20.52 today (a projection)"
+  expect tree has "spend-detail-bars"
+  expect text "spend-agent-0-name" == "Juno"
+  expect text "spend-agent-0-cost" == "$9.36"
+  expect text "spend-agent-0-share" == "75%"
+  expect text "spend-chat-0-name" == "Juno · work outside a chat"
+  expect text "spend-chat-2-name" == "Launch week"
+  expect text "spend-chat-2-detail" == "9 turns · 64% cache writes"
+  // The chats of the other members are one row with no name of a chat.
+  expect text "spend-chat-4-name" == "Private chats of other members"
+  expect text "spend-model-0-name" == "Claude Fable 5.2"
+  expect text "spend-model-0-detail" == "13 turns · $0.56 a turn"
+  expect text "spend-kind-2-name" == "Written to the cache"
+  expect text "spend-estimate" == "An estimate from list prices."
+  expect text "spend-zone" == "A day starts at midnight, UTC."
+  tap "spend-turn-0"
+  clock settle
+  expect text "spend-turn-name" == "Launch week"
+  expect text "spend-turn-total" == "$0.93"
+  expect text "spend-turn-model" == "Claude Fable 5.2 · 3 min 34 s · 12:30 PM"
+  expect text "spend-turn-hint" == "Most of it paid to keep new context. A message soon after the last one reads it for a small part of this."
+  tap "spend-turn-chat"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "chat-back"
+  tap "chat-back"
+  clock settle
+  expect tree has "spend-detail"
+
+test "the detail of the AI spend follows the range, and a chat row opens its chat"
+  stored fixture true
+  clock data
+  clock settle
+  clock data
+  clock settle
+  tap "spend-open"
+  clock settle
+  clock data
+  clock settle
+  tap "spend-detail-range-week"
+  clock data
+  clock settle
+  expect text "spend-detail-when" == "The last 7 days"
+  expect text "spend-detail-total" == "$105"
+  expect text "spend-no-price" == "3 turns (63k tokens) have no price and are not in the sum."
+  expect text "spend-model-3-cost" == "No price"
+  tap "spend-chat-2"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "chat-back"
+  tap "chat-back"
+  clock settle
+  expect tree has "spend-detail"
+
 // The design audit of 2026-12-10. What the chat cost is the small glass control at the right edge, where the three dots
 // are, and its sheet has the head of every sheet: the name in the middle and Done at the right, on one line. The web
 // draws the head as written; an iPhone shows it in the bar of the sheet.

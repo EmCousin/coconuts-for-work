@@ -13,8 +13,8 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble from "./parts.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, Spend from "./shapes.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -42,6 +42,8 @@ routes nav
     github "/github"
     // A pairing link of the Mac (`coconut://pair/<token>`), which the camera or a tap opened.
     pair "/pair/:token"
+    // The AI spend of the space in full: the chart, the breakdowns and the dearest turns.
+    spend "/spend"
   tab finance "/finance"
   tab product "/product"
   tab support "/support"
@@ -117,6 +119,12 @@ component Coconut
   state groupLine = ""
   // The reply whose cost the sheet shows ("" for the cost of the chat alone).
   state costId = ""
+  // The AI spend of the space, near the top of Finance (the owner, 2026-12-12): the range that the person chose (day,
+  // week or month), the number of its reads (a tap on Finance and Try again read it again), and the dear turn whose
+  // cost the sheet shows.
+  state spendRange = "day"
+  state spendRound = 0
+  state spendTurn = ""
   // The message of the open chat that the next one answers (Reply in its menu), with the first line
   // and the author that the composer quotes; "" for a plain message.
   state replyMsg = ""
@@ -363,6 +371,10 @@ component Coconut
   derive chatSeen = page.visibilityState == "visible" and top(nav).name == "chat" and holdId == "" and editingHeld == "" and renameDraft == "" and not colorOpen
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
+  derive spendShown = stack(nav).filter(e => e.name == "spend").length > 0
+  resource spend = loadSpend(mode == "live", spendRange, spendRound, time.utcOffset) when mode != "pair" and (nav.tab == "finance" or spendShown) as shape Spend else empty()
+  // The section and the detail show the answer of the range that is chosen; until it comes, they say that it loads.
+  derive spendReady = spend.state == "ready" and spend.range == spendRange
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
   // The messages that have the words of the bar while it searches (app.ts, findMessages).
   resource found = findMessages(tellDraft.trim(), findWords, mode == "live", live.version) with time.epochAtZero when searching and findWords.length > 0 and mode != "pair" as shape Found else empty()
@@ -792,6 +804,8 @@ component Coconut
     nav = select(nav, name)
     if tabKey(name) != ""
       libraryOpens = libraryOpens + 1
+    if name == "finance"
+      spendRound = spendRound + 1
   // The tab bar opens on Finance, and the one bar has only Home. A chat that a notification opened stays until Back.
   task tabKept when mode != "pair" and (oneBar ? nav.tab != "home" : (nav.tab == "home" and top(nav).name != "chat")) key=`${oneBar}`
     after(1, keepTab)
@@ -1582,6 +1596,19 @@ component Coconut
     showModal("cost-sheet")
   action costClosed
     costId = ""
+  // The AI spend: another range, the detail, a read again, and the cost of one of the dearest turns.
+  action pickSpend(r: string)
+    spendRange = r
+  action openSpend
+    if top(nav).name != "spend"
+      nav = push(nav, "/spend")
+  action reloadSpend
+    spendRound = spendRound + 1
+  action openSpendTurn(k: string)
+    spendTurn = k
+    showModal("spend-turn-sheet")
+  action spendTurnClosed
+    spendTurn = ""
   action renameClosed
     renameDraft = ""
   action holdMessage(id: string, key: string)
@@ -2013,6 +2040,35 @@ component Coconut
                 text "Tap the cost under a reply to see what it paid for." font="-exact-subheadline" color="-exact-secondary-label"
               if costEstimated
                 text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label" testId="cost-estimate"
+      // The cost of one of the dearest turns of the AI spend: what the Cost sheet of a chat says of a reply, with the
+      // chat that it ran in when the person can open it.
+      dialog id="spend-turn-sheet" close=spendTurnClosed width="100%" box-sizing="border-box" testId="spend-turn-sheet"
+        header class=SheetHead justify-content="flex-end"
+          text "Cost" role="heading" font-weight=600 aria-level=2 class=SheetName testId="spend-turn-heading"
+          button commandfor="spend-turn-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="spend-turn-done"
+            text "Done"
+        column padding="8px 16px 24px" gap=20
+          for t in spend.turns.filter(t => t.key == spendTurn) key=t.key
+            column gap=10 testId="spend-turn"
+              text t.name font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId="spend-turn-name"
+              row justify-content="space-between" align-items="baseline" flex-wrap="wrap" gap="2px 12px"
+                text t.cost font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" testId="spend-turn-total"
+                text t.detail font="-exact-subheadline" color="-exact-secondary-label" testId="spend-turn-model"
+              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                for p, i in t.parts key=p.name
+                  row justify-content="flex-end" align-items="baseline" flex-wrap="wrap" gap="2px 8px" padding="10px 14px 10px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+                    text p.name font="-exact-subheadline" flex-grow=1 max-width="100%"
+                    row align-items="baseline" justify-content="flex-end" flex-wrap="wrap" gap="2px 8px" max-width="100%"
+                      text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
+                      if p.cost != ""
+                        text p.cost font="-exact-subheadline" min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums"
+              if t.hint != ""
+                text t.hint font="-exact-subheadline" testId="spend-turn-hint"
+              if t.estimated
+                text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label" testId="spend-turn-estimate"
+              if t.chat != ""
+                button press=openChat(t.chat) commandfor="spend-turn-sheet" command="close" appearance="none" backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 20px" border-radius=22 align-self="flex-start" testId="spend-turn-chat"
+                  text "Open the chat" font="-exact-body" font-weight=600 color=ink()
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
       dialog id="rename-sheet" navigationDetent="medium" close=renameClosed width="100%" box-sizing="border-box" testId="rename-sheet"
         header class=SheetHead
@@ -2677,6 +2733,42 @@ component Coconut
                     text tabName(e.name) role="heading" font-weight=600 aria-level=2 flex=1 testId=`${e.name}-title`
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId=`${e.name}-banner`
+                  // AI spend, near the top of Finance (the owner, 2026-12-12): what the agents of the space cost today,
+                  // against yesterday at this time, with the hours of today as bars, the choice of Day, Week and Month,
+                  // and two or three lines on what drives it. A tap opens the detail. It is native, not a part of the
+                  // page: the usage is a record of the agents, which Coconuts keeps (AGENTS.md, the design rules). A
+                  // Mac that has no such route shows no section. It stands over the page, as a bar does, so its words
+                  // stop growing a little above their size.
+                  if e.name == "finance" and nav.tab == "finance" and spend.state != "off" and (spend.state != "" or pending(spend))
+                    column gap=6 padding="2px 16px 10px" border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() flex-shrink=0 testId="spend"
+                      row align-items="center" justify-content="space-between" flex-wrap="wrap" gap="4px 12px"
+                        text "AI spend" role="heading" aria-level=3 font="-exact-footnote" font-size="min(-exact-footnote, 20px)" font-weight=600 color=quiet() testId="spend-heading"
+                        row role="radiogroup" aria-label="Range of the AI spend" flex-basis="13.5rem" flex-grow=0 max-width="100%" overflow="hidden" testId="spend-range"
+                          for r in ["day", "week", "month"] key=r
+                            button role="radio" aria-checked=(spendRange == r) press=pickSpend(r) testId=`spend-range-${r}` flex=1 min-width=0
+                              text (r == "day" ? "Day" : r == "week" ? "Week" : "Month") font-size="min(-exact-subheadline, 22px)"
+                      if spend.state == "error" and not pending(spend)
+                        row align-items="center" gap=12 min-height=44 testId="spend-error"
+                          text spend.error font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" flex=1 min-width=0 class=Breaks
+                          Control(first=false, small=true, still=still, disabled=false, pick=reloadSpend, slop="4px 0px", label="Try again", test="spend-retry")
+                            text "Try again" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=ink()
+                      else if not spendReady
+                        row align-items="center" justify-content="center" min-height=56 testId="spend-loading"
+                          progress width=20 height=20 aria-label="Loading the AI spend"
+                      else
+                        button press=openSpend appearance="none" aria-label=spend.summary display="flex" flex-direction="column" gap=6 width="100%" text-align="start" color="inherit" testId="spend-open"
+                          row align-items="center" gap=12 min-height=44 width="100%"
+                            column flex=1 min-width=0 gap=1
+                              text spend.total font="-exact-title1" font-size="min(-exact-title1, 40px)" font-weight=700 font-variant-numeric="tabular-nums" testId="spend-total"
+                              text (spend.empty ? (spendRange == "day" ? "No turns yet today" : "No turns in this time") : spend.change != "" ? spend.change : (spendRange == "day" ? "Today" : spendRange == "week" ? "The last 7 days" : "The last 30 days")) font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" class=Breaks testId="spend-change"
+                            view width=108 flex-shrink=0
+                              SpendBars(bars=spend.bars, tall=40, ghost=false, said=false, test="spend-bars")
+                            // The chevron is a letter: `symbol:forward-chevron` drew blank in a button of the web host.
+                            text "›" font="-exact-title3" font-size="min(-exact-title3, 26px)" color="-exact-tertiary-label" flex-shrink=0 aria-hidden=true
+                          if spend.lines.length > 0
+                            column gap=2 width="100%" testId="spend-lines"
+                              for l, i in spend.lines key=l
+                                text l font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color=primary() class=Breaks testId=`spend-line-${i}`
                   if nav.tab != e.name
                     view flex=1 aria-hidden=true
                   else if tabPageId == "" and libraryFailed and not pending(library)
@@ -2708,6 +2800,94 @@ component Coconut
                       BarNote(canUndo=(actUrl != ""), undo=undoPageAct, act="Undo", still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
+              // The AI spend in full (a tap on the section of Finance): the total with its change and its pace, the
+              // chart with the period before beside it, what drives the spend, the same turns by agent, by chat, by
+              // model and by kind of token, and the dearest turns. A chat that the person has opens from its row,
+              // and a turn opens its cost. Every sum is the Mac's (backend/coconut/spend.py).
+              if e.name == "spend"
+                column navigationKey=`${e.id}` navigationScroll="spend-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="spend-detail"
+                  scroll id="spend-scroll" display="flex" flex-direction="column" flex=1 min-height=0
+                    column gap=20 padding="8px 16px 40px"
+                      text "AI spend" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 8px" testId="spend-title"
+                      row role="radiogroup" aria-label="Range of the AI spend" overflow="hidden" testId="spend-detail-range"
+                        for r in ["day", "week", "month"] key=r
+                          button role="radio" aria-checked=(spendRange == r) press=pickSpend(r) testId=`spend-detail-range-${r}` flex=1 min-width=0
+                            text (r == "day" ? "Day" : r == "week" ? "Week" : "Month") font-size="min(-exact-subheadline, 22px)"
+                      if spend.state == "error" and not pending(spend)
+                        column align-items="center" gap=12 padding=24 testId="spend-detail-error"
+                          text spend.error font="-exact-body" color="-exact-secondary-label" text-align="center"
+                          Control(first=true, small=false, still=still, disabled=false, pick=reloadSpend, slop="0px", label="Try again", test="spend-detail-retry")
+                            text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                      else if spend.state == "off"
+                        EmptyState(symbol="symbol:chart", title="Update Coconuts on your Mac to see the AI spend", message="The Coconuts on your Mac is older than this app.")
+                      else if not spendReady
+                        column align-items="center" padding=48 testId="spend-detail-loading"
+                          CoconutLoader(coconut=12, still=still, label="Loading the AI spend")
+                      else
+                        column gap=2 padding="0px 8px"
+                          text (spendRange == "day" ? "Today" : spendRange == "week" ? "The last 7 days" : "The last 30 days") font="-exact-footnote" font-weight=600 color=quiet() testId="spend-detail-when"
+                          text spend.total font="-exact-large-title" font-size="min(-exact-large-title, 60px)" font-weight=700 font-variant-numeric="tabular-nums" testId="spend-detail-total"
+                          if spend.change != ""
+                            text spend.change font="-exact-subheadline" color="-exact-secondary-label" class=Breaks testId="spend-detail-change"
+                          if spend.pace != ""
+                            text spend.pace font="-exact-subheadline" color="-exact-secondary-label" class=Breaks testId="spend-detail-pace"
+                        column gap=6 padding="0px 8px"
+                          SpendBars(bars=spend.bars, tall=132, ghost=true, said=true, test="spend-detail-bars")
+                          row justify-content="space-between" aria-hidden=true
+                            for a in spend.axis key=a
+                              text a font="-exact-caption2" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
+                          row gap=16 flex-wrap="wrap" aria-hidden=true
+                            row gap=6 align-items="center"
+                              view width=8 height=8 border-radius=2 background-color=ink()
+                              text (spendRange == "day" ? "Today" : spendRange == "week" ? "These 7 days" : "These 30 days") font="-exact-caption1" color="-exact-secondary-label"
+                            row gap=6 align-items="center"
+                              view width=8 height=8 border-radius=2 background-color="light-dark(rgba(60,60,67,0.22), rgba(235,235,245,0.26))"
+                              text (spendRange == "day" ? "Yesterday" : spendRange == "week" ? "The 7 days before" : "The 30 days before") font="-exact-caption1" color="-exact-secondary-label"
+                        if spend.empty
+                          column gap=6 padding="24px 8px" testId="spend-detail-empty"
+                            text "No spend yet" font="-exact-headline"
+                            text "When an agent of this space runs a turn, its cost shows here, by hour and by day." font="-exact-subheadline" color="-exact-secondary-label"
+                        else
+                          if spend.lines.length > 0
+                            column gap=8 testId="spend-drives"
+                              text "What drives it" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
+                              column border-radius=12 background-color="-exact-tertiary-fill" padding="4px 14px"
+                                for l, i in spend.lines key=l
+                                  text l font="-exact-subheadline" padding="8px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair() class=Breaks testId=`spend-drive-${i}`
+                          column gap=8 testId="spend-agents"
+                            text "Agents" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
+                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                              for r, i in spend.agents key=r.key
+                                SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=false, open=back, label="", test=`spend-agent-${i}`)
+                          column gap=8 testId="spend-chats"
+                            text "Chats and work" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
+                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                              for r, i in spend.chats key=r.key
+                                SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=(r.chat != ""), open=openChat(r.chat), label=`${r.name}, ${r.cost}, ${r.detail}. Open the chat.`, test=`spend-chat-${i}`)
+                            if spend.moreChats != ""
+                              text spend.moreChats font="-exact-footnote" color="-exact-secondary-label" padding="0px 8px" testId="spend-more-chats"
+                          column gap=8 testId="spend-models"
+                            text "Models" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
+                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                              for r, i in spend.models key=r.key
+                                SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=false, open=back, label="", test=`spend-model-${i}`)
+                          column gap=8 testId="spend-kinds"
+                            text "Kinds of token" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
+                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                              for r, i in spend.kinds key=r.key
+                                SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=false, open=back, label="", test=`spend-kind-${i}`)
+                          if spend.turns.length > 0
+                            column gap=8 testId="spend-turns"
+                              text "Dearest turns" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
+                              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                                for t, i in spend.turns key=t.key
+                                  SpendLine(name=t.name, detail=t.detail, cost=t.cost, share="", fraction=0, first=(i == 0), opens=true, open=openSpendTurn(t.key), label=`${t.name}, ${t.cost}, ${t.detail}. Show what it paid for.`, test=`spend-turn-${i}`)
+                        column gap=4 padding="0px 8px" testId="spend-notes"
+                          if spend.estimate != ""
+                            text spend.estimate font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId="spend-estimate"
+                          if spend.noPrice != ""
+                            text spend.noPrice font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId="spend-no-price"
+                          text spend.zone font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId="spend-zone"
               // Chat: one list of the inbox and the chats (see below), as the rows of Recent.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chats"

@@ -2161,6 +2161,187 @@ const fixtureUsage: Record<string, LvUsage> = {
     ],
   },
 };
+// MARK: The AI spend of the space
+
+// The owner, 2026-12-12: "add daily hourly etc ai spend with some nuance and tap for more details", near the top of
+// Finance. The Mac does the sums (`GET /v1/team/rooms/<room>/spend`, backend/coconut/spend.py); here are the words:
+// the total against the period before, the bars, two or three lines on what drives the spend, and the breakdowns
+// that help a person find waste (the dearest chats and turns, a chat that pays mostly for cache writes, a dear model).
+type Spend = Result<'loadSpend'>;
+interface LvSpendSum { cost_usd: number; before_usd: number; turns: number; tokens: number; no_price_turns: number; estimated: boolean; share: number | null }
+// A row of `chats`: `direct` (a chat of the person: `bot`, `thread`, `title`), `group` (`group`, `title`), `work` (the
+// runs of one agent outside a chat), `coconuts` (the model calls of Coconuts) or `private` (the chats of the other
+// members, as one row with no name).
+interface LvSpendChat extends LvSpendSum { key: string; kind: string; agent: string; title?: string | null; bot?: string; thread?: string; group?: string; chats?: number; split: Record<string, number> }
+interface LvSpendTurn extends Omit<LvTurnCost, 'message' | 'cost_usd'> { chat: string; kind: string; agent: string; title?: string | null; bot?: string; thread?: string; group?: string; cost_usd: number; started_at: number }
+interface LvSpend {
+  room?: string; range: string; bucket: string; utc_offset_minutes: number; start: number; end: number; now: number;
+  total: { cost_usd: number; known_usd: number; estimated_usd: number; turns: number; tokens: number; no_price_turns: number; no_price_tokens: number; before_usd: number; before_to_now_usd: number; change: number | null; pace: { usd: number; days: number } | null };
+  buckets: { start: number; cost_usd: number; before_usd: number; turns: number; no_price_turns: number }[];
+  agents: (LvSpendSum & { id: string; name: string })[];
+  chats: LvSpendChat[]; chat_count: number;
+  models: (LvSpendSum & { model: string })[];
+  kinds: { kind: string; tokens: number; cost_usd: number; share: number | null }[];
+  turns: LvSpendTurn[];
+}
+// A Mac that has no `spend` route answers 404: the phone asks it no more until the app starts again, and Finance
+// shows no section (as `usageOff` for the cost of a chat).
+let spendOff = false;
+const spendNone: Spend = {
+  state: '', range: '', error: '', empty: true, total: '', summary: '', change: '', pace: '', estimate: '', noPrice: '', zone: '',
+  lines: [], bars: [], axis: [], agents: [], chats: [], moreChats: '', models: [], kinds: [], turns: [],
+};
+const SPEND_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SPEND_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const counted = (n: number, one: string): string => `${n < 10000 ? thousands(n) : tokenCount(n)} ${one}${n === 1 ? '' : 's'}`;
+// The clock of the person at a Unix second: the Mac counted the days by `offset` minutes east of UTC.
+const spendClock = (seconds: number, offset: number): Date => new Date((seconds + offset * 60) * 1000);
+const hourName = (at: Date, minutes: boolean): string => `${at.getUTCHours() % 12 || 12}${minutes ? `:${String(at.getUTCMinutes()).padStart(2, '0')}` : ''} ${at.getUTCHours() < 12 ? 'AM' : 'PM'}`;
+const dayName = (at: Date): string => `${SPEND_MONTHS[at.getUTCMonth()]} ${at.getUTCDate()}`;
+const zoneName = (offset: number): string => (offset === 0 ? 'UTC' : `UTC${offset < 0 ? '−' : '+'}${Math.floor(Math.abs(offset) / 60)}${Math.abs(offset) % 60 ? `:${String(Math.abs(offset) % 60).padStart(2, '0')}` : ''}`);
+// What each kind of token paid for, in the words of a line on what drives the spend, and in a row of a chat.
+const SPEND_KINDS: Record<string, [string, string]> = {
+  input_tokens: ['went to new text that the models read', 'new input'],
+  cache_read_tokens: ['went to reading long chats again', 'cache reads'],
+  cache_write_tokens: ['went to writing context to the cache', 'cache writes'],
+  output_tokens: ['went to what the agents wrote', 'output'],
+};
+const spendChatName = (c: { kind: string; agent: string; title?: string | null }): string =>
+  c.kind === 'private' ? 'Private chats of other members'
+    : c.kind === 'work' ? `${c.agent} · work outside a chat`
+      : c.kind === 'coconuts' ? (c.title === 'title' ? 'Titles of chats' : 'Suggestions of the bar')
+        : c.title || (c.kind === 'group' ? 'Group chat' : c.agent);
+// The chat of the app that a row names, when the phone has it.
+const spendChatId = (s: State, c: { kind: string; bot?: string; thread?: string; group?: string }, room: string): string => {
+  const id = c.kind === 'direct' && c.bot ? threadChatId(c.bot, c.thread ?? 'main') : c.kind === 'group' && c.group ? `dm-g-${room}-${c.group}` : '';
+  return id !== '' && s.chats.has(id) ? id : '';
+};
+const spendCost = (r: { cost_usd: number; turns: number; no_price_turns: number }): string => (r.turns > 0 && r.no_price_turns >= r.turns ? 'No price' : money(r.cost_usd));
+const spendView = (a: LvSpend, s: State, room: string): Spend => {
+  const t = a.total, day = a.range === 'day', offset = a.utc_offset_minutes;
+  const span = day ? 'yesterday at this time' : `the ${a.range === 'week' ? 7 : 30} days before`;
+  const change = t.change === null ? '' : t.change === 0 ? `The same as ${span}` : `${Math.abs(t.change)}% ${t.change < 0 ? 'less' : 'more'} than ${span}`;
+  const most = Math.max(0.0001, ...a.buckets.map((b) => Math.max(b.cost_usd, b.before_usd)));
+  const bars = a.buckets.map((b) => {
+    const at = spendClock(b.start, offset);
+    const when = day ? hourName(at, false) : `${SPEND_DAYS[at.getUTCDay()]} ${dayName(at)}`;
+    const ahead = b.start > a.now;
+    return { key: String(b.start), fraction: b.cost_usd / most, before: b.before_usd / most, ahead, label: ahead ? '' : `${when}: ${money(b.cost_usd)}${b.no_price_turns > 0 ? `, ${counted(b.no_price_turns, 'turn')} with no price` : ''}` };
+  });
+  const first = spendClock(a.start, offset), last = spendClock(a.end - (day ? 3600 : 86400), offset);
+  const axis = day ? ['12 AM', '6 AM', '12 PM', '6 PM', '11 PM'] : [dayName(first), dayName(spendClock((a.start + a.end) / 2, offset)), dayName(last)];
+  // What drives the spend, at most three lines: the kind of token that most of it paid for, who or what spent the
+  // most, then a model that is dear for its share of the turns, a chat that pays mostly for cache writes, or the pace.
+  const lines: string[] = [];
+  const kind = [...a.kinds].sort((x, y) => y.cost_usd - x.cost_usd)[0];
+  if (kind && (kind.share ?? 0) >= 40) lines.push(`${kind.share}% ${SPEND_KINDS[`${kind.kind}_tokens`]?.[0] ?? `went to ${kind.kind}`}`);
+  const agents = a.agents.filter((r) => r.cost_usd > 0), chats = a.chats.filter((c) => c.cost_usd > 0);
+  if (agents.length > 1) lines.push(`${agents[0].name} · ${money(agents[0].cost_usd)} · ${counted(agents[0].turns, 'turn')}`);
+  else if (chats.length > 1) lines.push(`${spendChatName(chats[0])} · ${money(chats[0].cost_usd)} · ${chats[0].share ?? 0}% of the spend`);
+  const dear = a.models.find((m) => (m.share ?? 0) >= 50 && t.turns > 0 && m.turns / t.turns <= 0.25);
+  const writes = chats.find((c) => c.kind !== 'private' && c.cost_usd >= t.cost_usd * 0.1 && (c.split.cache_write_tokens ?? 0) >= c.cost_usd * 0.5);
+  const pace = t.pace ? `At this pace: ${money(t.pace.usd)} ${t.pace.days === 1 ? 'today' : 'in 30 days'}` : '';
+  if (t.no_price_turns > 0) lines.push(`${counted(t.no_price_turns, 'turn')} ${t.no_price_turns === 1 ? 'has' : 'have'} no price`);
+  else if (dear) lines.push(`${modelName(dear.model)}: ${dear.share}% of the spend in ${Math.max(1, Math.round((100 * dear.turns) / t.turns))}% of the turns`);
+  else if (writes) lines.push(`${spendChatName(writes)}: ${Math.round((100 * writes.split.cache_write_tokens) / writes.cost_usd)}% paid for cache writes`);
+  else if (pace !== '') lines.push(pace);
+  const row = (key: string, name: string, detail: string, r: { cost_usd: number; turns: number; no_price_turns: number; share: number | null }, chat = ''): Spend['agents'][number] => ({
+    key, name, detail: r.no_price_turns > 0 && r.no_price_turns < r.turns ? `${detail} · ${r.no_price_turns} with no price` : detail,
+    cost: spendCost(r), share: r.share === null || r.cost_usd <= 0 ? '' : `${r.share}%`, fraction: Math.min(1, Math.max(0, (r.share ?? 0) / 100)), chat,
+  });
+  // No spend is $0.00, not the "<$0.01" of a small cost.
+  const total = t.cost_usd <= 0 ? '$0.00' : money(t.cost_usd);
+  return {
+    state: 'ready', range: a.range, error: '', empty: t.turns === 0, total,
+    summary: `AI spend ${day ? 'today' : a.range === 'week' ? 'in the last 7 days' : 'in the last 30 days'}: ${total}. ${[change, ...lines].filter((x) => x !== '').map((x) => `${x}. `).join('')}Show the details.`,
+    change, pace: pace === '' ? '' : `${pace} (a projection)`,
+    estimate: t.estimated_usd <= 0 ? '' : t.known_usd > 0 ? `${money(t.estimated_usd)} of it is an estimate from list prices.` : 'An estimate from list prices.',
+    noPrice: t.no_price_turns > 0 ? `${counted(t.no_price_turns, 'turn')} (${tokenCount(t.no_price_tokens)} tokens) ${t.no_price_turns === 1 ? 'has' : 'have'} no price and ${t.no_price_turns === 1 ? 'is' : 'are'} not in the sum.` : '',
+    zone: `A day starts at midnight, ${zoneName(offset)}.`,
+    lines, bars, axis,
+    agents: a.agents.map((r) => row(r.id, r.name, `${counted(r.turns, 'turn')} · ${tokenCount(r.tokens)} tokens`, r)),
+    chats: a.chats.map((c) => {
+      const top = Object.entries(c.split).sort((x, y) => y[1] - x[1])[0];
+      const mostly = top && c.cost_usd > 0 && top[1] >= c.cost_usd * 0.5 ? ` · ${Math.round((100 * top[1]) / c.cost_usd)}% ${SPEND_KINDS[top[0]]?.[1] ?? top[0]}` : '';
+      return row(c.key, spendChatName(c), `${c.kind === 'work' && (c.chats ?? 0) > 1 ? `${counted(c.chats ?? 0, 'run')} · ` : ''}${counted(c.turns, 'turn')}${mostly}`, c, spendChatId(s, c, room));
+    }),
+    moreChats: a.chat_count > a.chats.length ? `The ${a.chats.length} dearest of ${thousands(a.chat_count)} chats.` : '',
+    models: a.models.map((m) => row(m.model || 'unknown', m.model === '' ? 'Unknown model' : modelName(m.model), `${counted(m.turns, 'turn')}${m.turns > m.no_price_turns && m.cost_usd > 0 ? ` · ${money(m.cost_usd / (m.turns - m.no_price_turns))} a turn` : ''}`, m)),
+    kinds: COST_PARTS.flatMap(([field, name]) => a.kinds.filter((k) => `${k.kind}_tokens` === field).map((k) => row(k.kind, name, `${tokenCount(k.tokens)} tokens`, { cost_usd: k.cost_usd, turns: 0, no_price_turns: 0, share: k.share }))),
+    turns: a.turns.map((turn, i) => {
+      const at = spendClock(turn.started_at, offset);
+      const cost = costOf(`${i}`, { ...turn, message: null });
+      return {
+        key: `${i}`, name: spendChatName(turn), detail: `${[cost.model, cost.time, day ? hourName(at, true) : `${dayName(at)}, ${hourName(at, true)}`].filter((x) => x !== '').join(' · ')}`,
+        cost: cost.cost, estimated: turn.estimated, parts: cost.parts, hint: cost.hint, chat: spendChatId(s, turn, room),
+      };
+    }),
+  };
+};
+// The spend of the fixture: a believable day, week and month of a space with two agents. The day is a Thursday at
+// 2:36 PM, whatever the clock of the test says, so a screenshot and a test read the same numbers each time.
+const fixtureSpend = (range: string): LvSpend => {
+  const day = range === 'day', count = day ? 24 : range === 'week' ? 7 : 30, step = day ? 3600 : 86400;
+  const midnight = 1796860800, now = midnight + 14.6 * 3600, end = midnight + 86400, start = end - count * step;
+  const hours = [0.04, 0, 0, 0.02, 0, 0.11, 0.38, 0.92, 1.64, 2.31, 1.12, 0.74, 1.86, 2.48, 0.86];
+  const yesterday = [0.02, 0, 0.05, 0, 0, 0.08, 0.51, 1.37, 2.26, 2.9, 1.94, 1.21, 1.52, 2.2, 2.74, 1.88, 1.43, 0.97, 0.41, 0.22, 0.3, 0.09, 0.04, 0];
+  const today = hours.reduce((sum, x) => sum + x, 0);
+  // A day `back` days ago: a weekday spends more than a weekend.
+  const dayCost = (back: number): number => (back === 0 ? today : back === 1 ? yesterday.reduce((sum, x) => sum + x, 0) : Math.round(([6, 0].includes((4 - (back % 7) + 7) % 7) ? 3.1 : 14.2) * 100 + ((back * 37) % 11) * 87) / 100);
+  const buckets = Array.from({ length: count }, (_, i) => {
+    const cost = day ? hours[i] ?? 0 : dayCost(count - 1 - i), before = day ? yesterday[i] : dayCost(2 * count - 1 - i);
+    return { start: start + i * step, cost_usd: cost, before_usd: before, turns: Math.round(cost * 9), no_price_turns: !day && i === count - 3 ? 3 : 0 };
+  });
+  const cost = Math.round(buckets.reduce((sum, b) => sum + b.cost_usd, 0) * 100) / 100, before = buckets.reduce((sum, b) => sum + b.before_usd, 0);
+  const toNow = day ? yesterday.slice(0, 14).reduce((sum, x) => sum + x, 0) + yesterday[14] * 0.6 : before * 0.97;
+  const turns = buckets.reduce((sum, b) => sum + b.turns, 0), free = buckets.reduce((sum, b) => sum + b.no_price_turns, 0);
+  const sum = (share: number, turnShare: number, tokens: number): LvSpendSum => ({ cost_usd: Math.round(cost * share * 100) / 100, before_usd: Math.round(before * share * 100) / 100, turns: Math.max(1, Math.round(turns * turnShare)), tokens: Math.round(tokens * cost), no_price_turns: 0, estimated: true, share: Math.round(share * 100) });
+  const split = (c: LvSpendSum, input: number, read: number, write: number): Record<string, number> => ({ input_tokens: c.cost_usd * input, cache_read_tokens: c.cost_usd * read, cache_write_tokens: c.cost_usd * write, output_tokens: c.cost_usd * (1 - input - read - write) });
+  const chats: LvSpendChat[] = [
+    { ...sum(0.31, 0.52, 410000), key: 'work:t-acme-juno', kind: 'work', agent: 'Juno', chats: Math.max(2, Math.round(turns / 6)), split: {} },
+    { ...sum(0.24, 0.14, 380000), key: 'work:t-acme-scout', kind: 'work', agent: 'Scout', chats: Math.max(2, Math.round(turns / 20)), split: {} },
+    { ...sum(0.21, 0.08, 520000), key: 'group:launch', kind: 'group', agent: 'Juno', group: 'launch', title: 'Launch week', chats: 1, split: {} },
+    { ...sum(0.13, 0.11, 300000), key: 'direct:t-acme-juno:main', kind: 'direct', agent: 'Juno', bot: 't-acme-juno', thread: 'main', title: null, chats: 1, split: {} },
+    { ...sum(0.1, 0.09, 260000), key: 'private', kind: 'private', agent: '', split: {} },
+    { ...sum(0.01, 0.06, 40000), key: 'coconuts:title', kind: 'coconuts', agent: 'Coconuts', title: 'title', chats: 1, split: {} },
+  ];
+  const parts = [[0.08, 0.2, 0.22], [0.12, 0.18, 0.16], [0.04, 0.2, 0.64], [0.06, 0.42, 0.2], [0.1, 0.3, 0.2], [0.5, 0, 0]];
+  chats.forEach((c, i) => { c.split = split(c, parts[i][0], parts[i][1], parts[i][2]); });
+  const kinds = COST_PARTS.map(([field]) => {
+    const paid = chats.reduce((all, c) => all + c.split[field], 0);
+    return { kind: field.slice(0, -'_tokens'.length), tokens: Math.round(paid * (field === 'cache_read_tokens' ? 5000000 : field === 'output_tokens' ? 25000 : 110000)), cost_usd: paid, share: cost > 0 ? Math.round((100 * paid) / cost) : null };
+  });
+  // A dear turn: its cost is its tokens at the list prices of its model, as the Mac estimates it.
+  const rates: Record<string, [number, number, number, number]> = { 'claude-fable-5-2': [8, 40, 0.2, 10], 'claude-sonnet-5-5': [2, 10, 0.1, 2.5] };
+  const turn = (c: LvSpendChat, model: string, seconds: number, at: number, tokens: [number, number, number, number]): LvSpendTurn => {
+    const paid = tokens.map((count, i) => Math.round(count * rates[model][i]) / 1000000);
+    return {
+      chat: c.key, kind: c.kind, agent: c.agent, title: c.title, bot: c.bot, thread: c.thread, group: c.group, cost_usd: paid.reduce((all, x) => all + x, 0), estimated: true, model, seconds, started_at: at,
+      input_tokens: tokens[0], output_tokens: tokens[1], cache_read_tokens: tokens[2], cache_write_tokens: tokens[3],
+      split: { input_tokens: paid[0], output_tokens: paid[1], cache_read_tokens: paid[2], cache_write_tokens: paid[3] },
+    };
+  };
+  return {
+    room: 'acme', range, bucket: day ? 'hour' : 'day', utc_offset_minutes: 0, start, end, now,
+    total: { cost_usd: cost, known_usd: 0, estimated_usd: cost, turns, tokens: Math.round(cost * 380000), no_price_turns: free, no_price_tokens: free * 21000, before_usd: before, before_to_now_usd: toNow, change: Math.round((100 * (cost - toNow)) / toNow), pace: day ? { usd: Math.round((cost / 14.6) * 2400) / 100, days: 1 } : { usd: Math.round((cost / (count - 0.39)) * 3000) / 100, days: 30 } },
+    buckets,
+    agents: [{ ...sum(0.75, 0.8, 400000), id: 't-acme-juno', name: 'Juno' }, { ...sum(0.24, 0.14, 380000), id: 't-acme-scout', name: 'Scout' }, { ...sum(0.01, 0.06, 40000), id: 'coconuts', name: 'Coconuts' }],
+    chats, chat_count: chats.length,
+    models: [
+      { ...sum(0.58, 0.12, 300000), model: 'claude-fable-5-2' }, { ...sum(0.33, 0.47, 420000), model: 'claude-sonnet-5-5' }, { ...sum(0.09, 0.41, 900000), model: 'claude-haiku-5-5' },
+      ...(free > 0 ? [{ cost_usd: 0, before_usd: 0, turns: free, tokens: free * 21000, no_price_turns: free, estimated: false, share: 0, model: 'local-model' }] : []),
+    ],
+    kinds,
+    turns: [
+      turn(chats[2], 'claude-fable-5-2', 214, now - 2.1 * 3600, [412, 6120, 1480000, 38200]),
+      turn(chats[0], 'claude-fable-5-2', 388, now - 5.4 * 3600, [2210, 9480, 910000, 12400]),
+      turn(chats[4], 'claude-fable-5-2', 141, now - 1.2 * 3600, [180, 3900, 640000, 21800]),
+      turn(chats[1], 'claude-sonnet-5-5', 96, now - 6.8 * 3600, [5400, 7700, 1220000, 44100]),
+      turn(chats[3], 'claude-sonnet-5-5', 62, now - 0.6 * 3600, [90, 2100, 380000, 30200]),
+    ],
+  };
+};
+
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
   quote: '', quoteAuthor: '', photos: [], receipt: '', held: false, reactions: [], chosen: [], react: false, paras: [], bubbles: [],
@@ -3781,6 +3962,29 @@ const sources: Sources = {
     }
     const error = await pageListFor(opens);
     return { pages: error ? [] : pageList.map((d) => foundPage(s, d, parse(d.updated_at))), error, loaded: true, pairs };
+  },
+
+  // The AI spend of the space for a range (day, week or month), by the clock of the person (`offset`, the minutes east
+  // of UTC). It reads again with each `round`: Finance shows, or the person chose another range. The fixture answers
+  // from `fixtureSpend`. A Mac without the route shows no section; an answer that fails says why.
+  loadSpend: async ([live, range, _round, offset]): Promise<Spend> => {
+    useLive = live;
+    if (!live) return spendView(fixtureSpend(range), ensure(), fixtureSpace.room);
+    if (spendOff) return { ...spendNone, state: 'off', range };
+    try {
+      let room = liveSpaces[0]?.space ?? spaceRows.find((r) => r.state === 'active')?.room ?? '';
+      if (room === '') room = ((await write('GET', '/v1/team/rooms', new Uint8Array())) as { rooms?: { room: string; state: string }[] }).rooms?.find((r) => r.state === 'active')?.room ?? '';
+      if (room === '') return { ...spendNone, state: 'off', range };
+      const answer = (await write('GET', `/v1/team/rooms/${encodeURIComponent(room)}/spend?range=${encodeURIComponent(range)}&tz=${Math.round(offset)}`, new Uint8Array())) as LvSpend;
+      return Array.isArray(answer.buckets) && answer.total ? spendView(answer, ensure(), room) : { ...spendNone, state: 'error', range, error: 'Your Mac gave an answer that this app cannot read.' };
+    } catch (error) {
+      // A Mac from before this route does not know it: 404 with no room named, or the refusal of a Mac with a person.
+      if (!cut(error) && [404, 405].includes((error as { status?: number }).status ?? 0)) {
+        spendOff = true;
+        return { ...spendNone, state: 'off', range };
+      }
+      return { ...spendNone, state: 'error', range, error: error instanceof Error && error.message !== '' ? error.message : 'Your Mac is not connected.' };
+    }
   },
 
   // A message of the open page's web view (`message=` of its iframe): what it asks, or nothing.

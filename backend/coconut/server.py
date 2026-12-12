@@ -236,7 +236,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = url.path.strip('/').split('/')
         usage = method == 'POST' and len(parts) == 4 and parts[:2] == ['v1', 'agents'] and parts[3] == 'usage'
         read = method == 'GET' and parts == ['v1', 'agents', 'usage']
-        if not page and not gateway and not usage and not read and not url.path.startswith(TEAM_ROUTES):
+        spend = method == 'GET' and parts == ['v1', 'agents', 'spend']
+        if not page and not gateway and not usage and not read and not spend and not url.path.startswith(TEAM_ROUTES):
             service.refuse()
         if not service.gateway_bridge.authorized(self.headers.get('Authorization', '')):
             raise ServiceError(401, 'Use the token in <data>/gateway/bridge.json.')
@@ -251,6 +252,9 @@ class Handler(BaseHTTPRequestHandler):
         elif read:
             # A turn that answers a member reads it too: each member of a space of this Mac may see its spend.
             self._json(200, service.usage_summary(parse_qs(url.query).get('days', [None])[-1]))
+        elif spend:
+            query = parse_qs(url.query)
+            self._json(200, service.spend_report(query.get('range', [None])[-1], query.get('tz', [None])[-1]))
         else:
             self._team(service, method, url)
 

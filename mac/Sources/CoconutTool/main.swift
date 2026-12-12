@@ -150,7 +150,14 @@ let commands = [
                     Print the spend of the agents of this Mac for the last N days (1 to 42, 7 when not given) as
                     JSON: the total, each agent, model, harness and starter. An agent that Coconuts does not run
                     reads it outside a turn for a Spend page. The answer is JSON with and without --json.
-        """, example: "coconuts spend --days 30", flags: nil),
+          spend --by hour|day|agent|chat|model|kind|turn [--range day|week|month] [--tz <minutes>] [--json]
+                    Print the spend over time as a table: the total with its change, its estimate and its pace, then
+                    the hours of today (--by hour), the days of the last 7 or 30 days (--by day), or the same turns
+                    by agent, by chat, by model, by kind of token, or the dearest turns. The range is day, or week
+                    for --by day. --range alone prints the hours or the days. A day follows the clock of this Mac, or
+                    the clock --tz minutes east of UTC. A turn without a price is counted as "no price", never as $0.
+                    With --json, the one object of the service.
+        """, example: "coconuts spend --by chat --range week", flags: nil),
     Command(name: "usage", text: """
           usage record --agent <name or ID> --harness <name> --model <ID> [--provider <name>] --input <N>
                     --output <N> --cache-read <N> --cache-write <N> [--reasoning <N>] --started <Unix seconds>
@@ -1126,6 +1133,18 @@ case "chat":
     serve { await tool.chat(command) }
 case "usage", "spend":
     // `spend` is `usage read`, the earlier name, which still works.
+    if typed == "spend" && SpendCommand.isAsked(rest) {
+        let command: SpendCommand
+        do {
+            command = try SpendCommand.parse(rest)
+        } catch let failure as TeamFailure {
+            fail(failure.lines.joined(separator: "\n"), code: failure.status)
+        } catch {
+            fail(SpendCommand.usage, code: 64)
+        }
+        let tool = AgentTool(transport: BridgeTransport(install: install, timeout: 60))
+        serve { await tool.spend(command) }
+    }
     let run: UsageRun
     do {
         run = try UsageRun.parse(typed == "spend" ? ["read"] + rest : rest)

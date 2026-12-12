@@ -2,7 +2,7 @@
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use ChatColor, ChatRow, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para from "./shapes.contract"
+use ChatColor, ChatRow, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para, SpendBar from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -1093,3 +1093,70 @@ component PinCapsule
       row align-items="center" gap=8
         image symbol font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
         text label font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1
+
+// The chart of the AI spend: one bar for each hour of today or each day, in ink, as tall as its share of the tallest
+// bar. With `ghost`, the same hour or day of the period before stands beside it in soft gray. A time that has not come
+// has no bar. Black and white: the chart has no colour of its own (docs/exact.md, One look). With `said`, each bar
+// tells VoiceOver its time and its amount; the small chart of Finance is silent, and its button says the total.
+component SpendBars
+  props
+    bars: SpendBar[]
+    tall: number
+    ghost: bool
+    said: bool
+    test: string
+  view
+    row align-items="flex-end" gap=(bars.length > 24 ? 2 : 3) height=tall width="100%" border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() aria-hidden=(not said) testId=test
+      for b in bars key=b.key
+        row flex=1 min-width=0 height=tall align-items="flex-end" gap=1 role=(said and not b.ahead ? "img" : "none") aria-label=b.label aria-hidden=(not said or b.ahead)
+          if ghost
+            view flex=1 min-width=0 height=(b.before > 0 ? max(2, tall * b.before) : 0) border-radius="1.5px 1.5px 0px 0px" background-color="light-dark(rgba(60,60,67,0.22), rgba(235,235,245,0.26))"
+          view flex=1 min-width=0 height=(b.ahead ? 0 : b.fraction > 0 ? max(2, tall * b.fraction) : 0) border-radius="1.5px 1.5px 0px 0px" background-color=ink()
+
+// One row of a breakdown of the AI spend, in the form of a row of the Cost sheet: the name with a gray line under it
+// and a thin bar of its share, and its share and its dollars in one column at the right. A row that opens something (a
+// chat, the cost of a turn) is a button 44 points high with a chevron. At a large text size the numbers go under the
+// name, at the right.
+component SpendLine
+  props
+    name: string
+    detail: string
+    cost: string
+    share: string
+    fraction: number
+    first: bool
+    opens: bool
+    open: action
+    label: string
+    test: string
+  view
+    if opens
+      button press=open appearance="none" aria-label=label display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 width="100%" padding="10px 14px 10px 0px" box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
+        SpendWords(name=name, detail=detail, cost=cost, share=share, fraction=fraction, test=test)
+        text "›" font="-exact-title3" color="-exact-tertiary-label" flex-shrink=0 aria-hidden=true
+    else
+      row align-items="center" min-height=44 padding="10px 14px 10px 0px" box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() testId=test
+        SpendWords(name=name, detail=detail, cost=cost, share=share, fraction=fraction, test=test)
+
+component SpendWords
+  props
+    name: string
+    detail: string
+    cost: string
+    share: string
+    fraction: number
+    test: string
+  view
+    row flex=1 min-width=0 justify-content="flex-end" align-items="center" flex-wrap="wrap" gap="4px 12px"
+      column flex-grow=1 flex-basis="9rem" min-width=0 max-width="100%" gap=3
+        text name font="-exact-subheadline" class=Breaks testId=`${test}-name`
+        if detail != ""
+          text detail font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId=`${test}-detail`
+        if fraction > 0
+          row height=3 margin-top=2 border-radius=1.5 overflow="hidden" background-color=graySoft() aria-hidden=true
+            view flex-grow=fraction flex-basis=0 height=3 border-radius=1.5 background-color=ink()
+            view flex-grow=(1 - fraction) flex-basis=0 height=3
+      row align-items="baseline" justify-content="flex-end" gap=8 flex-shrink=0
+        if share != ""
+          text share font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums" testId=`${test}-share`
+        text cost font="-exact-subheadline" font-weight=600 min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums" testId=`${test}-cost`

@@ -359,6 +359,10 @@ class TeamPhones:
             with self.lock:
                 row = self.team_store.room(space)
                 return {'rooms': [self._phone_space(row, member)] if row else []}
+        if method == 'GET' and len(parts) == 5 and parts[:3] == ['v1', 'team', 'rooms'] and parts[4] == 'spend':
+            if parts[3] != space:
+                raise ServiceError(404, NO_TEAM)
+            return self._phone_spend(space, member, data)
         pages = self._phone_pages(space, member, method, parts, data, repeat)
         if pages is not None:
             return pages

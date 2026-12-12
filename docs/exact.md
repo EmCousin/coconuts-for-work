@@ -44,7 +44,27 @@ person button at the left, which opens Settings, and the name of the tab. A tab 
 and says "There is no Finance page yet", and that an agent writes it as a page with that key. A list of the Library that
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
 there. Only the tab that shows draws its page. The app has no tile, breach row or wait row of its own,
-and asks no route of the service for figures. In the fixture the three pages are `assets/fixture/pages/preview-grow.html`,
+and asks no route of the service for the figures of a business. One section of Finance is native (the owner,
+2026-12-12: "add daily hourly etc ai spend with some nuance and tap for more details a la ramp all built right within
+near top of finance"): **AI spend**, between the bar of the tab and the page. It is not a part of the page, because
+the usage is a record of the agents, which Coconuts keeps (AGENTS.md, the design rules), and the phone reads it from
+`GET /v1/team/rooms/<room>/spend` (docs/team-log.md, `backend/coconut/spend.py`). It shows the total of today with the
+change against yesterday at this time, the hours of today as bars, the system's segmented choice of Day, Week and
+Month, and at most three lines on what drives the spend, chosen by the numbers: the kind of token that 40% or more
+paid for; the agent that spent the most (or the chat, in a space with one agent); then the turns with no price, else
+a model with half of the spend in a quarter of the turns or fewer, else a chat that pays mostly for cache writes, else
+the pace. A tap opens the detail, a screen on the stack of the tab (`/spend`): the total, the change, the pace (a
+projection, and it says so), the chart with the period before in gray beside it, the lines, the same turns by agent,
+by chat and work, by model and by kind of token, each row with its share as a thin bar, and the dearest turns. A row
+of a chat that the person has opens that chat; a turn opens a sheet with what it paid for by kind of token, as the
+Cost sheet of a chat, with Open the chat. The chats of the other members are one row, "Private chats of other
+members". A turn with no price is counted and said ("3 turns have no price"), never $0, and "An estimate from list
+prices." stands once at the foot with the clock that the days follow. The chart is black and white: ink for now, gray
+for before. A Mac that has no such route shows no section (`spendOff`, as `usageOff`). The section stands over the
+page as a bar does, so its words stop growing a little above their size; the detail grows with the text size. The
+chevron of the section and of a row is the letter "›": `symbol:forward-chevron` drew blank in a button of the web
+host. In the fixture the spend is a Thursday at 2:36 PM of a space with the agents Juno and Scout
+(`fixtureSpend` of `app.ts`), whatever the clock of a test says. In the fixture the three pages are `assets/fixture/pages/preview-grow.html`,
 `preview-support.html` and `preview-ship.html`: boards of the coconut guide (`skills/coconut/references/board.html`) with
 made-up figures, which `scripts/fixture_boards.py` bakes together with Revenue by category, so that the figures of the
 four pages agree. The same script writes the three boards as the sample pages of the review Mac (`review/pages`,
