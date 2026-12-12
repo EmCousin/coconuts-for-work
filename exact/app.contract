@@ -2660,7 +2660,7 @@ component Coconut
                   if fileShown.id == e.params.id and fileShown.path != "" and [".mp4", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".aac"].map(x => fileShown.path.toLowerCase().endsWith(x)).includes(true)
                     video fileShown.path aria-label=fileShown.title autoplay=true playsinline=true controls=true object-fit="contain" flex=1 min-height=0 width="100%" testId="file-player"
                   else if fileShown.id == e.params.id and fileShown.path != ""
-                    iframe fileShown.path sandbox="" title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
+                    iframe fileShown.path sandbox=(fileShown.path.endsWith("-h.html") ? "allow-scripts" : "") title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
                   else if fileShown.id == e.params.id and fileShown.error != ""
                     EmptyState(symbol="symbol:document", title="This file did not open.", message=fileShown.error)
                   else

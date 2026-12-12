@@ -1046,10 +1046,43 @@ const quoteOf = (d: LiveDirect, reply: NonNullable<LvDirectMessage['reply']>): P
     return { key: `file:${file}`, file, url: '', caption: '', width: picture.width ?? 0, height: picture.height ?? 0 };
   };
   return {
-    quote: reply.text.split('\n')[0] || (picture ? 'Photo' : files[0]?.name ?? ''), quoteAuthor: reply.this_mac ? 'You' : d.group ? reply.writer_name ?? '' : d.name,
+    quote: (htmlIn(reply.text) === null ? reply.text.split('\n')[0] : htmlTitle(htmlIn(reply.text) ?? '')) || (picture ? 'Photo' : files[0]?.name ?? ''), quoteAuthor: reply.this_mac ? 'You' : d.group ? reply.writer_name ?? '' : d.name,
     quoteRow: reply.id ? `${d.id}-${reply.id}` : '', quotePhoto: photo(),
   };
 };
+// MARK: HTML in a chat
+
+// An agent's message that is one HTML document: it starts with `<!doctype html>`, `<html` or a block tag such as `<div`
+// and ends with a closing tag, or it is one fenced block marked `html` that holds such a document. A bubble shows Markdown only and escapes raw HTML, so such a message shows as a card that opens the
+// document, drawn, full screen. Only an agent's message: the words of a person stay words.
+const HTML_FENCE = /^```html[ \t]*\n([\s\S]*?)\n```$/i;
+const htmlIn = (text: string): string | null => {
+  const t = text.trim();
+  const fenced = HTML_FENCE.exec(t);
+  const html = fenced ? fenced[1].trim() : t;
+  // A document, or a message that is all HTML from its first block tag to its last `>`.
+  const whole = /^(<!doctype\s+html|<html[\s>])/i.test(html) || /^<(body|div|section|article|main|header|table|style|svg|h[1-6])[\s>][\s\S]*<\/[a-z0-9]+>$/i.test(html);
+  if (!whole || !html.endsWith('>')) return null;
+  return html;
+};
+// The title of an HTML document: its `<title>`, else HTML.
+const htmlTitle = (html: string): string => {
+  const t = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(html)?.[1].replace(/\s+/g, ' ').trim() ?? '';
+  return t === '' ? 'HTML' : t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+};
+// The HTML that the file viewer draws: the document with a policy before all else that lets it load nothing from the
+// web (its styles, scripts, pictures and fonts are its own, inline or `data:`), so opening it tells no server. The
+// viewer runs its scripts in a sandbox with no origin, as a page of the Library.
+const HTML_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' data:; script-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:">`;
+const HTML_VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+const safeHtml = (html: string): string => {
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] ?? '';
+  const rest = html.slice(doctype.length);
+  const viewport = /<meta[^>]+name=["']?viewport/i.test(rest) ? '' : HTML_VIEWPORT;
+  return `${doctype || '<!doctype html>'}\n${HTML_POLICY}${viewport}\n${rest}`;
+};
+const HTML_NAME = /\.x?html?$/i;
+
 const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   const id = `${d.id}-${m.id}`;
   const mine = m.this_mac || m.card === 'answer';
@@ -1064,6 +1097,13 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
   if (photo && photo.address.startsWith('https:')) {
     return message(id, 'photos', false, at, '', { author: d.name, entry: m.id, photos: [photoRef(photo.address, photo.caption)], from: `assistant ${d.other}` });
   }
+  // An agent's message that is an HTML document: a card that opens it drawn (openFile).
+  const html = mine || m.card ? null : htmlIn(m.text);
+  if (html !== null) {
+    const title = htmlTitle(html);
+    directFiles.set(id, { path: '', name: title, html });
+    return message(id, 'artifact', false, at, 'HTML · Tap to open', { author: d.group ? m.writer_name ?? '' : d.name, entry: m.id, title, ...quote });
+  }
   // A message of a group chat names its writer.
   return message(id, 'text', mine, at, m.text, { author: mine ? '' : d.group ? m.writer_name ?? '' : d.name, entry: m.id, ...quote });
 };
@@ -1075,7 +1115,8 @@ const filesBase = (d: LiveDirect, message: string): string => `/v1/team/rooms/${
 // The route of each photo of a chat with a space agent, by its file key: the phone loads it from there (fetchPhoto).
 const directPaths = new Map<string, string>();
 // The route and the name of each other file of a chat with a space agent, by the id of its row (openFile).
-const directFiles = new Map<string, { path: string; name: string }>();
+// An HTML document that an agent wrote as a message has no route: its `html` is the file.
+const directFiles = new Map<string, { path: string; name: string; html?: string }>();
 // A message of a direct chat with its files: its words, one row of its photos, and a file row for each other file.
 const directRows = (d: LiveDirect, m: LvDirectMessage, at: number): Msg[] => {
   const files = m.files ?? [];
@@ -3798,8 +3839,9 @@ const sources: Sources = {
   },
 
   // A file of a chat with a space agent, full screen: the phone reads it from the Mac once, keeps it with the extension
-  // of its name, so the web view knows its type, and shows it with no scripts. A PDF or a picture shows as itself, and
-  // every other file as its text: an HTML file can load from the web, and opening it must tell no server.
+  // of its name, so the web view knows its type. A PDF or a picture shows as itself, and an HTML file (or an agent's
+  // message that is an HTML document) drawn, with the policy of `safeHtml`, so opening it tells no server. Every other
+  // file shows as its text.
   openFile: async ([id, live], _store, storage): Promise<PageFile> => {
     useLive = live;
     const file = directFiles.get(id);
@@ -3808,15 +3850,22 @@ const sources: Sources = {
     // keeps opens with no connection; only a file that it does not keep needs the Mac.
     const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file.name)?.[0].toLowerCase() ?? '';
     // A video or a sound keeps its own ending, so the file viewer plays it and does not show its bytes as text.
-    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${/^\.(pdf|png|jpe?g|gif|heic|webp|mp4|mov|m4v|mp3|m4a|wav|aac)$/.test(ext) ? ext : '.txt'}`;
+    const html = file.html !== undefined || HTML_NAME.test(file.name);
+    // `-h` names the drawn copy, so a copy that an older build kept as text is never read as HTML.
+    const path = `${FILES}/${pairs}-${id.replace(/[^A-Za-z0-9-]/g, '')}${html ? '-h.html' : /^\.(pdf|png|jpe?g|gif|heic|webp|mp4|mov|m4v|mp3|m4a|wav|aac)$/.test(ext) ? ext : '.txt'}`;
     try {
       if (!(await storage.fs.stat(path).then(() => true, () => false))) {
-        if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
-        const reply = await (tunnel as Tunnel).request('GET', file.path, headers('GET'));
-        if (reply.status !== 200) return pageFailed(id, file.name, failureOf(reply));
+        let body: Uint8Array;
+        if (file.html !== undefined) body = new TextEncoder().encode(safeHtml(file.html));
+        else {
+          if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
+          const reply = await (tunnel as Tunnel).request('GET', file.path, headers('GET'));
+          if (reply.status !== 200) return pageFailed(id, file.name, failureOf(reply));
+          body = html ? new TextEncoder().encode(safeHtml(new TextDecoder().decode(reply.body))) : reply.body;
+        }
         await makeFolder(storage, UPLOADS);
         await makeFolder(storage, FILES);
-        await storage.fs.atomicWriteFile(path, reply.body);
+        await storage.fs.atomicWriteFile(path, body);
       }
       return { id, key: '', title: file.name, path, error: '', old: false, gone: false };
     } catch (error) {
