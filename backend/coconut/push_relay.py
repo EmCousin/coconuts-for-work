@@ -151,6 +151,34 @@ def body_text(value):
     return notification_text(value, limit=BODY_LIMIT, byte_limit=BODY_BYTES, lines=True)
 
 
+# An agent's message that is one HTML document shows in the chat as a card with the document's title (`htmlIn` and
+# `htmlTitle` of exact/app.ts). Its notification says that title, not the source.
+HTML_FENCE = re.compile(r'^```html[ \t]*\n([\s\S]*?)\n```$', re.IGNORECASE)
+HTML_START = re.compile(r'^(<!doctype\s+html|<html[\s>])', re.IGNORECASE)
+HTML_BLOCK = re.compile(r'^<(body|div|section|article|main|header|table|style|svg|h[1-6])[\s>][\s\S]*</[a-z0-9]+>$',
+                        re.IGNORECASE)
+HTML_TITLE = re.compile(r'<title[^>]*>([^<]{1,120})</title>', re.IGNORECASE)
+
+
+def html_title(text):
+    """The title of a message that is one HTML document (its `<title>`, else "HTML"), or None for any other text."""
+    t = str(text or '').strip()
+    fenced = HTML_FENCE.match(t)
+    doc = fenced.group(1).strip() if fenced else t
+    if not (HTML_START.match(doc) or HTML_BLOCK.match(doc)) or not doc.endswith('>'):
+        return None
+    found = HTML_TITLE.search(doc)
+    title = ' '.join(found.group(1).split()) if found else ''
+    for code, char in (('&lt;', '<'), ('&gt;', '>'), ('&quot;', '"'), ('&#39;', "'"), ('&amp;', '&')):
+        title = title.replace(code, char)
+    return title or 'HTML'
+
+
+def agent_text(text):
+    """What a notification says of an agent's message: the title of an HTML document, else the text."""
+    return html_title(text) or text
+
+
 def message_text(service, message):
     """The text of a message of an agent. A file card names the file and its preview."""
     if message.get('artifact_id'):
@@ -166,4 +194,4 @@ def message_alert(message, team):
     writer = notification_text(message['bot_name'] if message['bot'] else message['member_name'], limit=80,
                                byte_limit=256)
     title = writer or notification_text(team, limit=80, byte_limit=256)
-    return {'title': title, 'body': body_text(message['text'])}
+    return {'title': title, 'body': body_text(agent_text(message['text']) if message['bot'] else message['text'])}
