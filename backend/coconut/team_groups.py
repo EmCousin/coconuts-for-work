@@ -32,7 +32,7 @@ import math
 import re
 from secrets import token_hex
 
-from .push_relay import body_text, notification_text
+from .push_relay import agent_text, body_text, notification_text
 from .service_base import ServiceError, digest, instant, now
 from .team_messages import GONE_MESSAGE, MAX_PAGE, PAGE, PREVIEW, message_text, query_number
 from .team_pages import team_id
@@ -683,6 +683,7 @@ class TeamGroups:
             return None
         view = self._group_message_views(space, group, member, rows)[0]
         return {'alert': {'title': notification_text(group['name'], limit=80, byte_limit=256),
-                          'body': body_text(f'{view["writer_name"] or "A member"}: {rows[0]["text"]}')},
+                          'body': body_text(f'{view["writer_name"] or "A member"}: '
+                                            f'{rows[0]["text"] if view["writer"] else agent_text(rows[0]["text"])}')},
                 'thread': f'{space}:{group["id"]}', 'target': {'team': space, 'group': group['id']},
                 'chat': chat_of(space, group['id']), 'badge': self._push_badge(found, member)}
