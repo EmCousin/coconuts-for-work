@@ -143,6 +143,17 @@ SUPPORT = {'key': 'support', 'title': 'Support', 'accent': 'blue', 'tiles': [
         {'title': 'Change the email of an account', 'detail': 'kim@example.com', 'trail': '40 min', 'mark': 'ring'}]},
 ]}
 
+# The log of releases of the Product page (`skills/coconut/references/product-page.md`): the releases of a repository
+# that does not exist, newest first.
+RELEASES = 'https://github.com/acme/shop/releases'
+SHIPS = [('v2.8.0', 'Nov 28', 'Buyers pay with a saved card at checkout'),
+         ('v2.7.2', 'Nov 25', 'Receipts show the right tax for orders from the EU again'),
+         ('v2.7.1', 'Nov 21', 'Sellers export their orders as a CSV file'),
+         ('v2.7.0', 'Nov 18', 'A discount code can end on a day that the seller sets'),
+         ('v2.6.3', 'Nov 12', 'Search in the library is faster for large accounts'),
+         ('v2.6.2', 'Nov 7', 'Emails of a purchase arrive in the language of the buyer'),
+         ('v2.6.1', 'Nov 3', 'A refund shows in the order of the buyer at once')]
+
 PRODUCT = {'key': 'ship', 'title': 'Ship', 'accent': 'violet', 'tiles': [
     hero('Checkouts · 30 days', ORDERS, ORDERS_BEFORE, 'alt', ''),
     {'kind': 'stat', 'half': True, 'label': 'Merged', 'value': str(sum([3, 4, 2, 5, 6, 1, 2])), 'note': '7 days',
@@ -159,6 +170,10 @@ PRODUCT = {'key': 'ship', 'title': 'Ship', 'accent': 'violet', 'tiles': [
         {'title': 'Refund the two orders of Studio A?', 'detail': 'Coconut', 'mark': 'face', 'letter': 'C'}]},
     {'kind': 'stat', 'label': 'Shipped by week', 'aside': '8 weeks', 'value': str(sum(SHIPPED)), 'note': 'Changes since October', 'tall': True,
      'counts': True, 'even': True, 'unit_of': '', 'bars': bars(SHIPPED, WEEKS)},
+    {'kind': 'list', 'label': 'Releases', 'rows': [
+        *({'title': title, 'detail': name, 'trail': day, 'to': f'{RELEASES}/tag/{name}'} for name, day, title in SHIPS),
+        {'title': 'All releases', 'detail': 'On GitHub', 'to': RELEASES}],
+     'empty': {'title': 'No releases yet'}},
     {'kind': 'list', 'label': 'Bugs past SLA', 'aside': '1', 'tone': 'bad', 'rows': [
         {'title': 'The library page is slow on Android', 'detail': 'Priya · shop#402', 'trail': '3 days', 'mark': 'ring', 'urgent': True, 'late': True}]},
     {'kind': 'list', 'label': 'To do', 'rows': [
@@ -194,9 +209,11 @@ def board(data):
 
 def review(data):
     """The board as a sample page of the review Mac, under its key. A row there opens no chat: the review space has
-    one agent, and not the agents that the rows name."""
+    one agent, and not the agents that the rows name. A row of the log of releases opens no address either, and the
+    row "All releases" is not there: the repository of the log does not exist."""
     tiles = [{**tile, 'rows': [{key: value for key, value in row.items()
-                                if key != 'to' or not value.startswith('coconut://chat/')} for row in tile['rows']]}
+                                if key != 'to' or not value.startswith(('coconut://chat/', RELEASES))}
+                               for row in tile['rows'] if row.get('to') != RELEASES]}
              if 'rows' in tile else tile for tile in data['tiles']]
     content = board({**data, 'tiles': tiles})
     # The rules of a save (`coconuts page save`): the size, and no load of a file and no use of the network.
