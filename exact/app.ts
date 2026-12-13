@@ -32,6 +32,7 @@ import {
 } from './tunnel.ts';
 import preview from './preview.json';
 import fixtureSpace from './team-preview.json';
+import starterLayout from './starter-layout.json';
 
 // Whether this build answers the tests from the fixture: a setting of the build (app.json `env`), not of a launch.
 const FIXTURE = import.meta.env.COCONUT_FIXTURE ?? '';
@@ -449,7 +450,7 @@ const build = (): State => {
   chats.set(FIXTURE_GROUP, {
     id: FIXTURE_GROUP, kind: 'direct', agentId: '', agentName: 'Launch week', title: 'Launch week', label: 'Launch week',
     run: null, unread: 2, readMark: '', queue: [], coconut: false, directAgent: FIXTURE_GROUP.slice(3), thread: '',
-    group: { id: 'launch', mine: true, agent: FIXTURE_SPACE_AGENT.slice(3), createdAt: '', members: [{ member: 'you', name: 'You', you: true }, ...fixtureSpace.people.map((name) => ({ member: name.toLowerCase(), name }))] },
+    group: { id: 'launch', mine: true, agent: FIXTURE_SPACE_AGENT.slice(3), createdAt: '', members: [{ member: 'you', name: fixtureSpace.me, you: true }, ...fixtureSpace.people.map((name) => ({ member: name.toLowerCase(), name }))] },
     groupAgent: 'Juno',
     messages: [
       message(`${FIXTURE_GROUP}-1`, 'text', true, -50 * MINUTE, 'Are we ready for the launch on Thursday?', { reads: true }),
@@ -742,7 +743,7 @@ interface LvDirectSummary { member: string; member_name: string; bot?: string; b
 // `direct_files`: the chats with its agents take photos and files (a phone member of a space).
 // `members`: the other members of the space, by name (the service leaves out the reader); `bot_only` marks an agent.
 interface LvMember { member?: string; name: string; this_mac?: boolean; bot_only?: boolean }
-interface LvRoom { room: string; name: string; state: string; members?: LvMember[]; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean; groups?: LvGroup[]; group_people?: LvPerson[] }
+interface LvRoom { room: string; name: string; state: string; member?: string; member_name?: string; members?: LvMember[]; bots?: LvTeamBot[]; bot_directs?: LvDirectSummary[]; direct_files?: boolean; groups?: LvGroup[]; group_people?: LvPerson[] }
 // A group chat of the list of the spaces (`groups`, docs/team-log.md, "Group chats of phone members"): a chat of chosen
 // members of the space, with the agent (`agent`: its space bot ID) or with none. `mine` marks the chat that the person
 // made, who alone changes its name and its members. `changed` differs whenever a message, a reaction, the name or a
@@ -750,7 +751,7 @@ interface LvRoom { room: string; name: string; state: string; members?: LvMember
 interface LvPerson { member: string; name: string; you?: boolean }
 interface LvGroup { id: string; name: string; mine: boolean; agent: string | null; agent_name?: string | null; members: LvPerson[]; unread: number; typing?: number | null; created_at: string; changed?: string }
 // `people`: the members that the person can put into a group chat; absent from a Mac without group chats.
-interface LiveSpace { space: string; name: string; directs: LiveDirect[]; people?: LvPerson[] }
+interface LiveSpace { space: string; name: string; directs: LiveDirect[]; people?: LvPerson[]; memberName?: string }
 // A direct chat of this Mac's person with a space agent that runs on another Mac (docs/team-log.md, "Direct chat with an
 // agent"). `other` is its space bot ID. Its route is /v1/team/rooms/<room>/directs/<other>.
 // `card` marks a question or a tapped answer of an earlier version of the app: both show as plain messages.
@@ -792,6 +793,15 @@ const chatBase = (d: LiveDirect): string => `/v1/team/rooms/${encodeURIComponent
 const membersLine = (g: GroupOf, agentName: string): string => {
   const names = [...g.members.map((m) => (m.you ? 'You' : m.name)).sort((a, b) => Number(b === 'You') - Number(a === 'You')), ...(agentName === '' ? [] : [agentName])];
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+};
+// The name of a new group chat whose name field is empty: its members line with real names ("Gianfranco, Maya, Leo and
+// Juno"), cut at a whole name to the 80 characters that the Mac takes (team_groups.py MAX_NAME). The Mac counts code
+// points, so the cut does too, and an emoji stays whole.
+const madeName = (me: string, people: string[], agentName: string): string => {
+  const names = [...(me ? [me] : []), ...people];
+  const line = () => [...membersLine({ id: '', mine: true, agent: '', createdAt: '', members: names.map((n) => ({ member: n, name: n })) }, agentName)];
+  while (line().length > 80 && names.length > 1) names.pop();
+  return line().slice(0, 80).join('');
 };
 // One turn of an agent in a chat: the reply that it wrote (`message`, null for none), its cost in US dollars (null: the
 // Mac has no price for its model), whether that cost is an estimate from the price file of the Mac, its tokens, and
@@ -944,7 +954,7 @@ const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
   const listed: LiveSpace[] = await allEnded(spaces.map(async (r) => ({
     space: r.room, name: r.name,
     directs: await directsOf(ask, r, archived, failed),
-    ...(r.groups ? { people: r.group_people ?? [] } : {}),
+    ...(r.groups ? { people: r.group_people ?? [], memberName: r.member_name ?? '' } : {}),
   })));
   // A read that started before a write that the Mac took (`wrote`) could undo it on the screen: it changes nothing, and
   // readSpaces reads once more (the update poll can have taken the write's event already).
@@ -1604,6 +1614,7 @@ const dropPushRoute = (store: Store): Promise<void> => dropRoute({ relay: RELAY,
 // A phone that is no longer paired keeps nothing of the Mac: not its keys, its state, its cache or its models.
 const forget = (store: Store, storage: Storage): void => {
   pairing = null;
+  [rawFile, lastArranged, spaceTabs] = [null, null, undefined];
   liveState = undefined;
   macNotify = undefined;
   macSchedule = null;
@@ -1618,6 +1629,13 @@ const forget = (store: Store, storage: Storage): void => {
   unsent.clear();
   pageList = [];
   listedList = [];
+  keyedPages.clear();
+  pageAgents = [];
+  spaceRows = [];
+  kitOfMac = '';
+  keptAt = undefined;
+  listApplied = ++listReads;
+  spendOff = false;
   pageEdits.clear();
   showing.clear();
   toSend.clear();
@@ -1633,7 +1651,7 @@ const forget = (store: Store, storage: Storage): void => {
   kept.clear();
   unloadable.clear();
   macSpace = '';
-  for (const folder of [FILES, PHOTOS]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
+  for (const folder of [FILES, PHOTOS, PAGES]) void storage.fs.readdir(folder).then((names) => Promise.all(names.map((name) => storage.fs.rm(`${folder}/${name}`)))).catch(() => undefined);
   pairs += 1;
   try {
     store.forget(SAVED);
@@ -2182,7 +2200,7 @@ const none: Agent = { id: '', name: '' };
 const idle: Turn = { running: false, startedAt: 0, stepAt: 0, phase: '', writing: false, detail: '', model: '' };
 const emptyChat: Chat = {
   id: '', kind: 'agent', title: '', agent: '', messages: [], turn: idle, toolbar: false, live: false, missing: 0, muted: false, canDelete: false, canRename: false,
-  group: false, canManage: false, members: [], membersLine: '',
+  group: false, canManage: false, members: [], membersLine: '', namedByPeople: false,
   heard: '', heardAt: 0, readTo: 0, files: 0, cost: '', costLine: '', costEstimated: false, costs: [],
 };
 
@@ -2822,13 +2840,14 @@ let fixturePages: LvDocument[] = [
   // A page in the newest look (tiles, a chart, a table, a callout), as the one bar's Home pins it.
   { id: 'preview-week', key: 'revenue-week', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue this week', summary: '$95,000, up 6% on last week', version: 1, updated_at: '2026-11-30T12:00:00Z', pinned: true, teams: [] },
   { id: 'preview-revenue', key: 'revenue', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Revenue by category', summary: '$184,700 in 30 days, up 5.9%', version: 14, updated_at: '2026-11-30T12:00:00Z', teams: [] },
-  { id: 'preview-summary', key: 'weekly-summary', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', pinned: true, teams: [] },
-  // The pages of the tabs Grow, Support and Ship, by their keys.
+  // A page with no key, as an older Mac wrote it: it cannot be a tab.
+  { id: 'preview-summary', key: '', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Weekly summary', summary: null, version: 3, updated_at: '2026-09-07T06:00:00Z', pinned: true, teams: [] },
+  // The pages of the tabs of the fixture's space file (team-preview.json), by their keys.
   { id: 'preview-grow', key: 'grow', bot_id: '00000000-0000-4000-8000-000000000003', title: 'Grow', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
   { id: 'preview-support', key: 'support', bot_id: '00000000-0000-4000-8000-000000000002', title: 'Support', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
   { id: 'preview-ship', key: 'ship', bot_id: '00000000-0000-4000-8000-000000000004', title: 'Ship', summary: null, version: 1, updated_at: '2026-11-30T12:00:00Z', teams: [] },
 ];
-// The HTML files of the pages that the phone opened, one for each version (`<id>-<version>-a3[-<kit>].html`: kit is the kit of the Mac that baked the page, a3 is the page file
+// The HTML files of the pages that the phone opened, one for each pairing, page and version ( kit is the kit of the Mac that baked the page, a3 is the page file
 // that says where its title is, so a copy from an earlier app is read again). Past PAGE_FILES the folder keeps only the page
 // that opens.
 const PAGES = `${UPLOADS}/pages`;
@@ -2887,7 +2906,8 @@ const readPageList = async (): Promise<LvDocument[]> => {
   kitOfMac = listed.kit ?? '';
   pageAgents = listed.team_bots ?? [];
   const spacesReply = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
-  spaceRows = spacesReply && spacesReply.status === 200 ? ((await jsonOf(spacesReply)) as { rooms?: typeof spaceRows }).rooms ?? [] : [];
+  const rooms = spacesReply && spacesReply.status === 200 ? ((await jsonOf(spacesReply)) as { rooms?: typeof spaceRows }).rooms ?? [] : [];
+  if (started === listApplied) spaceRows = rooms;
   return pageList;
 };
 
@@ -2935,19 +2955,31 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 // the "..." of the chat): an object from the id of a chat to the name of a color; a name that the app does not know
 // shows no color and stays in the Mac's file. The app keeps the other fields of the Mac's file as they are. The
 // fixture, a space without `layout` and a Mac without the route keep the layout on the phone.
-interface RawArrangement { version?: number; oneBar?: boolean; text?: string; colors?: Record<string, string> }
+// `tabs` is the member's own list of page tabs: each `{name, symbol, key}`, in order. It counts only when every entry has
+// a name and a key, so the `tabs` of an older file (with `blocks` and no `key`) does nothing. A space's file
+// (`space` of the answer of a phone member) gives the tabs of a member whose file has no such field.
+interface Tab { name: string; symbol: string; key: string }
+interface RawArrangement { version?: number; oneBar?: boolean; text?: string; tabs?: Tab[]; colors?: Record<string, string> }
 // The names of the colors of a chat (`colorNames` of parts.contract).
 const CHAT_COLORS = ['yellow', 'green', 'teal', 'blue'];
 const VERSION = 2;
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
+// The lines of the bar join the fields with a tab character, so a name and a symbol keep none.
+const tabsOf = (value: unknown): Tab[] | undefined => {
+  const tabs = Array.isArray(value) ? value.filter(filed) as Record<string, unknown>[] : [];
+  if (!Array.isArray(value) || tabs.length !== value.length || tabs.some((t) => typeof t.name !== 'string' || t.name.trim() === '' || typeof t.key !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(t.key))) return undefined;
+  return tabs.map((t) => ({ name: String(t.name).trim().replace(/\s+/g, ' '), symbol: typeof t.symbol === 'string' ? t.symbol.replace(/\s+/g, '') : '', key: String(t.key) }));
+};
 const arrangementOf = (value: unknown): RawArrangement => {
-  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown; colors?: unknown }) : {};
+  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown; tabs?: unknown; colors?: unknown }) : {};
   const text = String(v.text);
+  const tabs = tabsOf(v.tabs);
   const colors = Object.entries(filed(v.colors) ? (v.colors as Record<string, unknown>) : {})
     .filter(([id, color]) => id !== '' && typeof color === 'string' && CHAT_COLORS.includes(color)) as [string, string][];
   return {
     ...(v.version === VERSION && v.oneBar === true ? { version: VERSION, oneBar: true } : {}),
     ...(TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {}),
+    ...(tabs ? { tabs } : {}),
     ...(colors.length > 0 ? { colors: Object.fromEntries(colors) } : {}),
   };
 };
@@ -2958,14 +2990,27 @@ const parsedOf = (json: string): RawArrangement => {
     return {};
   }
 };
-// The layout as the view reads it: the text size, the one bar, the colors of the chats, and the file as JSON (the phone
-// keeps it).
-const layoutOf = (a: RawArrangement): Layout => ({
+// The layout as the view reads it: the text size, the one bar, the colors of the chats, the file as JSON (the phone
+// keeps it), and the first three page tabs, the member's own before the space's, as lines (`read`: they come from a read
+// of the Mac).
+const layoutOf = (a: RawArrangement, space: Tab[] | undefined = undefined, read = false): Layout => ({
   textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium',
   oneBar: a.oneBar === true,
   colors: Object.entries(a.colors ?? {}).map(([id, color]) => ({ id, color })),
   json: JSON.stringify(a),
+  read,
+  tabs: (a.tabs ?? space ?? []).filter((t, i, all) => all.findIndex((o) => o.key === t.key) === i).slice(0, 3).map((t) => [t.name, t.symbol, t.key].join('\t')),
 });
+// The `tabs` of the space's file of the last read, as the file has them, which a change of a tab starts from when the
+// member has none. tabsOf reads them for the bar.
+let spaceTabs: unknown;
+// The old app showed its three fixed tabs even when the Mac returned null. A new Mac sends [] while setup waits.
+const spaceTabsOf = (space: unknown): unknown => {
+  const tabs = filed(space) ? (space as { tabs?: unknown }).tabs : undefined;
+  return tabsOf(tabs) ? tabs : starterLayout.tabs;
+};
+// The fixture's space file: three page tabs.
+const fixtureTabs = (fixtureSpace as { layout?: { tabs?: unknown } }).layout?.tabs;
 
 // MARK: The one call of the one bar
 
@@ -3030,24 +3075,26 @@ const fieldOf = (a: RawArrangement): string => a.text ?? 'normal';
 // change does not go, so it never writes over a file that the phone did not read.
 // The answer is why there is no fresh read, or '' after one. A Mac that cannot read its own file (`error`) gives no read.
 const readRaw = async (): Promise<string> => {
+  const owner = pairing;
   const silent = 'your Mac did not answer. Try again.';
   if (!connected()) return silent;
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
     if (reply.status !== 200) return silent;
-    const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
+    const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown; space?: unknown };
+    if (pairing !== owner) return silent;
     if (typeof body.error === 'string') return `your Mac could not read its layout file (${body.error})`;
     rawFile = filed(body.arrangement) ? (body.arrangement as Record<string, unknown>) : null;
+    spaceTabs = spaceTabsOf(body.space);
     return '';
   } catch {
     return silent;
   }
 };
 // The text size changed in the Mac's file as it is now, so an agent's other edits stay; a relative step counts from
-// that file too. A phone that keeps the layout itself changes its own file. An agent's write between the read and the
-// write is lost (docs/exact.md).
+// that file too. The service checks the previous layout when the phone saves the change.
 const withField = async (live: boolean, local: string, change: (a: RawArrangement) => RawArrangement | string):
-    Promise<{ file: Record<string, unknown>; now: RawArrangement; before: string } | string> => {
+    Promise<{ file: Record<string, unknown>; previous: typeof rawFile; now: RawArrangement; before: string } | string> => {
   const unread = live ? await readRaw() : '';
   if (unread !== '') return `The layout did not change: ${unread}`;
   const current = rawFile ? arrangementOf(rawFile) : parsedOf(local);
@@ -3055,7 +3102,7 @@ const withField = async (live: boolean, local: string, change: (a: RawArrangemen
   if (typeof changed === 'string') return changed;
   // Only the text size changes: the colors of the chats are those of the file as it is now.
   const now = arrangementOf({ ...changed, colors: current.colors });
-  return { file: { ...(rawFile ?? {}), text: fieldOf(now) }, now, before: fieldOf(current) };
+  return { file: { ...(rawFile ?? {}), text: fieldOf(now) }, previous: rawFile, now, before: fieldOf(current) };
 };
 
 // What a page asks the app: one JSON object with a `type`. A link is an http(s) address of at most 2,048 characters,
@@ -3073,10 +3120,11 @@ const hostOf = (url: string): string => {
 const pageAskOf = (data: string, pageId = ''): PageAsk => {
   const none = { type: '', url: '', host: '', y: 0, line: '', chat: '', page: '' };
   try {
-    const ask = JSON.parse(data) as { type?: unknown; url?: unknown; y?: unknown; hidden?: unknown };
+    const ask = JSON.parse(data) as { type?: unknown; url?: unknown; y?: unknown; hidden?: unknown; foot?: unknown };
     // The outer file of the page (page_index.py) says where the person scrolled, and that a new file has its height.
     if (ask.type === 'scroll' && typeof ask.y === 'number' && Number.isFinite(ask.y)) return { ...none, type: 'scroll', y: Math.max(0, Math.round(ask.y)) };
-    if (ask.type === 'ready') return { ...none, type: 'ready' };
+    // `y` is 1 when the file takes the height of the field (`foot`), so the page can run under it.
+    if (ask.type === 'ready') return { ...none, type: 'ready', y: ask.foot === true ? 1 : 0, page: pageId };
     // Whether the large title of the page has scrolled out of sight (page.js): `y` is 1 when it has, else 0; `page` is
     // the page of the frame that said it, which can be a kept frame that no longer shows.
     if (ask.type === 'title' && typeof ask.hidden === 'boolean') return { ...none, type: 'title', y: ask.hidden ? 1 : 0, page: pageId };
@@ -3160,9 +3208,9 @@ let pageGate = { id: '', open: Promise.resolve() };
 // The folder of pages holds the newest version of each page, and at most PAGE_FILES files.
 // What `live.pages` was when the list was last read in full, for the open of a kept page that skips the read.
 let keptAt: unknown = undefined;
-// The newest copy of a page that the phone keeps (`<id>-<version>-a3[-kit].html`), as an opened page, or null.
-const keptPage = async (storage: Storage, id: string): Promise<PageFile | null> => {
-  const names = (await storage.fs.readdir(PAGES).catch((): string[] => [])).filter((n) => n.startsWith(`${id}-`) && n.endsWith('.html'));
+// The newest copy of this page for the current pairing, as an opened page, or null.
+const keptPage = async (storage: Storage, id: string, prefix: string): Promise<PageFile | null> => {
+  const names = (await storage.fs.readdir(PAGES).catch((): string[] => [])).filter((n) => n.startsWith(prefix) && n.endsWith('.html'));
   let best = '';
   let at = -1;
   for (const name of names) {
@@ -3175,12 +3223,74 @@ const keptPage = async (storage: Storage, id: string): Promise<PageFile | null> 
   return { id, key: known?.key ?? '', title: known?.title ?? '', path: `${PAGES}/${best}`, error: '', old: false, gone: false };
 };
 
-const tidyPages = async (storage: Storage, id: string, keep: string): Promise<void> => {
+const tidyPages = async (storage: Storage, prefix: string, keep: string): Promise<void> => {
   const names = await storage.fs.readdir(PAGES).catch((): string[] => []);
   const many = names.length > PAGE_FILES;
   for (const name of names) {
     const path = `${PAGES}/${name}`;
-    if (path !== keep && (many || name.startsWith(`${id}-`))) await storage.fs.rm(path).catch(() => undefined);
+    if (path !== keep && (many || name.startsWith(prefix))) await storage.fs.rm(path).catch(() => undefined);
+  }
+};
+
+// A key belongs to one pairing. The canonical ID also changes when a space replaces a page under that key.
+const openPairedPage = async (storage: Storage, owner: Pairing, id: string, changed: unknown): Promise<PageFile> => {
+  const prefix = `${owner.deviceId}~${encodeURIComponent(id)}~`;
+  // Not connected: the newest copy that the phone keeps opens, and only a page that it does not keep fails.
+  const connection = tunnel;
+  if (!connection || !connected()) return (await keptPage(storage, id, prefix)) ?? pageFailed(id, '', lastError || 'Your Mac is not connected.');
+  // The list is already here and `live.pages` has not changed since it was read: a page that the phone keeps opens at
+  // once, with no wait for the Mac. A change of `live.pages` runs this again and brings a newer version in.
+  const known = pageList.find((d) => d.id === id);
+  if (known && keptAt === changed) {
+    const path = `${PAGES}/${prefix}${known.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
+    if (await storage.fs.stat(path).then(() => true, () => false)) return { id, key: known.key ?? '', title: known.title, path, error: '', old: false, gone: false };
+  }
+  if (pageGate.id === id) await pageGate.open;
+  pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
+  let title = '';
+  try {
+    let page: LvDocument | undefined;
+    try {
+      page = (await readPageList()).find((d) => d.id === id);
+      if (pairing === owner) keptAt = changed;
+    } catch (error) {
+      // The list did not read: a kept copy of the page opens in its place.
+      const kept = await keptPage(storage, id, prefix);
+      if (kept) return kept;
+      throw error;
+    }
+    // A key that a link names and the Library does not list: the Mac finds the page (GET /v1/documents/<key>).
+    if (pairing !== owner) return pageFailed(id, '', 'The pairing changed.');
+    if (!page && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) {
+      const found = await connection.request('GET', `/v1/documents/${id}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
+      if (found.status === 200) {
+        page = (await jsonOf(found)) as LvDocument;
+        if (pairing === owner) keyedPages.set(id, page);
+      } else if (found.status !== 404) return pageFailed(id, '', failureOf(found));
+    }
+    if (!page) {
+      await tidyPages(storage, prefix, '');
+      return pageFailed(id, '', 'This page is no longer in the Library.', false, true);
+    }
+    title = page.title;
+    const canonical = page.id === id ? '' : encodeURIComponent(page.id) + '~';
+    const path = `${PAGES}/${prefix}${canonical}${page.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
+    const kept = await storage.fs.stat(path).then(() => true, () => false);
+    if (!kept) {
+      const reply = await connection.request('GET', `/v1/documents/${encodeURIComponent(page.id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));
+      if (reply.status !== 200) {
+        const why = failureOf(reply);
+        return pageFailed(id, title, why, reply.status === 404 && why === 'This route was not found.');
+      }
+      const gzipped = Object.entries(reply.headers).some(([name, value]) => name.toLowerCase() === 'content-encoding' && value.toLowerCase() === 'gzip');
+      await makeFolder(storage, UPLOADS);
+      await makeFolder(storage, PAGES);
+      await storage.fs.atomicWriteFile(path, gzipped ? await gunzip(reply.body) : reply.body);
+      await tidyPages(storage, prefix, path);
+    }
+    return { id, key: page.key ?? '', title, path, error: '', old: false, gone: false };
+  } catch (error) {
+    return pageFailed(id, title, (error as Error).message || 'The page did not open.');
   }
 };
 
@@ -4320,55 +4430,10 @@ const sources: Sources = {
       const page = fixturePages.find((d) => d.id === id);
       return page ? { id, key: '', title: page.title, path: `assets/fixture/pages/${id}.html`, error: '', old: false, gone: false } : pageFailed(id, '', 'This page is not in the fixture.');
     }
-    // Not connected: the newest copy that the phone keeps opens, and only a page that it does not keep fails.
-    if (!connected()) return (await keptPage(storage, id)) ?? pageFailed(id, '', lastError || 'Your Mac is not connected.');
-    // The list is already here and `live.pages` has not changed since it was read: a page that the phone keeps opens at
-    // once, with no wait for the Mac. A change of `live.pages` runs this again and brings a newer version in.
-    const known = pageList.find((d) => d.id === id);
-    if (known && keptAt === changed) {
-      const path = `${PAGES}/${id}-${known.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
-      if (await storage.fs.stat(path).then(() => true, () => false)) return { id, key: known.key ?? '', title: known.title, path, error: '', old: false, gone: false };
-    }
-    if (pageGate.id === id) await pageGate.open;
-    pageGate = { id, open: new Promise<void>((resolve) => setTimeout(resolve, PAGE_EVERY)) };
-    let title = '';
-    try {
-      let page: LvDocument | undefined;
-      try {
-        page = (await readPageList()).find((d) => d.id === id);
-        keptAt = changed;
-      } catch (error) {
-        // The list did not read: a kept copy of the page opens in its place.
-        const kept = await keptPage(storage, id);
-        if (kept) return kept;
-        throw error;
-      }
-      // A key that a link names and the Library does not list: the Mac finds the page (GET /v1/documents/<key>).
-      if (!page && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) {
-        const found = await (tunnel as Tunnel).request('GET', `/v1/documents/${id}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
-        if (found.status === 200) keyedPages.set(id, page = (await jsonOf(found)) as LvDocument);
-        else if (found.status !== 404) return pageFailed(id, '', failureOf(found));
-      }
-      if (!page) return pageFailed(id, '', 'This page is no longer in the Library.', false, true);
-      title = page.title;
-      const path = `${PAGES}/${id}-${page.version}-a3${kitOfMac ? `-${kitOfMac}` : ''}.html`;
-      const kept = await storage.fs.stat(path).then(() => true, () => false);
-      if (!kept) {
-        const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}/page`, headers('GET', { 'Accept-Encoding': 'gzip' }));
-        if (reply.status !== 200) {
-          const why = failureOf(reply);
-          return pageFailed(id, title, why, reply.status === 404 && why === 'This route was not found.');
-        }
-        const gzipped = Object.entries(reply.headers).some(([name, value]) => name.toLowerCase() === 'content-encoding' && value.toLowerCase() === 'gzip');
-        await makeFolder(storage, UPLOADS);
-        await makeFolder(storage, PAGES);
-        await storage.fs.atomicWriteFile(path, gzipped ? await gunzip(reply.body) : reply.body);
-        await tidyPages(storage, id, path);
-      }
-      return { id, key: page.key ?? '', title, path, error: '', old: false, gone: false };
-    } catch (error) {
-      return pageFailed(id, title, (error as Error).message || 'The page did not open.');
-    }
+    const owner = loadPairing(_store);
+    if (!owner) return pageFailed(id, '', 'Pair this phone to open the page.');
+    const page = await openPairedPage(storage, owner, id, changed);
+    return pairing === owner ? page : pageFailed(id, '', 'The pairing changed.');
   },
 
   // The actions of a page (LibraryDocumentView's menu): Pin and Unpin (PATCH /v1/documents/<id> with `pinned`, a key in
@@ -4559,6 +4624,8 @@ const sources: Sources = {
       group: chat.group !== undefined, canManage: chat.group?.mine === true,
       members: (chat.group?.members ?? []).filter((m) => !m.you).map((m) => m.member),
       membersLine: chat.group ? membersLine(chat.group, chat.groupAgent ?? '') : '',
+      // The made name of its members, with and without the reader (the maker's name is in it only when the app knew it).
+      namedByPeople: !!chat.group && [chat.group.members, chat.group.members.filter((m) => !m.you)].some((ms) => madeName('', ms.map((m) => m.name), chat.groupAgent ?? '') === chat.title),
       // The newest message that came from another side and is whole: when it changes in the open chat, the phone taps.
       heard: heardOf(chat.messages)?.id ?? '', heardAt: heardOf(chat.messages)?.at ?? 0,
       readTo: replyRead(chat),
@@ -4692,9 +4759,14 @@ const sources: Sources = {
   // the space agent of the chat `agentChat`, or with no agent (''). The Mac makes it (POST .../groups), and the answer
   // is the id of its chat, which the view opens.
   makeGroup: async ([name, agentChat, members]): Promise<{ id: string }> => {
-    const title = name.trim().replace(/\s+/g, ' ');
-    if (title === '' || members.length === 0) return { id: '' };
-    const s = ensure();
+    if (members.length === 0) return { id: '' };
+    const s = ensure(), space = liveSpaces.find((t) => t.people !== undefined);
+    // An empty name becomes the members line of the chat: the person's own name (`member_name` of the room; an older Mac
+    // sends none, and then the person is left out), the chosen members, then the agent.
+    const me = useLive ? space?.memberName ?? '' : fixtureSpace.me;
+    // In the order of `members`, as the Mac keeps them after the maker: the top then knows the made name (namedByPeople).
+    const chosen = members.flatMap((id) => (useLive ? (space?.people ?? []).find((p) => p.member === id)?.name : fixtureSpace.people.find((p) => p.toLowerCase() === id)) ?? []);
+    const title = name.trim().replace(/\s+/g, ' ') || madeName(me, chosen, s.chats.get(agentChat)?.agentName ?? '');
     if (!useLive) {
       s.counter += 1;
       const id = `dm-g-${fixtureSpace.room}-new${s.counter}`;
@@ -4702,11 +4774,10 @@ const sources: Sources = {
       s.chats.set(id, {
         id, kind: 'direct', agentId: '', agentName: title, title, label: title, messages: [], run: null, unread: 0, readMark: '', queue: [], coconut: false,
         directAgent: id.slice(3), thread: '', groupAgent: agent?.agentName ?? '',
-        group: { id: `new${s.counter}`, mine: true, agent: agent ? agentChat.slice(3) : '', createdAt: '', members: [{ member: 'you', name: 'You', you: true }, ...fixtureSpace.people.filter((p) => members.includes(p.toLowerCase())).map((p) => ({ member: p.toLowerCase(), name: p }))] },
+        group: { id: `new${s.counter}`, mine: true, agent: agent ? agentChat.slice(3) : '', createdAt: '', members: [{ member: 'you', name: fixtureSpace.me, you: true }, ...chosen.map((p) => ({ member: p.toLowerCase(), name: p }))] },
       });
       return { id };
     }
-    const space = liveSpaces.find((t) => t.people !== undefined);
     if (!space) return { id: '' };
     try {
       const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(space.space)}/groups`, { name: title, members, ...(agentChat === '' ? {} : { agent: agentChat.slice(3) }) })) as { group?: LvGroup };
@@ -5351,7 +5422,7 @@ const sources: Sources = {
     if (typeof changed === 'string') return refusedWith(changed);
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: changed.file });
+        await write('PUT', '/v1/arrangement', { arrangement: changed.file, previous: changed.previous });
       } catch (error) {
         return refusedWith(`The layout did not change: ${failed(error)}`);
       }
@@ -5367,7 +5438,11 @@ const sources: Sources = {
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
     const kept = (): Layout => layoutOf(parsedOf(local));
-    if (!live) return kept();
+    if (!live) {
+      spaceTabs = fixtureTabs;
+      return layoutOf(parsedOf(local), tabsOf(fixtureTabs), true);
+    }
+    const owner = pairing;
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return kept();
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
@@ -5375,14 +5450,17 @@ const sources: Sources = {
     try {
       const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
       if (reply.status !== 200) return kept();
-      const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
+      const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown; space?: unknown };
+      if (pairing !== owner) return layoutOf({});
       if (typeof body.error === 'string') return kept();
       lastArranged = null;
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
-      // A Mac with no file yet keeps the phone's copy, so the text size stays; the next change writes the file.
-      if (file === null && parsedOf(local).text) return kept();
-      return layoutOf(arrangementOf(file));
+      spaceTabs = spaceTabsOf(body.space);
+      // A Mac with no file yet keeps the phone's text size, and no tabs of the copy; the next change writes the file.
+      const { tabs: _tabs, ...mine } = parsedOf(local);
+      if (file === null && mine.text) return layoutOf(mine, tabsOf(spaceTabs), true);
+      return layoutOf(arrangementOf(file), tabsOf(spaceTabs), true);
     } catch {
       return kept();
     }
@@ -5396,11 +5474,12 @@ const sources: Sources = {
     if (unread !== '') return { json: base, error: `The layout did not change: ${unread}` };
     const { version: _version, oneBar: _oneBar, ...rest } = rawFile ? arrangementOf(rawFile) : parsedOf(base);
     const now: RawArrangement = on ? { version: VERSION, oneBar: true, ...rest } : rest;
-    const { oneBar: _old, ...others } = rawFile ?? {};
+    // The fixture keeps no file of a Mac: it starts from the phone's copy, as setTab does.
+    const { oneBar: _old, ...others } = rawFile ?? (live ? {} : parsedOf(base));
     const file = { ...others, version: VERSION, ...(on ? { oneBar: true } : {}) };
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: file });
+        await write('PUT', '/v1/arrangement', { arrangement: file, previous: rawFile });
       } catch (error) {
         return { json: base, error: `The layout did not change: ${failed(error)}` };
       }
@@ -5427,13 +5506,41 @@ const sources: Sources = {
     const file = { ...others, ...(Object.keys(colors).length > 0 ? { colors } : {}) };
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: file });
+        await write('PUT', '/v1/arrangement', { arrangement: file, previous: rawFile });
       } catch (error) {
         return { json: base, error: `The color did not change: ${failed(error)}` };
       }
     }
     rawFile = file;
     lastArranged = JSON.stringify(arrangementOf({ ...current, colors }));
+    return { json: lastArranged, error: '' };
+  },
+
+  // Add to tab bar and Remove from tab bar of a page, and Remove this tab of a tab whose page is missing: the member's
+  // own `tabs` with the page of `key` last (its title as the name, no symbol: the document symbol), or without it,
+  // written into the Mac's file as it is now (live: only the fresh read). A member with no own `tabs` starts from the
+  // space's. The other entries stay as the file has them, with every field.
+  setTab: async ([key, title, add, json, live]) => {
+    const base = lastArranged ?? json;
+    const fault = add ? 'The tab was not added' : 'The tab did not go';
+    const unread = live ? await readRaw() : '';
+    if (unread !== '') return { json: base, error: `${fault}: ${unread}` };
+    const now: Record<string, unknown> = rawFile ?? (live ? {} : { ...parsedOf(base) });
+    const from = tabsOf(now.tabs) ? now.tabs : tabsOf(spaceTabs) ? spaceTabs : [];
+    const rest = (from as Record<string, unknown>[]).filter((t) => t.key !== key);
+    // The bar shows each key once (layoutOf), so the room counts the keys, not the entries.
+    if (add && new Set(rest.map((t) => t.key)).size >= 3) return { json: base, error: 'The tab bar is full. Remove a tab first.' };
+    const tabs = add ? [...rest, { name: title, symbol: '', key }] : rest;
+    const file = { ...now, tabs };
+    if (live) {
+      try {
+        await write('PUT', '/v1/arrangement', { arrangement: file, previous: rawFile });
+      } catch (error) {
+        return { json: base, error: `${fault}: ${failed(error)}` };
+      }
+    }
+    rawFile = file;
+    lastArranged = JSON.stringify(arrangementOf(file));
     return { json: lastArranged, error: '' };
   },
 
@@ -5448,7 +5555,7 @@ const sources: Sources = {
     if (typeof one === 'string') return { json: base, error: one };
     if (live) {
       try {
-        await write('PUT', '/v1/arrangement', { arrangement: one.file });
+        await write('PUT', '/v1/arrangement', { arrangement: one.file, previous: one.previous });
       } catch (error) {
         return { json: base, error: failed(error) };
       }

@@ -18,7 +18,7 @@ in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: the tab bar with Finance, Product, Support and Chat and Ask above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
+| `app.contract` | The root: the tab bar with the page tabs of the layout and Chat, and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
 | `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, and the rows of Home and Recent |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
@@ -29,22 +29,24 @@ in `backend/` is unchanged.
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`, but for the bubble of the person, which is blue as in Messages (the owner, 2026-12-11; see Chat below): the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the blue of the person's bubble and the white on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS, macOS, Android and web hosts, the update channel and its signing key), the app icon, and the charts and pages of the fixture (`assets/fixture`) |
 
-The app opens on a tab bar with four tabs, Finance, Product, Support and Chat, in that order (the owner, 2026-12-09: "finance product support are the names"; the pages keep the keys `grow`, `ship` and `support`; and "ship
-support grow and chat tabs as the approach for now", after the one bar was the only layout from 2026-12-05). This is
-the default. The other layout is the one bar (below): Home at the root, no tab bar. A chat, a page, the photos,
+The app opens on a tab bar: up to three page tabs, then Chat. The page tabs are a setting, `tabs` of the layout
+(below), not app code (the owner, 2026-12-10). The app names no tab: the routes are three slots, `slot1` to `slot3`
+(`/tab/1` to `/tab/3`), and a slot without an entry does not show. The tab bar is the default. The other layout is the one bar (below): Home at the root, no tab bar. A chat, a page, the photos,
 All pages, Settings and the page of an issue open on the stack of the tab that shows (`push`). A
 swipe right goes back. The layout does not depend on the Mac: a Mac for one person and a Mac for a space show the same
 screens.
 
-Finance, Product and Support are pages that an agent writes, not app code (AGENTS.md, the design rules). Each tab shows the
-page of the Library with the key `grow`, `support` or `ship`, as a link `coconut://page/<key>` finds it: the page of
+A page tab is a page that an agent writes, not app code (AGENTS.md, the design rules). Each entry of `tabs` is
+`{name, symbol, key}`: the tab shows `name` under the SF Symbol `symbol` (none: the document symbol) and the
+page of the Library with the key `key`, as a link `coconut://page/<key>` finds it: the page of
 the Library's list with that key, a page of this Mac before a page of a space; else the Mac looks for the key, which
 also finds a page that the list leaves out. The page shows in the frame of a page, under the bar of the tab: the
-person button at the left, which opens Settings, and the name of the tab. A tab whose page does not exist stays a tab
-and says "There is no Finance page yet", and that an agent writes it as a page with that key. A list of the Library that
+person button at the left, which opens Settings, the name of the tab, and the three dots of the page's menu at the
+right. A tab whose page does not exist stays a tab and says "There is no <name> page yet", that an agent writes it as a
+page with that key, and offers Remove this tab. A list of the Library that
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
 there. Only the tab that shows draws its page. The app has no tile, breach row or wait row of its own,
-and asks no route of the service for the figures of a business. One section of Finance is native (the owner,
+and asks no route of the service for the figures of a business. The `grow` page keeps the native AI spend section when its tab moves or changes name. One section of Finance is native (the owner,
 2026-12-12: "add daily hourly etc ai spend with some nuance and tap for more details a la ramp all built right within
 near top of finance"): **AI spend**, between the bar of the tab and the page. It is not a part of the page, because
 the usage is a record of the agents, which Coconuts keeps (AGENTS.md, the design rules), and the phone reads it from
@@ -64,26 +66,50 @@ for before. A Mac that has no such route shows no section (`spendOff`, as `usage
 page as a bar does, so its words stop growing a little above their size; the detail grows with the text size. The
 chevron of the section and of a row is the letter "›": `symbol:forward-chevron` drew blank in a button of the web
 host. In the fixture the spend is a Thursday at 2:36 PM of a space with the agents Juno and Scout
-(`fixtureSpend` of `app.ts`), whatever the clock of a test says. In the fixture the three pages are `assets/fixture/pages/preview-grow.html`,
+(`fixtureSpend` of `app.ts`), whatever the clock of a test says.
+
+Which tabs show: the member's own `tabs` when the own file has the field (also an empty list: only Chat), else the
+`tabs` of the space's file (`space` of the answer of `GET /v1/arrangement` of a phone member, Live data).
+An older space without tab settings keeps the original order from `exact/starter-layout.json`. An explicit empty list shows only Chat.
+When a new space gets its own agent, setup creates Finance, Product and Support pages and adds their tabs before Chat.
+Each page uses the shared board template and a layout from `skills/coconut/references/starter-space/`. Metrics start without values and lists start empty. An existing layout takes precedence.
+Setup skips a tab when a private or expired page already uses its key.
+The phone keeps the tabs that it showed last (`tabsKept`, kept with `persist`), so a start without the Mac shows the
+same bar. A phone that kept none (the first start after this change) shows the launch ground until the first read of
+the layout ends or fails; after a read that failed, only Chat. A phone with no pairing forgets them. A label of more
+than 10 characters is cut with "…" (iOS and the Mac), because UIKit gives a long label a wider tab. The name in the file stays whole.
+
+The menu of a page with a key has Add to tab bar, or Remove from tab bar when the page is a tab (also under its tab).
+With three page tabs, the menu says "The tab bar is full. Remove a tab first." in place of Add. Both, and Remove this
+tab, write the member's own `tabs` in its file (`setTab`), starting from the space's tabs when the own file has none;
+an added page goes last, with its title as the name and no symbol. The bar changes at once; a write that fails puts it
+back, and the line of the bar says why. A removed tab that shows goes to the tab at its left, or to Chat. The space's
+file is never written by the app.
+
+In the fixture the space's file is `layout` of `team-preview.json`: Finance, Product and Support with the keys `grow`,
+`ship` and `support`. Their pages are `assets/fixture/pages/preview-grow.html`,
 `preview-support.html` and `preview-ship.html`: boards of the coconut guide (`skills/coconut/references/board.html`) with
 made-up figures, which `scripts/fixture_boards.py` bakes together with Revenue by category, so that the figures of the
 four pages agree. The same script writes the three boards as the sample pages of the review Mac (`review/pages`,
-[review-instance.md](review-instance.md)), so App Review sees the pages of the screenshots.
+[review-instance.md](review-instance.md)), so App Review sees the pages of the screenshots. The fixture's Weekly summary
+has no key, so it cannot be a tab.
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
 the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge.
 
-Ask is above the tab bar on every tab (`navigationTabAccessory`, UIKit's tab bar accessory on iOS 26). It looks like a
-field and is a button, which opens the field over the screen. Send goes the way of the bar's Send (`barAsk`): the
-words start a new chat with the agent of the bar, and the field stays open and empty for the next chat, with the
-toast of the new chat over it; a sentence that opens a place closes the field. A line of the bar (a send that did not go, a
-changed layout) shows on the button. The sheet has no choice of agent: `asks` of `loadHome`, which the first tab
-layout read, is gone. The tab bar and Ask hide under a chat, the photos, a file and the page of
-an issue. On Android, the tab bar already reserves its height on the page. Ask sits just above that bar.
-The keyboard covers the bottom of the page while the Ask sheet follows its top edge.
+Both layouts have one field, the field of the bar (`AskBar`, One bar below). With the tab bar it floats over the tab
+bar on each tab, on an open page and on All pages, and rises with the keys. It is the same field: the plus (Photo
+library, Attach file), the search, Send by the way of the bar (`barAsk`: the words start a new chat with the agent of
+the bar, and the field stays open and empty for the next chat, with the toast of the new chat over it; its Open opens
+the chat), the line of the bar, and the page chip on a screen that shows a page. Settings and the page of an issue
+have no field. The tab bar hides under a chat, the photos, a file and the page of an issue. Until 2026-12-10 the tab
+layout had Ask, a button in UIKit's tab bar accessory that opened a field with no plus and no search in a sheet
+(`tell-sheet`); it is gone.
+On Android, the keyboard covers the page. The field stays above the keyboard.
 
-One bar is one switch in Settings, and Show the tab bar in the plus menu of the bar is the way back. Each is one write
-of `oneBar` (`setOneBar`), with no agent. With the tab bar, Settings has a row All pages.
+One bar is one switch in Settings, and Show the tab bar in the plus menu of the bar is the way back; the menu shows it
+only in the one bar. Each is one write of `oneBar` (`setOneBar`), with no agent. With the tab bar, Settings has a row
+All pages.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
 under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
@@ -104,8 +130,8 @@ of two people, no named chat and no notice board here.
 The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
 (`backend/coconut/arrangement.py`; while it is missing Coconuts reads the older `arrangement.json`, which it never moves
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
-name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `oneBar`, and keeps the other fields of the Mac's file as they are. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). An
-older file with `tabs`, `opens`, `preset` or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
+name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, `oneBar` and `tabs` (above), and keeps the other fields of the Mac's file as they are: each write sends the whole file as the Mac last gave it, with the one field changed. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). The answer of `GET /v1/arrangement` of a phone member has one more field, `space`: only the space's tab names, symbols and keys, or null (team_phone_files.py; the same checks as the member's file). `arrangement` is as before, so an older app works. A PUT changes only the member file. The phone sends the member settings it read. If another save changed them, the service returns 409. An
+older file with `opens`, `preset`, `tabs` whose entries have no `key` (the tab layout before 2026-12-04), or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). The fixture, a read that fails and a space without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (the owner, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
@@ -119,7 +145,7 @@ chats, the work hours and All pages, and shows the main agent only in the fixtur
 `github` and `mail` are null; team_phone_push.py).
 
 The space button (the owner, 2026-12-04: "<company> > personal | settings"). A toolbar row at the top right of Home
-holds a glass capsule, as the plus button, with the name of the space and a small chevron (`spaceName`):
+holds a glass capsule with the name of the space and a small chevron (`spaceName`):
 the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
 Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
@@ -291,12 +317,8 @@ message from another side that comes into the open chat plays a soft one, not ea
 person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
 faces the middle, as a tapback of Messages, and a tap on it removes it. In a chat of the fixture's agents it stays in
 memory. A chat with a space agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos are described below
-(Photos). The composer has the shape of Messages in iOS 26: a glass circle with the plus, 12 points to the
-left of the field, 28 points from the edges of the screen. Every text field of the app has one look (`InputBox`,
-`InputText`, `InputSend`), the composer of Messages in iOS 26: the regular Liquid Glass with no tint and no edge,
-which turns light or dark with what is under it, 40 points high at one line, round at 20 at any height, the words 16
-points in at the body size, and the search field's placeholder gray. The plus is a 40-point glass circle in a 44-point
-tap area, and the field ends 28 points above the bottom of the screen, as Messages' does. Send shows only with words, as in Messages:
+(Photos). Ask and chat share a plain plus inside the leading edge of the field. The plus and Send each sit in a 48-point square. The single-line field has 24-point corners.
+As the text grows, both controls stay centered on the last line. Send uses
 the system's prominent glass button in the accent (soft black in light, near white in dark), and Stop, while the agent
 works and the field is empty, is the same button. Over the bright blue of the chart of the fixture the placeholder has 2.5:1 in
 light mode until the glass turns dark (then 4.0:1), and 4.5:1 in dark; typed words keep 6.5:1 or more (metrics.md).
@@ -329,7 +351,7 @@ again. The page runs inside an `iframe` with `sandbox="allow-scripts"` in the HT
 that sandbox on Apple and the web. Android WebView cannot set a sandbox on its top-level frame.
 The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
 photos inside, no network), for pages in files or in the database. The phone keeps it as
-`app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
+`app:/tmp/upload/pages/` under a filename specific to the pairing, page ID and version, one file for each page, and at most 20. After an upgrade, open a page online once to cache it for this pairing. Older cache files have no pairing ID. A Mac without that route answers
 404, and the page says to update Coconuts on the Mac. The fixture has the three pages of the tabs (above) and two pages from `BotDocument.previews`, a chart and a
 text, baked by `page_index.py` into `assets/fixture/pages` (2.9 MB, 934 KB as gzip, since the three tab pages are boards; the
 page with Mermaid is left out: it adds 2.6 MB). A page has the look of the app (2026-12-06, `kit/page.css`): the 24 point margin, the sizes 28, 17, 15 and 13 in the weights 400 and
@@ -368,13 +390,20 @@ that made it, so no row comes for a page without that message. The fixture shows
 One look. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`, `glassInteractive`): the parts
 `Control` (a capsule, 44 points high, 36 for a lesser action), and `ControlRound` and `ControlMenu` (a round control of 44, 48
 or 40 points). The first action of a screen has the ink as its tint
-(`-exact-glass-tint`). A control that floats over the content (the plus, the dots, the Back, the bar field and the menus) is
+(`-exact-glass-tint`). A control that floats over the content (the dots, the Back, the bar field and the menus) is
 the regular glass with the tint `veil()`, a light or dark colour at 55% of the ground, so the words under it blur and
 stay out of the way. The clear glass would show them more, so it is not used. The text field of the bar is the same glass
-(`BarBox`). Everything else is flat: text, rows and pages. A group has no box: a hairline of 0.5 point and space part its
+(`BarBox`) over the ground at 80% (`fieldFill`), so words behind it never read through its words. Everything else is flat: text, rows and pages. A group has no box: a hairline of 0.5 point and space part its
 rows, and the page row and the file row of a chat are such flat entries.
-Nothing lies behind the bar or under a top row: no ground, no fade, no gradient, and no scroll edge effect; the glass
-floats and the content scrolls under it, and the last row scrolls clear of the bar by its own inset. A title of a screen
+At rest nothing lies behind the bar or under a top row: no ground, no fade and no scroll edge effect; the glass floats and the
+rows or the page scroll under it. With the keys up, a band of the ground runs the width of the screen from 32 points over
+the bar down to the keys, with a 32-point fade at its top (`keysFade`). The last row of a list scrolls clear of the bar by its own inset. A page is a web
+view, which takes no inset of a native scroll: the app counts the height that the field covers (`pageFoot`) and sends
+it to the outer file of the page (`{"type":"foot","y":…}`, page_index.py), which leaves that much free at the end of
+the page. The outer file says in its `ready` that it takes it (`foot: true`); the file of an older Mac does not, so
+the app ends that page over the field, with no fade (`pagesFooted`). The count can miss a line of the words that wraps
+with no break, so the app counts long words as more lines. Until 2026-12-11 a page ended at the top of the field and
+faded into the ground under it (`pageFade()`). A title of a screen
 is 28 points in the content on the 24-point margin (Home, Recent, All pages), and the native bar holds only the Back. A glass
 control never sits on a glass surface, except Send inside the field. Each control gives `impact-soft` at touch-down
 (`-exact-press-haptic`) and scales to 0.97 on a press, except under Reduce Motion (`still`). A screen with a Back uses the
@@ -384,8 +413,8 @@ pickers, switches, the system alert, the bars of the sheets (Cancel and Save of 
 Create or Save of a group chat, Cancel and Send of the Share sheet, Done of Cost and of Color), the
 lists of Settings and Notifications, and the keyboard.
 
-The field of the bar centers its line by layout: its text column is as high as the field (48 points, 40 with the keys
-up) and centers the line, so the placeholder, the typed line, the plus and the Send arrow share one center.
+The Ask and chat fields use equal space above and below the text. The plus and Send align with the last line,
+including when a chip appears above the text.
 
 ## Photos
 
@@ -436,10 +465,18 @@ Mac whose room view has `groups`.
 
 - A group chat is a row of Chat, as each chat: its name, and under it the last message with the name of its writer
   ("Leo: ..."), or who is in it while it has no message. Its id is `dm-g-<room>-<group>`, which a notification opens.
-- New group chat, at the top of Chat, opens a sheet: the name, the agent or "No agent", and the members of the space,
-  each with a check while it is chosen. Create makes the chat on the Mac (`makeGroup`) and opens it. The action is a
-  small glass control of the screen (as Show All of Home) and not a button of the bar, because a bar button of the
-  release binary follows only a link.
+- New chat, at the top of Chat, opens the sheet "New chat": the name, the agent or "No agent", and the members of the
+  space, each with a check while it is chosen. Create makes the chat on the Mac (`makeGroup`) and opens it. It needs a
+  member, not a name ("Name (optional)"): with no name, the app sends the members line of the chat as its name, the
+  person's own name first, then the members, then the agent ("Gianfranco, Maya, Leo and Juno"), cut at a whole name to
+  80 characters. The app knows the person's name from `member_name` of the room view; a Mac without it leaves
+  the person out (the fixture names the person Sam). The Mac still needs a name, so it gets this one. The top of such a chat shows
+  only its members line, not the made name over it. Members keeps a name. The action
+  is the round button with the compose symbol at the right of the bar of Chat, across from Settings, with the title
+  "Chat" in the middle, as the bar of a page tab. It is a link
+  (`/do/new-group`, which `goTo` opens), because a bar button of the release binary follows only a link. On the web it is a press
+  (`page.platform == "web"`), as the web gives a link to a path that is no route to the browser. The sheet
+  opens at half height on glass, as Color and Rename, and a drag makes it tall.
 - The chat is the transcript of a chat with a space agent. Each message of another member, and of the agent, has the
   name of its writer over it. The top of the chat shows the name and who is in it. Reply and the six reactions work as
   in a chat with a space agent, and each member sees a reaction. A group chat takes no photo and no file yet.
@@ -861,28 +898,28 @@ What each part does:
   requests assigned to the person and the pull requests that wait on their review, the newest change first, each a flat row (`IssueLine`) that opens the issue as a
   page; the row that offers the sign-in to GitHub when the phone is not signed in; and one quiet line when a read of
   GitHub failed. Signed in with nothing waiting, there is no such section. In progress is the chats whose agent runs a turn now (`step > 0`),
-  each a row of one line, as Health's highlights; Show All opens Recent. With neither, a gray "Nothing here yet"
+  each a row of one line with how long it runs ("4 min"), as Health's highlights; the eye at the top left opens
+  Recent. 24 points separate the two sections. With neither, a gray "Nothing here yet"
   stands in the middle with "Ask <agent> in the field below." Before the first state of the Mac, the coconut waits.
-- The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the chat)
-  and Send. The field grows one line at a time to five lines, then scrolls; its inner space stays still outside the
+- The bar contains a plain plus (Photo library, Attach file), the text field, and Send. The field grows one line at a time to five lines, then scrolls; its inner space stays still outside the
   words that scroll, and it shows five whole lines, so no half line shows at its edge. The plus and Send stay on its last
-  line. Each is a piece of glass that floats over the screen, as in Messages: no band behind it, and the screen
-  shows under and around it to the foot of the screen. While the field is in use, a soft ground under it fades what
+  line. The field floats above the list. Rows can scroll under it to the foot of the screen. A page scrolls under it in the same way. While the field is in use, a soft ground under it fades what
   is behind it. A colour says one thing only: blue is a tap and red a danger. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
   empty; Thinking while the app decides; one line of what happened, with Undo after a change of the layout. The pins
-  rise in over 200 ms as the field takes focus and fade out after it. On every screen but a chat, a scroll down
-  slides the bar out of view in 300 ms and a scroll up brings it back, as Safari's bottom bar (`barScrolled`): the
-  scroll must go 12 points past the place where it last turned, and the bar shows at the top, on a list shorter than
-  the screen, on each new screen and while its field is in use. A page tells its place only once its scroll rests
-  (`page_index.py`, 250 ms), so over a page the bar moves after the scroll stops. Under Reduce Motion the bar fades.
-- Focus on the empty field of Home, Recent or All pages opens the search at once, with no words: the three newest
-  chats of Recent under "Chats", in the rows of the search, with no page and no Ask offer. The pins stay over the
-  field and lead to the pages. Words filter as before, and Send and the Ask offer still
-  send them to the agent. Leaving the field with no words, or its x, closes the search. A drag of the list keeps the
+  rise in over 200 ms as the field takes focus and fade out after it. The bar never hides on a scroll, on a list or
+  on a page (2026-12-10): a list scrolls under its glass to the list's own bottom inset, and a page to the free end that
+  the app sends it.
+- Focus on the empty field of a screen that shows no page (Home, Recent, All pages, the Chat tab) opens the search at
+  once, with no words: the three newest chats of Recent under "Chats", in the rows of the search, with no page. The pins
+  stay over the field and lead to the pages. Words filter as before, and Send still sends them to the agent. Send is
+  the one way to send: the Ask offer over the words went on 2026-12-10. Leaving the empty field closes the search. A drag of the list keeps the
   keys up while it has no words, so it does not close. Back to a screen that an action left with the field in use, iOS
   gives the field its focus again with no touch; a focus within a second of that return does not count
-  (`barBackAt`), so Back never opens the search or the keys by itself. A page opens no search: there the
-  field asks about the page (About).
+  (`barBackAt`), so Back never opens the search or the keys by itself. On a page (an open page or a page tab) the field
+  shows the page chip, and with the chip the words are a question about the page: no search opens, and the page stays
+  in view, as the chip says where the words go (2026-12-11, by Steve Krug; until then words searched there too, under
+  the chip). After the x of the chip the words search, as on each other screen. Words search only on the screen
+  where the person typed them: any way off that screen clears them.
 - Words alone on Home, a page, All pages or Recent go first to the one call of the bar (below). Words in the
   chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.
@@ -901,17 +938,17 @@ What each part does:
 - A page: the page to the foot of the screen, with the bar over it. Words there name the page to the agent with one
   plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
   (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`), and a tap on that line opens the page.
-  Ask above the tab bar names the page of the tab that shows in the same way. The page's own
+  A tab that shows its page is a page in the same way (`shownPage`). The page's own
   bottom space decides whether its last line can scroll clear of the bar.
-- The About pill: while the field has focus on a page, one pill floats over the field,
-  centred as the notice, on the surface and in the words of the bar's notice (`BarNote`), with the About line in it (`AboutLine`):
-  "About: <title>" on one line with an ellipsis, and an x with a 44-point tap area. Top to bottom: the pill, the
-  notice line (with its Undo) or Thinking, the field. Home, Recent and a chat show none, so the pill never
-  meets the pins. With the pill, words go as before: the page names itself. The x (`aboutOffAt`, the route entry of that visit) makes the words generic, as from Home: no page,
+- The page chip: while the field has focus or holds words on a page, the first chip over the words (`PageChip`), in
+  the row of the file chips and of their shape: the page's symbol, its title on one line with an ellipsis, and its own
+  x inside the chip, 6 points after the title and 18 from the edge as in a file chip, with a 40-point tap area. The chip never grows past the field. Home, Recent, All pages and the
+  Chat tab show none, so it never meets the pins. With the chip, words go as before: the page names itself. The x (`aboutOffAt`, the route entry of that visit) makes the words generic, as from Home: no page,
   and the field says "Ask <agent>". A new visit of the
-  screen brings the pill back; nothing is stored.
+  screen brings the chip back; nothing is stored. On a page tab, the chip uses the title from the tab header.
+  When a person opens a page from the Library, the chip uses the document title.
 - All pages: the pages of the Library, the pinned ones first. Recent: the newest 20 chats, and nothing else.
-  A chat row copies the Messages list: a dot in the left padding when it is unread, the name in body
+  All pages has no count of its pages. A chat row copies the Messages list: a dot in the left padding when it is unread, the name in body
   semibold with the time at the right, and two gray lines of the last message (`ChatLine`). The two lines are gray on
   an unread row too (the owner, 2026-12-11), as in Messages and Mail: the dot, the wash of the row and the name say
   unread. No face.
@@ -927,7 +964,9 @@ head start on the left one, and a time and a control end on the right one. A tim
 right-aligned with tabular figures. A row has no chevron, and a mark of unread is a dot of 9 points in the left margin. The bar
 and the pins keep 16 and the glass floats in the margin. A control is never wider than the text column. A row is as
 high as its words, with 16 points above and below; only a row someone taps keeps 44 points at least. 4 points separate
-two lines of one row, 24 come between two groups and 8 after a section title.
+two lines of one row, 24 come between two groups and 8 after a section title. A sheet has its cards 16 points in and
+their words 16 points in the card, at 32 from the edge as in Settings, a label over a card at the same 32, and 24
+between two blocks. An empty state starts 120 points down.
 
 What grows with the text size and what stops (the design audit of 2026-12-10). A title is the `title1` role, 28 at
 the default size, so it grows as the body does. The dot of a row is at the middle of the first line of its title at
@@ -937,7 +976,8 @@ the name of a group chat over its members in a capsule 44 points high, what the 
 symbol of every round control. So the row never covers the messages. The capsule of a group chat is a control for
 the person who made the chat (the owner, 2026-12-11): a press opens Members, VoiceOver reads "<name>, members", and it
 is glass as every control. For a member, who has no Members, it presses nothing and is flat: a capsule in the ground
-of the screen. What the chat cost is the small glass control in
+of the screen. The name of a list row stops at 28, and its time, the preview of a chat and the gray line of an issue at 20, so the largest size breaks no word in the middle; the
+dot stays 9 points and stops moving with the name. What the chat cost is the small glass control in
 gray, beside the three dots in every chat; the cost under a reply, About and Not Delivered stay small lines and reach
 a touch of 44 points past their words (`-exact-hit-slop`), down and into the margin, not up into the message. A sheet
 has one head (`SheetHead`, `SheetAct`, `SheetName` in `parts.contract`): the button that closes it at the left, its
@@ -1570,8 +1610,8 @@ layout on 2026-12-04, a tab layout came back as the default the same night, and 
 2026-12-09 the owner asked for the four tabs back as the default. The native Finance, Product and Support, their blockers
 and their detail pages, the Inbox stack, the Search tab, the presets and the choice of agent in Ask stay gone from
 `exact/`; the commits that deleted them have the code. A screen for one company is a page that its agent writes
-(AGENTS.md, the design rules), not app code: the tabs Finance, Product and Support show the pages with the keys `grow`,
-`support` and `ship`.
+(AGENTS.md, the design rules), not app code. On 2026-12-10 the page tabs became a setting, `tabs` of the layout
+(The app opens on a tab bar, above): the app code names no tab.
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.

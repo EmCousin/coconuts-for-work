@@ -1,0 +1,7 @@
+{
+  "tabs": [
+    {"name": "Finance", "symbol": "chart.xyaxis.line", "key": "grow"},
+    {"name": "Product", "symbol": "hammer.fill", "key": "ship"},
+    {"name": "Support", "symbol": "lifepreserver.fill", "key": "support"}
+  ]
+}

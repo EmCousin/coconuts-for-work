@@ -199,6 +199,7 @@ def source_files() -> dict[str, bytes]:
     # The skills that the agents read from the install folder.
     # The guides are .md files. A guide can name one .html template that the agent reads (a dashboard page). Nothing serves it.
     candidates += [path for path in (ROOT / 'skills').rglob('*') if path.suffix in ('.md', '.html')]
+    candidates.append(ROOT / 'exact/starter-layout.json')
     files = {}
     for path in sorted(candidates):
         relative = path.relative_to(ROOT)

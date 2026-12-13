@@ -191,9 +191,8 @@ The agent folder is the template of `review/agent`:
   (`vendor/mote/tools.py`). The prompt is `SOUL.md` and the owner, nothing else (`vendor/mote/home.py`).
 - The model is small (`claude-haiku-5-5`), the effort is low, and an answer has at most 2048 tokens.
 - `SOUL.md` says what the agent is, that it has no tools, and what it declines.
-- `layout.json` is the space's file, with the tabs Finance, Product and Support and the keys of `review/pages`
-  (`skills/coconut/references/layout.md`). The app of today shows these tabs itself; with its change for the tab bar,
-  each reviewer's phone takes them from this file.
+- `layout.json` is the space's file: its `tabs` give each reviewer's phone the tabs Finance, Product and Support, with
+  the pages of `review/pages` (`skills/coconut/references/layout.md`).
 
 Do not connect the agent to anything: no `decide.json`, no skills, no calendar.
 

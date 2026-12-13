@@ -373,7 +373,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 self.team_store.add_room(
                     room=room_id, relay=relay, name=name, member=made['member'], admin=made['member'], state=ACTIVE,
                     epoch=0, profile=json.dumps(dict(profile, entry=token_hex(16), agreement=made['agreement'])),
-                    created_at=utc_now())
+                    created_at=utc_now(), layout_agent='')
                 self._event(TEAM_EVENT, {'team': room_id})
         self._team_first_write(room_id)
         return self._team_answer(room_id)

@@ -468,7 +468,8 @@ class TeamPhones:
                   for other in (*log, *(p for p in self._team_phone_members(space['room'])
                                         if self._team_phone_of(space['room'], p['member']) not in here))
                   if not other['bot_only'] and other['direct'] and other['member'] not in reader]
-        return {'room': space['room'], 'name': space['name'], 'state': space['state'], 'member': member, 'members': people,
+        return {'room': space['room'], 'name': space['name'], 'state': space['state'], 'member': member,
+                'member_name': (self._team_person(space['room'], member) or {}).get('name', ''), 'members': people,
                 'bots': agents, 'directs': [], 'bot_directs': chats, 'chats': []}
 
     def _phone_typing(self, space: str, member: str, share: str, thread: str | None = None) -> int | None:

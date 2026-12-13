@@ -66,6 +66,7 @@ class TeamGroups(unittest.TestCase):
         rooms = self.service.phone_request('GET', '/v1/team/rooms', {}, (ROOM, CAT))['rooms'][0]
         self.assertEqual([g['name'] for g in rooms['groups']], ['DevOps'])
         self.assertEqual([p['name'] for p in rooms['group_people']], ['Ann', 'Ben', 'Dan'])
+        self.assertEqual((rooms['member'], rooms['member_name']), (CAT, 'Cat'))
 
     def test_the_operator_of_the_mac_makes_a_group_for_a_member_by_names(self):
         made = self.service.team_request('POST', BASE, {'name': 'Design', 'creator': 'Ann', 'members': ['Ben']})['group']

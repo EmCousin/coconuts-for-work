@@ -6,9 +6,9 @@ The one service of a Mac (the service of the spaces) keeps the layout of each me
 with PUT /v1/arrangement, the routes of a paired phone (team_phone_files.py). Coconuts checks that it is a JSON object of
 at most 16 KB; the app reads each field it knows and keeps its default for the rest. No other Mac sees the file.
 
-The GET also answers `space`, the space's file `layout.json` in the folder of the space (of its own agent); the app
-reads it with its change for the tab bar. There is no layout route of the Mac's own person: the full service, which kept
-that file in the folder of the Coconut agent, went on 2026-12-07, and no code reads such a file now.
+The GET also answers `space`, the space's file `layout.json` in the folder of the space (of its own agent), whose
+`tabs` count when the member's own file has none. There is no layout route of the Mac's own person: the full service,
+which kept that file in the folder of the Coconut agent, went on 2026-12-07, and no code reads such a file now.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ import stat
 from pathlib import Path
 
 NAME = 'layout.json'
+STARTER_LAYOUT = Path(__file__).resolve().parents[2] / 'exact/starter-layout.json'
 LIMIT = 16 * 1024
 
 

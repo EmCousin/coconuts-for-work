@@ -84,7 +84,7 @@ SCHEMA = '''
 CREATE TABLE IF NOT EXISTS team_rooms (room TEXT PRIMARY KEY, relay TEXT NOT NULL, name TEXT NOT NULL,
     member TEXT NOT NULL, admin TEXT NOT NULL, state TEXT NOT NULL, epoch INTEGER NOT NULL,
     seq INTEGER NOT NULL DEFAULT 0, profile TEXT NOT NULL, created_at TEXT NOT NULL,
-    notifications INTEGER NOT NULL DEFAULT 1);
+    notifications INTEGER NOT NULL DEFAULT 1, layout_agent TEXT);
 CREATE TABLE IF NOT EXISTS team_entries (room TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL,
     first INTEGER NOT NULL, member TEXT NOT NULL, kind TEXT NOT NULL, rev INTEGER NOT NULL, at INTEGER NOT NULL,
     kept INTEGER NOT NULL, payload TEXT NOT NULL, epoch INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room, id));
@@ -202,7 +202,7 @@ SHOWN_REACTIONS = '''SELECT message, emoji, member FROM (
 # (with the variation selector 16), face with tears of joy, face with open mouth, crying face, folded hands.
 REACTIONS = ('\U0001F44D', '\u2764\ufe0f', '\U0001F602', '\U0001F62E', '\U0001F622', '\U0001F64F')
 ROOM_FIELDS = ('room', 'relay', 'name', 'member', 'admin', 'state', 'epoch', 'seq', 'profile', 'created_at',
-               'notifications')
+               'notifications', 'layout_agent')
 ENTRY_FIELDS = ('id', 'seq', 'first', 'member', 'kind', 'rev', 'at', 'kept', 'payload')
 MEMBER_FIELDS = ('member', 'name', 'avatar', 'color', 'agreement', 'entry', 'bot_only', 'direct')
 PENDING_FIELDS = ('id', 'seq', 'first', 'member', 'at', 'kept', 'body', 'reason')
@@ -823,7 +823,11 @@ class TeamStore:
             self.db.execute('ALTER TABLE team_bots ADD COLUMN open INTEGER NOT NULL DEFAULT 0')
         if 'bot_only' not in {row[1] for row in self.db.execute('PRAGMA table_info(team_members)')}:
             self.db.execute('ALTER TABLE team_members ADD COLUMN bot_only INTEGER NOT NULL DEFAULT 0')
-        if 'notifications' not in {row[1] for row in self.db.execute('PRAGMA table_info(team_rooms)')}:
+        room_columns = {row[1] for row in self.db.execute('PRAGMA table_info(team_rooms)')}
+        # NULL keeps the folder choice of an older or joined space. A new local space waits for its agent.
+        if 'layout_agent' not in room_columns:
+            self.db.execute('ALTER TABLE team_rooms ADD COLUMN layout_agent TEXT')
+        if 'notifications' not in room_columns:
             self.db.execute('ALTER TABLE team_rooms ADD COLUMN notifications INTEGER NOT NULL DEFAULT 1')
         if 'direct' not in {row[1] for row in self.db.execute('PRAGMA table_info(team_members)')}:
             self.db.execute('ALTER TABLE team_members ADD COLUMN direct INTEGER NOT NULL DEFAULT 0')
@@ -1699,6 +1703,11 @@ class TeamStore:
 
     def shared(self, bot: str) -> bool:
         return self.db.execute('SELECT 1 FROM team_shares WHERE bot=? LIMIT 1', (bot,)).fetchone() is not None
+
+    def layout_owned_elsewhere(self, room: str, bot: str) -> bool:
+        """A space keeps its layout when its agent joins or leaves another space."""
+        return self.db.execute('SELECT 1 FROM team_rooms WHERE layout_agent=? AND room<>? LIMIT 1',
+                               (bot, room)).fetchone() is not None
 
     def rooms_of(self, bot: str) -> list[str]:
         """The spaces that this Mac shares the agent with."""

@@ -9,6 +9,8 @@ use CoconutLoader from "./loader.contract"
 fn elapsed(ms: number): string = ms < 60000 ? `${floor(max(ms, 0) / 1000)}s` : ms < 3600000 ? `${floor(ms / 60000)}m ${floor(ms / 1000) % 60}s` : `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m ${floor(ms / 1000) % 60}s`
 // The same time without its seconds from a minute on: 9s, 4m, 1h 2m.
 fn span(ms: number): string = ms < 60000 ? elapsed(ms) : ms < 3600000 ? `${floor(ms / 60000)}m` : `${floor(ms / 3600000)}h ${floor(ms / 60000) % 60}m`
+// How long a run has gone, under In progress on Home: 1 min, 4 min, 80 min.
+fn runAge(ms: number): string = `${max(floor(ms / 60000), 1)} min`
 // The age of a row of a list: Now under a minute, then 4 min and 3 hr, and from a day on the date, Nov 3
 // (CompactAgeLabel).
 fn compactAge(at: number, now: number, offset: number): string = now - at < 60000 ? "Now" : now - at < 3600000 ? `${floor((now - at) / 60000)} min` : now - at < 86400000 ? `${floor((now - at) / 3600000)} hr` : formatDate(at, offset, "month-day")
@@ -24,6 +26,8 @@ fn onInk(): string = "light-dark(#ffffff, #1c1c1e)"
 // chat has no hue (`""`) and keeps the ink. `hueInk` is the dot and the words of the hue, `hueWash` the soft ground of its row.
 fn hueInk(h: string): string = h == "pink" ? "light-dark(#d6186c, #ff5fa2)" : h == "orange" ? "light-dark(#c2410c, #ff9f43)" : h == "purple" ? "light-dark(#7c3aed, #b794f6)" : ink()
 fn hueWash(h: string): string = h == "pink" ? "light-dark(rgba(255,45,135,0.10), rgba(255,45,135,0.16))" : h == "orange" ? "light-dark(rgba(255,122,0,0.11), rgba(255,159,67,0.16))" : h == "purple" ? "light-dark(rgba(139,92,246,0.11), rgba(139,92,246,0.20))" : "transparent"
+// The bubble of an agent while it is held, and the working line: the gray of Messages' bubble of the other side.
+fn otherFill(): string = "light-dark(#e9e9eb, #2c2c2e)"
 // The color that the person gives a chat (Color in the "..." of the chat; `colors` of the layout file). Its four names are
 // none of the hues above and not the red of an error, and its mark has another shape and place than the dot of a hue
 // (ChatLine), so a color never reads as unread, working or waiting. `colorInk` is the mark and the swatch, which keep
@@ -52,7 +56,6 @@ fn onBubble(): string = "light-dark(#ffffff, #ffffff)"
 fn bubbleWell(): string = "light-dark(rgba(0,0,0,0.2), rgba(0,0,0,0.2))"
 fn bubbleHair(): string = "light-dark(rgba(255,255,255,0.35), rgba(255,255,255,0.35))"
 fn attention(): string = "light-dark(#d70015, #ff453a)"
-fn line(): string = "-exact-separator"
 
 // The time above a group of rows, small and grey in the middle, as Messages shows it: the day in medium and the time on
 // the first row of a day (Today 9:41 AM), the time alone after 15 quiet minutes. It replaces the time under each row.
@@ -290,7 +293,7 @@ component PhotoTile
       open()
   view
     button press=tap disabled=(photo.state == "loading") opacity=1 appearance="none" display="flex" flex-direction="column" gap=4 padding=0 width=w flex-shrink=0 border-radius=20 text-align="start" aria-label=(photo.caption != "" ? `Photo, ${photo.caption}` : "Photo") testId=`photo-${photo.key}`
-      column width=w height=h box-sizing="border-box" border-radius=20 border-width=1 border-style="solid" border-color=line() overflow="hidden" background-color=surface() align-items="center" justify-content="center"
+      column width=w height=h box-sizing="border-box" border-radius=20 border-width=0.5 border-style="solid" border-color=hair() overflow="hidden" background-color=surface() align-items="center" justify-content="center"
         if photo.state == "ready"
           image photo.src width=w height=h object-fit="contain" aria-hidden=true testId="photo-image"
         else if photo.state == "failed"
@@ -316,22 +319,22 @@ component Switch
     button press=change(not on) appearance="none" display="flex" align-items="center" justify-content=(on ? "flex-end" : "flex-start") width=51 height=31 padding=2 box-sizing="border-box" border-radius=16 flex-shrink=0 background-color=(on ? "light-dark(#34c759, #30d158)" : "light-dark(#e9e9ea, #39393d)") aria-label=label aria-checked=on role="switch" testId=id
       column width=27 height=27 border-radius=14 background-color="#ffffff" aria-hidden=true
 
-// The About line at the top of the field, inside its glass as ReplyLine: what the words are about (a page)
-// as one plain quiet line, and one small glass control with an x that sends the words without it (a touch area of 44).
-// Nothing of the page shows through it.
-component AboutLine
+// The page that the words of the bar are about, as a chip in the row of the files (FileChip): the page's symbol and
+// title on the same glass, 36 points high, and its own x inside the chip, so the x reads as the page's. The x sends the
+// words without the page; its touch area is 40 points, but it sits 6 points after the title and 18 from the edge, as the x of a file chip. A long title ends in "…" and the chip never grows past the field.
+component PageChip
   props
     title: string
     drop: action
-    still: bool
     test: string
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId=test
-      text `About: ${title}` font="-exact-subheadline" font-weight=400 color=quiet() line-clamp=1 flex=1 min-width=0
-      ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Send without it", test=`${test}-drop`)
-        image "symbol:close" font="-exact-caption1" font-size="min(-exact-caption1, 15px)" font-weight=600 color=ink()
+    row align-items="center" gap=6 min-height=36 max-width="100%" min-width=0 box-sizing="border-box" padding-left=18 border-radius=18 backgroundMaterial="glass" -exact-glass-tint=veil() testId=test
+      image "symbol:document" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
+      text title font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0 aria-label=`About: ${title}` testId=`${test}-title`
+      button press=drop appearance="none" display="flex" align-items="center" justify-content="flex-end" width=40 height=36 margin-left=-9 padding-right=18 box-sizing="border-box" flex-shrink=0 -exact-hit-slop="2px 0px" -exact-press-haptic="impact-soft" aria-label="Send without the page" testId=`${test}-drop`
+        image "symbol:close" font="-exact-caption2" font-size="min(-exact-caption2, 13px)" font-weight=600 color=ink() aria-hidden=true
 
-// The reply line at the top of the composer, as AboutLine: the arrow of Reply, who wrote the message and its first line
+// The reply line at the top of the composer: the arrow of Reply, who wrote the message and its first line
 // in the secondary colour, and a small glass control with an x that sends the words as a plain message.
 component ReplyLine
   props
@@ -357,34 +360,49 @@ style InputText
   flex=1
   min-width=0
   padding="10px 8px 10px 16px"
+// The last line reserves one square for each control. Its center stays level with the text in a one-line field.
+style FieldControlSlot
+  width=48
+  height=48
+  align-self="flex-end"
+  flex-shrink=0
+  align-items="center"
+  justify-content="center"
+
+component AttachmentButton
+  props
+    menu: string
+    label: string
+    test: string
+  view
+    button appearance="none" popovertarget=menu retainFocus=true aria-label=label aria-haspopup="menu" -exact-press-haptic="impact-soft" display="flex" class=FieldControlSlot testId=test
+      image "symbol:add" font="-exact-title3" font-size=20 font-weight=500 color=ink() aria-hidden=true
+
 // Android gives its native editor only the lines of text. Make the space on either side
 // of those lines tappable without covering the caret, the selection handles or Send.
 component EditorArea
   props
     solid: bool
-    keys: bool
+    compact: bool
     field: string
-    about: bool
-    searching: bool
   slot
-  derive space = keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)"
-  derive above = about or searching ? "3px" : space
-  derive below = searching ? (keys ? "10px" : "14px") : space
+  derive space = compact ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)"
   action begin
     focus(field)
   view
-    column flex=1 min-width=0 min-height=(about or searching ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(solid ? "0px" : above) padding-bottom=(solid ? "0px" : below)
+    column align-self="center" flex=1 min-width=0 min-height=(compact ? 40 : 48) box-sizing="border-box" justify-content="center" padding-top=(solid ? "0px" : space) padding-bottom=(solid ? "0px" : space)
       if solid
-        view height=above flex-shrink=0 aria-hidden=true press=begin testId="editor-top"
+        view height=space flex-shrink=0 aria-hidden=true press=begin testId="editor-top"
       children
       if solid
-        view height=below flex-shrink=0 aria-hidden=true press=begin
+        view height=space flex-shrink=0 aria-hidden=true press=begin
 
 // The field of a chat: BarBox with the words and the control of Send or Stop. The caller's lines above the words (the About
 // line, the files) go in its slot. Send shows with words; Stop shows while the agent works and the field is empty. Both
 // stay on the bottom line.
 component Composer
   props
+    attachment: bool
     // Android: the field draws on a solid fill (see BarBox).
     solid: bool
     field: string
@@ -392,7 +410,6 @@ component Composer
     edit: action
     paste: action
     placeholder: string
-    about: bool
     canSend: bool
     send: action
     busy: bool
@@ -405,25 +422,28 @@ component Composer
     inputTest: string
     sendTest: string
   slot
+  derive compact = keys and not attachment
   view
-    BarBox(keys=keys, solid=solid)
+    BarBox(compact=compact, solid=solid)
       children
       // The inner space stays still outside the words that scroll, and the field shows five whole lines.
-      row align-items="flex-end" padding-right=6
-        EditorArea(solid=solid, keys=keys, field=field, about=about, searching=false)
-          textarea id=field value=value input=edit paste=paste autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 testId=inputTest
-        row align-items="center" margin-bottom=-2 flex-shrink=0 min-width=44
+      row align-items="flex-end" padding-right=(attachment ? 0 : 6)
+        if attachment
+          AttachmentButton(menu="plus-menu", label="More options", test="composer-plus")
+        EditorArea(solid=solid, compact=compact, field=field)
+          textarea id=field value=value input=edit paste=paste autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 padding-left=(attachment ? 0 : 16) testId=inputTest
+        row class=FieldControlSlot width=(attachment ? 48 : 44) height=(attachment ? "48px" : "auto") margin-bottom=(attachment ? 0 : -2)
           if canSend
             ControlRound(first=true, d=30, still=still, keep=true, disabled=busy, pick=send, label="Send", test=sendTest)
-              image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 color=onInk()
+              image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=onInk()
           else if running
             ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=stop, label="Stop", test="composer-stop")
               image "symbol:stop-fill" font="-exact-footnote" font-size="min(-exact-footnote, 16px)" font-weight=600 color=onInk()
 
 // The one bar: the one control at the foot of every screen, above the keys as the chat's composer is. It floats over the
-// screen in a BarLayer. The plus is its own glass control at the left of the field (48 points at rest, 40 in a target of 44
-// while the keys are up); it opens the app's two choices (`menu`, a popover). The field is flat (BarBox); the files that
-// it holds sit in it as chips (the caller's slot). The field says when it is in use (`began`, `ended`), so the screen
+// screen in a BarLayer. The plus opens the attachment menu from inside the field. Above the
+// words, one row of chips: the page that the words are about (`about`, with its x) and the files. Send is the one way
+// to send. The field says when it is in use (`began`, `ended`), so the screen
 // above can change. Send is an ink glass control, with words or files. Over the field: Thinking while the app decides what the
 // words want (`busy`), else one line (`note`), such as what changed with its Undo, or why the words did not go. The app
 // has no dictation, so no microphone shows.
@@ -433,7 +453,6 @@ component AskBar
     solid: bool
     field: string
     searching: bool
-    clear: action
     value: string
     edit: action
     paste: action
@@ -441,7 +460,11 @@ component AskBar
     ended: action
     send: action
     canSend: bool
-    placeholder: string
+    agent: string
+    about: string
+    dropAbout: action
+    files: Picked[]
+    detach: action
     keys: bool
     menu: string
     note: string
@@ -450,59 +473,68 @@ component AskBar
     undo: action
     act: string
     still: bool
-  slot
   view
     column position="relative" top=(keys or solid ? 0 : 6) padding=(keys or solid ? "0px 16px 8px 16px" : "0px 16px") pointer-events="none" testId="one-bar"
+      // With the keys up, a band of the ground, the width of the screen, runs from 32 points over the bar down to the
+      // keys (`keysFade`), so nothing behind shows around the field. At rest the field floats as glass.
+      if keys
+        view position="absolute" left=0 right=0 top=-32 bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=-1 background-image=keysFade() aria-hidden=true
       if busy
         row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 background-color=graySoft()
           Working(word="Thinking", android=solid)
       else if note != ""
-        BarNote(canUndo=canUndo, undo=undo, act=act, still=still)
-          text note font="-exact-subheadline" line-clamp=2 class=Breaks
-      row align-items="flex-end" gap=8 pointer-events="auto"
-        ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true, tint=barTint(solid))
-          image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
-        BarBox(keys=keys, solid=solid)
-          children
+        BarNote(canUndo=canUndo, inField=true, undo=undo, act=act, still=still)
+          // The toast of a started chat opens it from its words too, as its Open does. The words of an Undo line take no tap.
+          if canUndo and act == "Open"
+            button press=undo appearance="none" display="flex" align-items="center" flex=1 min-width=0 text-align="start" aria-label=`${note}, open the chat` testId="bar-note-open"
+              text note font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=1
+          else
+            text note font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=(canUndo ? 1 : 2) class=Breaks
+      row pointer-events="auto"
+        BarBox(compact=false, solid=solid)
+          FileChips(count=(files.length + (about != "" ? 1 : 0)))
+            if about != ""
+              PageChip(title=about, drop=dropAbout, test="bar-about")
+            for n in files key=n.path
+              FileChip(name=n.name, remove=detach(n.path), still=still)
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
           // stays still outside the words that scroll, and the field shows five whole lines (`fiveLines`), so no half
-          // line shows against its edge. While the bar searches (`searching`), the caller's Ask button sits over the words, as the
-          // About line of a chat does, so the words start close under it; the words stop growing at 22 points (so a fixed space under them is enough), so the results
-          // keep the room at the largest text size; and a small round x left of Send clears the field, as in Messages. The
-          // plus and Send stop growing inside their circles.
-          row align-items="flex-end" min-height=(keys ? 40 : 48)
-            EditorArea(solid=solid, keys=keys, field=field, about=false, searching=searching)
-              textarea id=field value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 testId="bar-field"
-            if searching
-              row margin=(keys ? "-2px 0px" : "2px 0px") flex-shrink=0
-                ControlRound(first=false, d=24, still=still, keep=true, disabled=false, pick=clear, label="Clear", test="bar-clear")
-                  image "symbol:close" font="-exact-caption2" font-size="min(-exact-caption2, 13px)" font-weight=600 color=ink()
+          // line shows against its edge. During search, the words stop growing at 22 points to leave room for results.
+          // The plus and Send stay on the last line.
+          row align-items="center" min-height=48
+            AttachmentButton(menu=menu, label="Attach", test="bar-plus")
+            EditorArea(solid=solid, compact=false, field=field)
+              textarea id=field value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=`Ask ${agent}` aria-label=`Ask ${agent}` autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 padding-left=0 testId="bar-field"
             if canSend
-              row margin=(keys ? "-2px 6px -2px 0px" : "2px 6px 2px 0px") flex-shrink=0
+              row class=FieldControlSlot
                 ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")
-                  image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 color=onInk()
+                  image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=onInk()
 
 // The one line over the field of the one bar: what changed or why words did not go (the caller's slot), on the glass of
 // the bar tinted with the raised surface, so the words behind it never mix with its words. Its control (`act`: Undo, or
-// Open of a chat that the bar started) is a small glass control, which goes under the words when they need the width.
+// Open of a chat that the bar started) is a small glass control at the right, inset 4 at its top, right and bottom. The
+// line is one control row high (44), 16 to the words and 8 to the control. With a control the words keep one line and end
+// with an ellipsis; with none they may take two, so a line of a fault stays whole. It is as wide as its words, up to the
+// row of the field (`inField`: it stands in the bar's padded column; else it keeps the 16 of the screen itself).
 component BarNote
   props
     canUndo: bool
+    inField: bool
     undo: action
     act: string
     still: bool
   slot
   view
-    row align-self="center" align-items="center" flex-wrap="wrap" gap=8 min-height=40 min-width=0 max-width="calc(100% - 32px)" box-sizing="border-box" padding=(canUndo ? "0px 2px 0px 16px" : "0px 16px") margin-bottom=8 border-radius=20 backgroundMaterial="glass" -exact-glass-tint=raised() pointer-events="auto" testId="bar-note"
+    row align-self="center" align-items="center" gap=8 min-height=44 min-width=0 max-width=(inField ? "100%" : "calc(100% - 32px)") box-sizing="border-box" padding=(canUndo ? "4px 4px 4px 16px" : "4px 16px") margin-bottom=8 border-radius=22 backgroundMaterial="glass" -exact-glass-tint=raised() pointer-events="auto" testId="bar-note"
       children
       if canUndo
         Control(first=false, small=true, still=still, disabled=false, pick=undo, slop="4px 0px", label=act, test=(act == "Open" ? "bar-open" : "bar-undo"))
-          text act font="-exact-subheadline" font-weight=600 color=ink()
+          text act font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=ink()
 
-// The layer of the one bar over a screen: at its foot, the width of the screen. It takes no touch of its own. Nothing
-// is behind the pins and the field: no ground and no fade, so the glass floats over the words that scroll under it. The screen of the one bar ends over the home indicator and the scroller does not,
-// so the layer reaches down past that end to the foot of the screen.
+// The layer of the field over a screen: at its foot, the width of the screen. It takes no touch of its own. Nothing is
+// behind the field, so the glass floats over the rows or the page that scroll under it. The screen of the one bar ends
+// over the home indicator and the scroller does not, so the layer reaches down past that end to the foot of the screen.
 style BarLayer
   position="absolute"
   left=0
@@ -546,7 +578,7 @@ component FileChips
   slot
   view
     if count > 0
-      row flex-wrap="wrap" gap=8 padding="8px 8px 0px 8px" testId="bar-attachments"
+      row flex-wrap="wrap" gap=8 padding="8px 12px 0px" testId="bar-attachments"
         children
 // One file attached to the bar: a small glass control with its name and an x; its tap removes that file only.
 component FileChip
@@ -618,7 +650,7 @@ component GroupChoice
     pick: action
     test: string
   view
-    button press=pick appearance="none" role="checkbox" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" padding-right=14 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
+    button press=pick appearance="none" role="checkbox" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" padding-right=16 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
       text name font="-exact-body" flex=1 min-width=0 line-clamp=1
       if on
         image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true
@@ -635,7 +667,7 @@ component ColorChoice
     sheet: string
     test: string
   view
-    button press=pick commandfor=sheet command="close" appearance="none" role="radio" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" padding-right=14 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
+    button press=pick commandfor=sheet command="close" appearance="none" role="radio" aria-checked=on aria-label=name display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 width="100%" padding-right=16 box-sizing="border-box" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair() text-align="start" color="inherit" testId=test
       if color != ""
         view width=18 height=18 border-radius=9 flex-shrink=0 background-color=colorInk(color) aria-hidden=true
       text name font="-exact-body" flex=1 min-width=0 line-clamp=1
@@ -670,7 +702,7 @@ component HoldAction
     red: bool
     act: action
   view
-    button press=act appearance="none" display="flex" flex-direction="row" align-items="center" gap=14 padding="0px 20px" min-height=44 width="100%" box-sizing="border-box" text-align="start" testId=`hold-${label}`
+    button press=act appearance="none" display="flex" flex-direction="row" align-items="center" gap=16 padding="0px 24px" min-height=44 width="100%" box-sizing="border-box" text-align="start" testId=`hold-${label}`
       image symbol width=20 height=20 color=(red ? "-exact-system-red" : "-exact-label") aria-hidden=true
       text label font="-exact-body" color=(red ? "-exact-system-red" : "-exact-label") flex=1
 
@@ -695,18 +727,15 @@ component ArtifactCard
         text m.title font="-exact-subheadline" font-weight=600 line-clamp=1
         text m.body font="-exact-footnote" color="-exact-secondary-label" class=Breaks
 
-// A page of the Library that an agent made (PageCard): its symbol, its title and the words Library page. A tap
-// opens the page.
+// A page of the Library that an agent made (PageCard): the document symbol and its title. A tap opens the page.
 component PageCard
   props
     m: Message
     open: action
   view
-    button press=open appearance="none" display="flex" flex-direction="row" text-align="start" gap=8 align-items="center" padding="12px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() width="100%" box-sizing="border-box" testId=`document-${m.id}`
+    button press=open appearance="none" display="flex" flex-direction="row" text-align="start" gap=8 align-items="center" min-height=44 padding="12px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() width="100%" box-sizing="border-box" aria-label=`Page ${m.title}` testId=`document-${m.id}`
       image "symbol:document" width=20 height=20 flex-shrink=0 color="-exact-secondary-label" aria-hidden=true
-      column flex=1 min-width=0 gap=2
-        text m.title font="-exact-subheadline" font-weight=600 line-clamp=2
-        text "Library page" font="-exact-subheadline" color=quiet() line-clamp=1
+      text m.title font="-exact-subheadline" font-weight=600 line-clamp=2 flex=1 min-width=0
 
 // A background process of the harness that ended (ProcessNoticeRow): a check or a red cross, the words A background job
 // finished or failed, where and how long it ran, and an edge in the colour of the outcome. The command is words of the
@@ -756,7 +785,7 @@ component WorkingLine
     still: bool
   view
     row padding="4px 0px 8px" testId="working"
-      row gap="2px 6px" align-items="center" flex-wrap="wrap" min-width=0 padding="9px 14px" border-radius=20 background-color="light-dark(#e9e9eb, #2c2c2e)"
+      row gap="2px 6px" align-items="center" flex-wrap="wrap" min-width=0 padding="9px 14px" border-radius=20 background-color=otherFill()
         if turn.writing and not still
           CoconutLoader(coconut=5, still=false, label="")
         text `${turn.phase} ${span(now - turn.startedAt)}` flex-shrink=0 font="-exact-subheadline" font-variant-numeric="tabular-nums" color="-exact-secondary-label" testId="working-phase"
@@ -771,14 +800,16 @@ component WorkingLine
 // pure black), a surface (lists, tiles) and raised (the bar, pins, menus, the person's bubble).
 // The words are white at 90% and the gray words white at 65%. A large colour fill is deeper than the iOS colour, with
 // the same hue; blue words keep the lighter iOS blue of increased contrast, so they read on every level.
-// The tint of the glass that floats over text (the bar, the plus, a pin, the dots of a chat): the ground at half, so the
+// The tint of the glass that floats over text (the bar, a pin, the dots of a chat): the ground at half, so the
 // text behind blurs and stays quiet. It is a tint of the glass, not a layer.
 fn veil(): string = "light-dark(rgba(242,242,247,0.55), rgba(15,15,17,0.55))"
 // Android has no backdrop blur here. Give the field and its plus the same opaque glass.
 fn barTint(solid: bool): string = solid ? "light-dark(#ececf1, #2c2c2e)" : veil()
 fn ground(): string = "light-dark(#f2f2f7, #0f0f11)"
-// The ground of a screen that shows a grouped list or a page of the Library: black in dark mode, as the list and the page draw it.
-fn groundBlack(): string = "light-dark(#f2f2f7, #000000)"
+// The fill under the glass of the field: the ground at 80%, so words behind the field are a soft blur of colour, not letters.
+fn fieldFill(): string = "light-dark(rgba(242,242,247,0.8), rgba(15,15,17,0.8))"
+// The band under the bar while the keys are up: clear at its top, the ground 32 points down, as the old tell sheet.
+fn keysFade(): string = "linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)"
 fn cardFill(): string = "light-dark(#ffffff, #1c1c1e)"
 fn raised(): string = "light-dark(#ffffff, #2c2c2e)"
 fn primary(): string = "light-dark(#000000, rgba(255,255,255,0.9))"
@@ -789,10 +820,11 @@ fn hair(): string = "light-dark(rgba(60,60,67,0.29), rgba(255,255,255,0.16))"
 fn fiveLines(): string = "5.97rem"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 
-// An issue or a pull request of the inbox as a row of a list (docs/issues.md): the title in body medium (up to three
-// lines) with its age in gray at the right of its first line. Under it one gray line: "Review requested" for a pull
-// request that waits on the review of the person and is not assigned to them, else "Pull request" for a pull request, the repository and the number, and the ticked checkboxes of its task list, "1 of 3".
-// A tap opens it as a page (IssuePage).
+// An issue or a pull request of the inbox as a row of a list (docs/issues.md): the orange dot of a wait, the title in
+// body medium (up to three lines) with its age in gray at the right of its first line. Under it one gray line: "Review requested" for a review, or "Pull
+// request" for a pull request, the repository and the number, and the ticked checkboxes of its task list, "1 of 3".
+// A tap opens it as a page (IssuePage). The title stops growing at 28 points, and the age and the gray line at 20,
+// so the largest text size breaks no word in the middle and the gray line is never larger than the title.
 component IssueLine
   props
     item: Issue
@@ -806,12 +838,12 @@ component IssueLine
       column gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
           // The dot is at the middle of the first line of the title (half of its line, 12 of the 17 points of the body
-          // size, so it grows with the text), as Mail and Messages set the dot of an unread row, also when the title
-          // takes three lines.
-          view position="absolute" left=-16 top="0.706rem" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
-          text item.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
-          text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
-        text `${item.review ? "Review requested · " : item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
+          // size, so it moves with the text up to the cap of the title), as Mail and Messages set the dot of an unread
+          // row, also when the title takes three lines. The dot stays 9 points.
+          view position="absolute" left=-16 top="min(0.706rem, 19.76px)" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
+          text item.title font="-exact-body" font-size="min(-exact-body, 28px)" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
+          text age font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
+        text `${item.review ? "Review requested · " : item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" font-size="min(-exact-footnote, 20px)" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
 
 // An issue or a pull request as a page of its own: the title, one gray line (the repository and the number, who opened
 // it and its labels), the Markdown of the body in blocks (Paras), the task list as checkboxes (`tick` takes
@@ -863,7 +895,7 @@ component Control
     test: string
   slot
   view
-    button press=pick disabled=disabled appearance="none" backgroundMaterial="glass" -exact-glass-tint=(first ? "light-dark(#1c1c1e, #fafafc)" : veil()) glassInteractive=true display="flex" flex-direction="column" align-items=(small ? "center" : "stretch") justify-content="center" align-self=(small ? "center" : "auto") text-align=(small ? "center" : "start") padding=(small ? "0px 18px" : "11px 20px") min-height=(small ? 36 : 44) flex-shrink=0 box-sizing="border-box" border-radius=(small ? 18 : 22) -exact-hit-slop=slop -exact-press-haptic="impact-soft" opacity=(disabled ? 0.4 : 1) aria-label=label testId=test
+    button press=pick disabled=disabled appearance="none" backgroundMaterial="glass" -exact-glass-tint=(first ? "light-dark(#1c1c1e, #fafafc)" : veil()) glassInteractive=true display="flex" flex-direction="column" align-items=(small ? "center" : "stretch") justify-content="center" align-self=(small ? "center" : "auto") text-align=(small ? "center" : "start") padding=(small ? "0px 16px" : "11px 24px") min-height=(small ? 36 : 44) flex-shrink=0 box-sizing="border-box" border-radius=(small ? 18 : 22) -exact-hit-slop=slop -exact-press-haptic="impact-soft" opacity=(disabled ? 0.4 : 1) aria-label=label testId=test
       :active
         -exact-press-scale = (still ? 1 : 0.97)
       column gap=2 align-items=(small ? "center" : "stretch")
@@ -909,8 +941,7 @@ component ControlRound
       column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=(first ? "light-dark(#1c1c1e, #fafafc)" : veil()) glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
         children
 
-// The same round control as the opener of a menu (`menu` is the id of its popover): the plus of the bar, the three dots of
-// a chat or a page. A press that opens a menu has no press scale, so only the soft tap shows.
+// The round control opens the chat actions menu.
 component ControlMenu
   props
     menu: string
@@ -926,35 +957,27 @@ component ControlMenu
       column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=tint glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
         children
 
-// The field of the one bar and of a chat: the same glass as the plus button and the other controls (`glassInteractive`
-// off, so the words take the touch). The caller's lines go in its slot.
+// The field of the one bar and of a chat: the same glass as the other controls (`glassInteractive`
+// off, so the words take the touch), over a fill of the ground (`fieldFill`), so the words behind it do not read through
+// its words. The caller's lines go in its slot.
 component BarBox
   props
-    keys: bool
-    // Android draws glass as its tint and a blur, with no edge, so the veil tint left the field invisible on the
-    // ground there. It takes the solid fill of the Ask capsule.
+    compact: bool
     solid: bool
   slot
   view
-    column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=barTint(solid) testId="one-bar-box"
+    column flex=1 min-width=0 min-height=(compact ? 40 : 48) border-radius=(compact ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=barTint(solid) background-color=(solid ? barTint(true) : fieldFill()) testId="one-bar-box"
       children
 
-// The title of a section of Home: 28 semibold on the text edge (24 points), and its action as a small glass control at the
-// right, on the same line.
+// The title of a section of Home: 28 semibold on the text edge (24 points).
 component HomeSection
   props
     title: string
-    more: string
-    open: action
-    still: bool
   view
-    row align-items="center" padding="0px 24px 8px"
-      text title role="heading" aria-level=2 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) flex=1 min-width=0 testId=`home-section-${title.toLowerCase()}`
-      if more != ""
-        Control(first=false, small=true, still=still, disabled=false, pick=open, slop="4px 0px", label=more, test=`home-more-${title.toLowerCase()}`)
-          text more font="-exact-subheadline" font-weight=600 color=ink()
+    text title role="heading" aria-level=2 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 24px 8px" testId=`home-section-${title.toLowerCase()}`
 
-// A row of one line: the title, and a gray status at the right. A hairline is above it.
+// A row of one line: the title, and a gray status at the right. A hairline is above it. The title stops growing at 28
+// points and the status at 20, as the rows of Chat.
 component HomeLine
   props
     title: string
@@ -964,13 +987,13 @@ component HomeLine
   view
     button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" padding="0px 24px" width="100%" box-sizing="border-box" text-align="start" testId=test
       row align-items="baseline" gap=8 padding="16px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair()
-        text title font="-exact-body" line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
-        text status font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
+        text title font="-exact-body" font-size="min(-exact-body, 28px)" line-height=(24 / 17) line-clamp=1 flex=1 min-width=0
+        text status font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
 
 // A swipe to the left on a row of a chat shows one red Delete, the word in white, at the right edge; the row keeps its
 // place at its left. A swipe past half the row, or a press on the word, runs `remove` with no question, as Messages. The
 // row then slides out to the right in 0.3 s and the rows under it close the gap (with Reduce Motion (`still`) it
-// goes at once). A row that cannot be deleted
+// goes at once). The word stops growing at 22 points, so it stays in its 88 points. A row that cannot be deleted
 // (`canDelete` false) swipes nowhere. The row is the caller's slot. The swipe is the long form of the framework's: the
 // painted button (`appearance="none"`) makes the row swipe by its own scroll, so it works in a column that is no list.
 keyframes slideOut
@@ -990,14 +1013,15 @@ component SwipeDelete
           column id="row" appearance="none" width="100%" flex-shrink=0 scroll-snap-align="start"
             children
           button id="delete" press=remove appearance="none" aria-label="Delete" display="flex" align-items="center" justify-content="center" width=88 flex-shrink=0 scroll-snap-align="start" background-color="-exact-system-red" testId=`${test}-delete`
-            text "Delete" font="-exact-body" color="light-dark(#ffffff, #ffffff)"
+            text "Delete" font="-exact-body" font-size="min(-exact-body, 22px)" color="light-dark(#ffffff, #ffffff)"
       else
         children
 
 // A chat in a list, as Messages: the name in semibold with the time in gray at its right, and up
 // to two lines of the newest words in gray under it. No symbol: an unread chat has one dot of 9 points in the
 // tint in a margin of 24 points, centred on the line of the name, as Messages and Mail mark an unread row; read and
-// unread rows share one text edge. A row has no face. The row is as high as two lines of its preview.
+// unread rows share one text edge. A row has no face. The row is as high as two lines of its preview. The name stops
+// growing at 28 points, and the time and the preview at 20, as IssueLine.
 component ChatLine
   props
     title: string
@@ -1020,24 +1044,26 @@ component ChatLine
       column flex=1 min-width=0 align-self="stretch" gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
         row align-items="baseline" gap=8 position="relative"
           if unread or hue != ""
-            view position="absolute" left=-16 top="0.706rem" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk(hue) aria-label=(unread ? "Unread" : "Working")
-          text title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0 testId=`${test}-title`
-          text time font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
+            view position="absolute" left=-16 top="min(0.706rem, 19.76px)" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk(hue) aria-label=(unread ? "Unread" : "Working")
+          text title font="-exact-body" font-size="min(-exact-body, 28px)" font-weight=600 line-height=(24 / 17) line-clamp=1 flex=1 min-width=0 testId=`${test}-title`
+          text time font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         if preview != ""
           // Gray, read or unread (the owner, 2026-12-11), as Messages and Mail: the dot, the wash and the name say unread.
-          text preview font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks testId=`${test}-preview`
+          text preview font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks testId=`${test}-preview`
         children
 
-// The result list of the bar, as the search of Messages. With no words it shows the newest chats, and a drag
+// The result list of the bar, as the search of Messages on iOS 26. With no words it shows the newest chats, and a drag
 // keeps the keys up, as the list closes when the field ends. With words it shows the chats, the messages and
-// the pages that have every word, each kind under its section title, in the rows of Home, Recent and All pages. A
-// kind with no match is absent; with no match at all, one line says so. It fills the screen to its foot, as the bar's
+// the pages that have every word, in that order, each kind under its section title, in the rows of Home, Recent and
+// All pages. A section shows its first 3 rows, and See All at the right of its title shows every row that the search
+// found of that kind (`all` names the open kind, `seeAll` opens one). A kind with no match is absent. With no match at
+// all, the middle of the list says No Results, with the symbol and the words of Messages. It fills the screen to its foot, as the bar's
 // layer does, and its ground covers the screen's own list, which the screen hides from VoiceOver (`aria-hidden`) and
 // from sight (`opacity`), as UIKit's soft edge under the clock draws that list over the results. No ground is under the
 // bar, so the results scroll under its glass as the list of Home does. A
 // computed `display` would count as a grid layout, which the installed binaries do not link. It is the screen's scroll of the navigation (`found-scroll`), so the host keeps the safe area clear; `top` is the space over it and `reserve` the space under it that the bar covers. A message row shows
-// its chat, its time and one line around the match, with the words of the search in the strong weight. `toChat` opens
-// a chat at a row and `toPage` a page.
+// its chat, its time and two lines around the match, with the words of the search in the strong weight and the ink. A
+// page row shows its summary. `toChat` opens a chat at a row and `toPage` a page.
 component BarFound
   props
     chats: ChatRow[]
@@ -1047,6 +1073,8 @@ component BarFound
     colors: ChatColor[]
     words: string
     searched: bool
+    all: string
+    seeAll: action
     reserve: string
     top: string
     now: number
@@ -1056,47 +1084,47 @@ component BarFound
     toPage: action
   view
     scroll id="found-scroll" position="absolute" top=0 left=0 right=0 bottom=0 margin-bottom="calc(0px - var(--exact-safe-area-inset-bottom))" z-index=2 background-color=ground() keyboardDismissMode=(words == "" ? "none" : "on-drag") testId="found"
-      column gap=8 padding-top=top padding-bottom=reserve
+      column gap=8 min-height="100%" box-sizing="border-box" padding-top=top padding-bottom=reserve
         if chats.length > 0
-          column testId="found-chats"
-            FoundTitle(title="Chats")
-            for c in chats key=c.id
-              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), hue="", color=colorOf(colors, "", "", c.id), first=false, open=toChat(c.id, ""), test=`found-chat-${c.id}`)
+          column id="found-section-chats" scroll-margin-top=8 testId="found-chats"
+            FoundTitle(title="Chats", more=(chats.length > 3 and all != "chats"), seeAll=seeAll("chats"), still=still)
+            for c, i in chats.slice(0, all == "chats" ? chats.length : 3) key=c.id
+              ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, offset), unread=(c.unread > 0), hue="", color=colorOf(colors, "", "", c.id), first=(i == 0), open=toChat(c.id, ""), test=`found-chat-${c.id}`)
         if hits.length > 0
-          column testId="found-messages"
-            FoundTitle(title="Messages")
-            for h in hits key=h.id
-              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, hue="", color=colorOf(colors, "", "", h.chat), first=false, open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
-                text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=1
+          column id="found-section-messages" scroll-margin-top=8 testId="found-messages"
+            FoundTitle(title="Messages", more=(hits.length > 3 and all != "messages"), seeAll=seeAll("messages"), still=still)
+            for h, i in hits.slice(0, all == "messages" ? hits.length : 3) key=h.id
+              ChatLine(title=h.name, preview="", time=compactAge(h.at, now, offset), unread=false, hue="", color=colorOf(colors, "", "", h.chat), first=(i == 0), open=toChat(h.chat, h.id), test=`found-message-${h.id}`)
+                text font="-exact-subheadline" line-height=(20 / 15) color=quiet() line-clamp=2 class=Breaks
                   for r in h.runs key=r.key
                     text r.text font-weight=(r.strong ? 600 : 400) color=(r.strong ? primary() : quiet())
         if pages.length > 0
-          column testId="found-pages"
-            FoundTitle(title="Pages")
-            for p in pages key=p.id
-              ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, hue="", color="", first=false, open=toPage(p.id), test=`found-page-${p.id}`)
+          column id="found-section-pages" scroll-margin-top=8 testId="found-pages"
+            FoundTitle(title="Pages", more=(pages.length > 3 and all != "pages"), seeAll=seeAll("pages"), still=still)
+            for p, i in pages.slice(0, all == "pages" ? pages.length : 3) key=p.id
+              ChatLine(title=p.title, preview=(p.summary != "" ? p.summary : p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, offset), unread=false, hue="", color="", first=(i == 0), open=toPage(p.id), test=`found-page-${p.id}`)
         if words != "" and searched and chats.length == 0 and hits.length == 0 and pages.length == 0
-          text `No chat, message or page has "${words}".` font="-exact-body" color=quiet() padding="8px 24px 0px" class=Breaks testId="found-none"
+          column flex=1 align-items="center" justify-content="center" gap=4 padding="0px 24px" testId="found-none"
+            image "symbol:search" font="-exact-title3" color=quiet() padding-bottom=8 aria-hidden=true
+            text "No Results" role="heading" aria-level=2 font="-exact-body" font-weight=600 text-align="center"
+            text "Check the spelling or try a new search." font="-exact-subheadline" color=quiet() text-align="center" class=Breaks
 
-// A section title of BarFound: the title 3 style, smaller than a screen title, so more results fit over the keys.
+// A section title of BarFound: the title 3 style, smaller than a screen title, so more results fit over the keys, as
+// Messages draws its section titles. With more rows than the section shows, See All sits at its right, on the same
+// line, as a small glass control. A title as wide as the line at the largest text sizes keeps its
+// word whole, and See All goes to the next line under it.
 component FoundTitle
   props
     title: string
-  view
-    text title role="heading" aria-level=2 font="-exact-title3" font-weight=600 padding="0px 24px 6px"
-
-// The offer of the bar while it has words away from a chat: a small button "Ask" and the agent at the top left of the
-// field, over the words, as the Undo of BarNote. A tap sends the words as Send does. It is 36 points high in a touch
-// area of 44, and its words stop growing at 22 points, as the field beside the plus and Send is narrow.
-component AskOffer
-  props
-    agent: string
-    send: action
+    more: bool
+    seeAll: action
     still: bool
   view
-    row padding="6px 0px 0px 8px" flex-shrink=0 min-width=0 testId="bar-ask"
-      Control(first=false, small=true, still=still, disabled=false, pick=send, slop="4px 0px", label=`Ask ${agent}`, test="bar-ask-send")
-        text `Ask ${agent}` font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=ink() line-clamp=1
+    row align-items="center" flex-wrap="wrap" gap=8 min-height=36 padding="0px 24px 4px"
+      text title role="heading" aria-level=2 font="-exact-title3" font-weight=600 flex=1
+      if more
+        Control(first=false, small=true, still=still, disabled=false, pick=seeAll, slop="4px 0px", label=`See All ${title}`, test=`found-all-${title.toLowerCase()}`)
+          text "See All" font="-exact-subheadline" font-weight=600 color=ink()
 
 // A page in the band of Recent: the picture of its first screen that the phone took while it was open, drawn small from
 // the top; a page with no picture yet shows its title. The edge of hairline width keeps a white page apart from the

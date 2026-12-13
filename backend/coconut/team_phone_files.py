@@ -16,8 +16,8 @@ team_turns.member_rules names, and one row in `team_phone_files`. The limits are
 
 The layout of the member (GET and PUT `/v1/arrangement`, arrangement.py) is `<data>/members/<member>/layout.json`, with
 the same safe read and write (_phone_layout). The answer of a GET also has `space`: the space's file `layout.json` in the
-folder of the space (the folder of the agent that only this space has, _phone_space_folder) as an object, or null. The
-app reads it with its change for the tab bar. Only an agent or a person writes that file; no route does.
+folder of the space (the folder of the agent that only this space has, _phone_space_folder) as an object, or null. Its
+`tabs` count for a member whose own file has no `tabs`. Only an agent or a person writes that file; no route does.
 
 A direct chat of a member of the log takes no file, as before. The space of a phone has `direct_files: true`, so the app
 offers files only here.
@@ -116,17 +116,36 @@ class TeamPhoneFiles:
             part.unlink(missing_ok=True)
             raise
 
-    def _phone_space_folder(self, room: str | None) -> Path | None:
-        """The folder of the space: the folder of the first agent of this Mac, by its ID, that is shared with this space
-        and with no other (its `folder`, else its `home`, as page_files reads it). An agent of two spaces is of neither,
-        so a space never reads the file of another."""
+    def _phone_space_layout(self, room: str) -> dict | None:
+        """Send only the tab settings from the space's own folder. A shared agent cannot supply another space's layout."""
+        from .arrangement import NAME, STARTER_LAYOUT, read
         with self.lock:
+            space = self.team_store.room(room)
+            if space is None:
+                return None
             agents = {agent['id']: agent for agent in self._all('bots')}
-            for bot in self.team_store.shares(room) if room else ():
+            tabs = None
+            for bot in sorted(self.team_store.shares(room), key=lambda bot: bot != space['layout_agent']):
                 folder = agents.get(bot, {}).get('folder') or agents.get(bot, {}).get('home')
-                if folder and self.team_store.rooms_of(bot) == [room]:
-                    return Path(folder)
-        return None
+                if (folder and not self.team_store.layout_owned_elsewhere(room, bot)
+                        and (bot == space['layout_agent'] or self.team_store.rooms_of(bot) == [room])):
+                    layout = read(Path(folder) / NAME)['arrangement']
+                    tabs = layout.get('tabs') if layout else None
+                    if tabs is None and bot == space['layout_agent']:
+                        # An existing file can hold unrelated settings. Inherit the tabs without changing that file.
+                        available, missing = self._starter_tabs(bot)
+                        tabs = [tab for tab in available if tab not in missing]
+                    break
+            if tabs is None:
+                # Only legacy spaces inherit the old bar without a dedicated agent.
+                if space['layout_agent'] is not None:
+                    return {'tabs': []}
+                tabs = read(STARTER_LAYOUT)['arrangement']['tabs']
+            if not isinstance(tabs, list):
+                return None
+            fields = ('name', 'symbol', 'key')
+            return {'tabs': [{k: tab[k] for k in fields if isinstance(tab.get(k), str)}
+                             for tab in tabs if isinstance(tab, dict)]}
 
     def _phone_layout(self, member: str, method: str, data: dict, repeat: str, room: str | None = None) -> dict:
         """GET and PUT /v1/arrangement of a phone member: `<data>/members/<member>/layout.json`, with the checks of
@@ -135,17 +154,21 @@ class TeamPhoneFiles:
         from .arrangement import NAME, checked, read
         path = self.root / 'members' / member / NAME
         if method == 'GET':
-            # The space's file: `layout.json` in the folder of the member's space, with the same checks. A PUT never
-            # writes it.
-            own = self._phone_space_folder(room or self._phone_space_of(member))
-            space = read(own / NAME)['arrangement'] if own else None
+            # The space's file: `layout.json` in the folder of the member's space, with the same checks. Its `tabs`
+            # count for a member whose own file has none. A PUT never writes it.
+            space = self._phone_space_layout(room) if room else None
             if any(folder.is_symlink() for folder in self._phone_member_folders(path)):
                 return {'arrangement': None, 'error': f'{NAME} is not a JSON object.', 'space': space}
             return dict(read(path), space=space)
 
         def write():
             value, text = checked(data)
-            self._phone_member_write(path, text.encode())
+            with self.lock:
+                if 'previous' in data:
+                    current = self._phone_layout(member, 'GET', {}, '')
+                    if 'error' in current or current['arrangement'] != data['previous']:
+                        raise ServiceError(409, 'The layout changed. Try again.')
+                self._phone_member_write(path, text.encode())
             return {'arrangement': value}
         return self._phone_replay(member, repeat, method, '/v1/arrangement', data, write)
 

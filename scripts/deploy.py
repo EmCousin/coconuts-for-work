@@ -147,6 +147,7 @@ def allowed_path(name):
         return False
     return bool(
         name in {'README.md', 'backend/pyproject.toml', 'backend/coconut/prices.json',
+                 'exact/starter-layout.json',
                  'Start Coconut.command', 'Uninstall Coconut.command'}
         or re.fullmatch(r'backend/coconut/(?:[A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.py', name)
         or re.fullmatch(r'scripts/[A-Za-z0-9_-]+\.(?:py|swift)', name)

@@ -1112,8 +1112,16 @@ window.coconut = Object.freeze({
   const frame = document.querySelector("iframe"), bar = document.querySelector("nav"), open = bar.querySelector("a");
   const source = frame.getAttribute("srcdoc");
   let heard = false, restores = 0, last = 0, step = 0, at = 0, repeats = 0, fixed = false, ready = false, still = 0;
+  let foot = 0;
   const app = document.documentElement.hasAttribute("data-app");
   const tell = (message) => parent.postMessage(JSON.stringify(message), "*");
+  // The field of the app floats over the foot of the frame: {"type":"foot","y":…} is its height, so the end of the
+  // page scrolls clear of it. A page that keeps the height of the window ends over the field.
+  const fit = () => {
+    document.body.style.paddingBottom = foot + "px";
+    frame.style.minHeight = "calc(100vh - " + foot + "px)";
+    if (fixed) frame.style.height = "calc(100vh - " + foot + "px)";
+  };
   // The app keeps the place of the person, and sends it back to a new file of the same page: {"type":"scroll","y":…}.
   if (app) addEventListener("scroll", () => {
     clearTimeout(still);
@@ -1128,6 +1136,7 @@ window.coconut = Object.freeze({
       try {
         const asked = JSON.parse(event.data);
         if (asked.type === "scroll" && typeof asked.y === "number") scrollTo(0, asked.y);
+        if (asked.type === "foot" && typeof asked.y === "number") { foot = Math.max(0, Math.min(asked.y, 600)); fit(); }
       } catch (error) { /* Not a message of the app. */ }
       return;
     }
@@ -1141,8 +1150,10 @@ window.coconut = Object.freeze({
       repeats = grow > 0 && Math.abs(grow - step) <= 1 && now - at < 300 ? repeats + 1 : 0;
       [last, step, at] = [height, grow, now];
       fixed = repeats >= 3;
-      frame.style.height = fixed ? "100vh" : Math.min(height, 1e6) + "px";
-      if (app && !ready) { ready = true; tell({ type: "ready" }); }
+      frame.style.height = Math.min(height, 1e6) + "px";
+      fit();
+      // `foot`: this file takes the height of the field (above). An older one does not, so the app ends it over the field.
+      if (app && !ready) { ready = true; tell({ type: "ready", foot: true }); }
     }
     // A link of the app (FRAME) goes to the app. A browser has no app, so it does nothing.
     if (app && typeof ask === "string" && ask.length <= 4096 && /^coconut:\/\//i.test(ask)) tell({ type: "ask", url: ask });

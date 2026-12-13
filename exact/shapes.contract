@@ -321,6 +321,8 @@ shape Chat
   canManage: bool
   members: string[]
   membersLine: string
+  // The name of the group chat is the one made from its people (an empty name field): the top shows only `membersLine`.
+  namedByPeople: bool
   // The newest whole message from another side (empty: none). A change of it in the open chat is a message that came.
   heard: string
   // When that message was written: a change to an older one (the newest was unsent) is no message that came.
@@ -452,10 +454,14 @@ shape ChatColor
 shape Layout
   json: string
   textSize: string
-  // The layout of one bar (docs/exact.md, One bar): no tab bar. Off is the tabs Grow, Support, Ship and Chat.
+  // The layout of one bar (docs/exact.md, One bar): no tab bar. Off is the tab bar.
   oneBar: bool
   // The chats with a color, each with a name that the app knows.
   colors: ChatColor[]
+  // The page tabs of the bar, at most three, each `name`, `symbol` and `key` apart by a tab: the member's own `tabs`
+  // when the file has the field, else the `tabs` of the space's file. `read` is false when the Mac did not answer.
+  tabs: string[]
+  read: bool
 
 // The answer of a change of the layout: the file after it, and why it did not happen, or empty.
 shape Arranged
