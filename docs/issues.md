@@ -25,6 +25,8 @@ The token is only in the secret store of the phone (the Keychain, under the name
 
 Sign out (Settings, GitHub) forgets the token. GitHub keeps the permission of the app until the person revokes it at github.com (Settings, Applications, Authorized OAuth Apps). When GitHub answers 401, the phone signs out by itself and says "Sign in to GitHub again." Unpairing the Mac does not sign out of GitHub.
 
+A launch that cannot read the token does not sign out. Exact gives a Keychain item that it could not read at a launch as none (docs/exact.md, "Pairing at a launch"), and before this the phone then showed Sign in with the token still kept. So `githubKept` keeps only a token that it found, and a read that found none or failed reads the Keychain again at the next call. The cache (`app:/data/coconut.db`, table `mark`) keeps a mark, with no token, that the phone is signed in. While the read fails, or the Keychain shows none and the mark is there, `loadGithub` answers that it cannot tell (`answered` false), 6 times at most (a read that keeps failing counts too): Settings shows no state, the GitHub screen says "Checking sign-in…" and asks GitHub for no code, and the inbox shows no row. The app reads again after 1 second, twice after 3 seconds, then every 15 seconds, and each time it comes to the front. A sign-out of this run, or a 401, ends the sign-in at once and clears the mark.
+
 An organization on GitHub can limit the apps that read its repositories. Then the inbox shows nothing of that organization until an owner allows the Coconuts app there.
 
 ## What the phone reads

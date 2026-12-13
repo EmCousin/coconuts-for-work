@@ -3430,7 +3430,19 @@ const issueTicks = new Map<string, { checked: boolean; n: number }>();
 // What this phone keeps of the sign-in to GitHub, in the Keychain (secret.keep): the token and the login name. The
 // token is in no file, no log, no state of a screen and no request to the Mac.
 interface GithubKept { token: string; login: string }
+// The sign-in that a read of the Keychain found, or null once this run signed out (or GitHub refused the token). A read
+// that found none or failed leaves it undefined, so the next call reads the Keychain again, as `pairing`: Exact gives an
+// item that it could not read at a launch as none, and the phone then showed Sign in with the token still kept.
 let github: GithubKept | null | undefined;
+// The last read of the sign-in failed: the phone cannot tell whether it is signed in.
+let githubFailed = false;
+// The answers of `loadGithub` that could not tell (`GITHUB_DOUBTS` at most, as `DOUBTS` of the pairing).
+let githubDoubts = 0;
+const GITHUB_DOUBTS = 6;
+// Whether this phone was signed in to GitHub, in the cache (SQLite, table `mark`), with no token: only then is a
+// Keychain that shows no sign-in in doubt. `githubMarked` is what this run last wrote.
+const GITHUB_MARK = 'github';
+let githubMarked: boolean | undefined;
 // A sign-in that waits for the person on github.com: its device code, which stays in this module, and the seconds
 // between two asks.
 let githubAsk: { device: string; interval: number } | null = null;
@@ -3457,16 +3469,38 @@ class GithubError extends Error {
 }
 const githubKept = (store: Store): GithubKept | null => {
   if (github === undefined) {
+    let value: string | null = null;
     try {
-      const value = store.get(GITHUB);
-      const kept = value ? (JSON.parse(value) as Partial<GithubKept>) : null;
-      github = kept && typeof kept.token === 'string' && kept.token !== '' ? { token: kept.token, login: typeof kept.login === 'string' ? kept.login : '' } : null;
+      value = store.get(GITHUB);
+      githubFailed = false;
     } catch {
-      github = null;
+      githubFailed = true;
+    }
+    try {
+      const kept = value ? (JSON.parse(value) as Partial<GithubKept>) : null;
+      if (kept && typeof kept.token === 'string' && kept.token !== '') github = { token: kept.token, login: typeof kept.login === 'string' ? kept.login : '' };
+    } catch {
+      // A damaged value is no sign-in.
     }
   }
-  return github;
+  return github ?? null;
 };
+// The mark that this phone is signed in to GitHub, written when it changes. A write that fails is tried again later.
+const markGithub = (storage: Storage, on: boolean): void => {
+  if (githubMarked === on) return;
+  githubMarked = on;
+  void withCache(storage, async (db) => {
+    await db.execute('CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY)');
+    await db.execute(on ? 'INSERT OR IGNORE INTO mark (name) VALUES (?)' : 'DELETE FROM mark WHERE name = ?', [GITHUB_MARK]);
+  }).catch(() => {
+    githubMarked = undefined;
+  });
+};
+// Whether the mark says that this phone was signed in. A storage that is slow or fails could not say no: a doubt.
+const markedGithub = (storage: Storage): Promise<boolean> => within(withCache(storage, async (db) => {
+  const table = await db.query("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'mark'");
+  return table.rows.length > 0 && (await db.query('SELECT 1 FROM mark WHERE name = ?', [GITHUB_MARK])).rows.length > 0;
+}).catch(() => true), true);
 // Sign out: the phone forgets the token and the list. `why` shows where the inbox was.
 const githubOut = (store: Store, why = ''): void => {
   [github, githubAsk, githubItems, githubRead, githubFault, githubWait] = [null, null, [], false, why, 0];
@@ -4869,10 +4903,22 @@ const sources: Sources = {
   },
 
   // Whether this phone is signed in to GitHub, and as whom (`login`, empty when GitHub did not say). The fixture is signed in.
-  loadGithub: ([live], store) => {
-    if (!live) return { signedIn: fixtureGithub.signedIn, login: fixtureGithub.signedIn ? 'fixture' : '' };
+  // `answered` is false while the phone cannot tell: the read of the Keychain failed, or it shows no sign-in and the
+  // mark says that the phone was signed in. The screens then offer no sign-in and ask again. A phone that this run
+  // signed out is not signed in, at once.
+  loadGithub: async ([live], store, storage) => {
+    if (!live) return { answered: true, signedIn: fixtureGithub.signedIn, login: fixtureGithub.signedIn ? 'fixture' : '' };
+    // A Keychain that keeps failing counts too: after the last doubt the person can sign in again.
+    if (!githubKept(store) && github === undefined && githubDoubts < GITHUB_DOUBTS && (githubFailed || (await markedGithub(storage)))) {
+      // The Keychain may have answered while the storage was read.
+      if (!githubKept(store) && github === undefined) {
+        githubDoubts += 1;
+        return { answered: false, signedIn: false, login: '' };
+      }
+    }
     const kept = githubKept(store);
-    return { signedIn: kept !== null, login: kept?.login ?? '' };
+    if (kept || github === null) markGithub(storage, kept !== null);
+    return { answered: true, signedIn: kept !== null, login: kept?.login ?? '' };
   },
 
   // The start of a sign-in (POST /login/device/code): the code that the person types on github.com, the address of

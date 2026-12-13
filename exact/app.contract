@@ -268,6 +268,8 @@ component Coconut
   state pairsRead = 0
   // The reads of the pairing that the app asked again, because they did not say whether this phone is paired (`reread`).
   state savedTries = 0
+  // The reads of the sign-in to GitHub that the app asked again (`rereadGithub`).
+  state githubTries = 0
   // Each opening of a chat: the New line keeps the read mark that the chat opened with (UnreadMark).
   state opened = 0
   // The row that a notification opened the chat at: a message (`openAt`).
@@ -398,7 +400,8 @@ component Coconut
   mutation issueActed as shape IssueActed queue refreshes issues, github then afterIssueAct
   // The section Inbox shows once the phone knows whether it is signed in to GitHub: the row that offers the sign-in, a
   // reason why the last read of GitHub failed, or the list. Signed in with nothing assigned, it does not show.
-  derive inboxShown = issues.loaded and (not issues.signedIn or issues.items.length > 0 or issues.fault != "")
+  // A phone that cannot tell yet whether it is signed in (`github.answered`) offers no sign-in.
+  derive inboxShown = issues.loaded and ((not issues.signedIn and github.answered) or issues.items.length > 0 or issues.fault != "")
   // The count of the widget is the number of issues of the inbox, once they have loaded: a cold launch keeps the last. An
   // unpaired phone shows none.
   resource inboxShared = shareInbox(mode == "pair" ? 0 : issues.items.length) when noPairing or issues.loaded as shape number else empty()
@@ -730,6 +733,8 @@ component Coconut
     // A phone that shows no pairing reads the Keychain again each time the app comes to the front.
     if mode == "pair" and not pending(saved)
       refresh saved
+    if githubUnread
+      refresh github
   action afterWake
     if (match woken { case some(w) => w.ok, case none => false })
       reconnectNow()
@@ -1496,7 +1501,7 @@ component Coconut
     githubNote = ""
     if top(nav).name != "github"
       nav = push(nav, "/github")
-    if not github.signedIn and githubUserCode == "" and not pending(githubCode)
+    if github.answered and not github.signedIn and githubUserCode == "" and not pending(githubCode)
       startGithub()
   action startGithub
     githubNote = ""
@@ -1560,6 +1565,18 @@ component Coconut
   task githubEnded when github.signedIn and issues.loaded and not issues.signedIn and not pending(issues)
     after(1, readGithub)
   action readGithub
+    refresh github
+  // A read of the sign-in that could not tell is asked again, as the pairing (`reread`): after 1 second, twice after 3
+  // seconds, then every 15 seconds, and each time the app comes to the front.
+  derive githubUnread = mode != "pair" and not github.answered and not pending(github)
+  task githubRereadFirst when githubUnread and githubTries == 0
+    after(1000, rereadGithub)
+  task githubRereadSoon when githubUnread and githubTries > 0 and githubTries < 3 key=githubTries
+    after(3000, rereadGithub)
+  task githubRereading when githubUnread and githubTries >= 3 key=githubTries
+    after(15000, rereadGithub)
+  action rereadGithub
+    githubTries = githubTries + 1
     refresh github
   action openRecent
     leaveBar()
@@ -2368,6 +2385,10 @@ component Coconut
                         // The wait is the app's one load state: the system spinner beside the words (Working).
                         row justify-content="center" testId="github-waiting"
                           Working(word="Waiting for GitHub…", android=android)
+                      // The Keychain has not said yet whether this phone is signed in: no code is asked for.
+                      else if not github.answered
+                        row justify-content="center" testId="github-checking"
+                          Working(word="Checking sign-in…", android=android)
                       else
                         text (githubNote != "" ? githubNote : githubCodeError != "" ? githubCodeError : pending(githubCode) ? "Getting a code from GitHub…" : "Sign in to see the issues and pull requests assigned to you, and to comment, tick a checkbox or close an issue as yourself.") font="-exact-body" color=quiet() class=Breaks testId="github-note"
                         if not pending(githubCode)
@@ -2675,7 +2696,7 @@ component Coconut
                     section
                       button press=openGithub testId="settings-github"
                         text "GitHub" flex=1
-                        text (github.signedIn ? (github.login != "" ? github.login : "Signed in") : "Sign in") color="-exact-secondary-label" line-clamp=1 testId="settings-github-state"
+                        text (github.signedIn ? (github.login != "" ? github.login : "Signed in") : github.answered ? "Sign in" : "") color="-exact-secondary-label" line-clamp=1 testId="settings-github-state"
                         image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                     // Notifications: iOS's permission, its prompt while it can still ask, else iOS Settings when the person
                     // said no. Everything else of notifications is in iOS Settings.

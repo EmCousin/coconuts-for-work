@@ -610,6 +610,48 @@ test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
   expect text "issues-sign-in-words" == "Sign in to GitHub to see what is assigned to you"
   expect tree missing "issue-example--shop--412"
 
+// A read of the sign-in to GitHub that could not tell (Exact gives a Keychain item that it could not read at a launch
+// as none) is asked again, after 1 second, then after 3, and asks GitHub for no code; a read that finds the sign-in
+// ends the doubt.
+test "a read of the GitHub sign-in that could not tell is asked again, and a later read finds it"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadGithub with {"answered": false, "signedIn": false, "login": ""}
+  answer source loadIssues with {"signedIn": false, "items": [], "fault": "", "loaded": true}
+  clock data
+  clock settle
+  expect state githubTries == 0
+  expect state github.answered == false
+  clock +1000
+  clock data
+  expect state githubTries == 1
+  expect state githubUserCode == ""
+  clock +3000
+  clock data
+  expect state githubTries == 2
+  answer source loadGithub with {"answered": true, "signedIn": true, "login": "fixture"}
+  clock +3000
+  clock data
+  expect state github.answered == true
+  expect state github.signedIn == true
+  clock +15000
+  clock data
+  expect state githubTries <= 3
+  clock +15000
+  clock data
+  expect state githubTries <= 3
+
+// In doubt, the inbox of Chat offers no sign-in.
+test "the inbox offers no sign-in while the GitHub sign-in is in doubt"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadGithub with {"answered": false, "signedIn": false, "login": ""}
+  answer source loadIssues with {"signedIn": false, "items": [], "fault": "", "loaded": true}
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree has "chats-list"
+  expect tree missing "issues-sign-in"
+
 // The sign-in: the row of the inbox opens a screen with the code to type on GitHub, Open GitHub and Copy. Once GitHub
 // has the code (the fixture grants it at the first ask), the screen closes and the inbox shows the list.
 test "the sign-in to GitHub shows a code, and the inbox comes back once GitHub grants it"

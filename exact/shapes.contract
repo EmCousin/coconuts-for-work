@@ -366,8 +366,10 @@ shape Issue
   at: number
 
 // Whether this phone is signed in to GitHub, and the login name of the person there (empty when GitHub did not say).
-// The token is never in a shape.
+// The token is never in a shape. `answered` is false while the phone cannot tell (the Keychain did not answer, or showed
+// no sign-in on a phone that was signed in): the screens then offer no sign-in.
 shape GitHub
+  answered: bool
   signedIn: bool
   login: string
 
