@@ -33,6 +33,7 @@ Before you answer a detail question, read the matching reference:
 | The Product page of a space and its log of releases | `references/product-page.md` |
 | A Status page: the alarms that are open and the states you watch | `references/status-page.md` |
 | The layout of a member: the size of the text, the pins (`layout.json`) | `references/layout.md` |
+| The projects of a space: add or rename one, a chat that started in one, its folder | `references/projects.md` |
 | The memory of the space: a note from the person, where it goes, how to find it, an undo, the care pass | `references/memory.md` |
 | The private folder of a member, the record of decisions and actions (`record/`) | `references/record.md` |
 | A change to the Coconuts app or service code | `references/app-changes.md` |

@@ -42,16 +42,28 @@ Two things are settings of a space:
      gates no route for it: the agent reads the switch (`coconuts space settings --json`) and, off, writes the page
      without the log (`skills/coconut/references/product-page.md`).
 
+3. Its projects, in the same file: each a part of the space for one business or product of it (the owner,
+   2026-12-11: "There are projects now"), with an ID and a name, in the order that the company gives:
+
+       {"projects": [{"id": "store", "name": "Store"}, {"id": "app", "name": "App"}]}
+
+   A project has its own folder, `projects/<ID>` in the folder of the space (the folder of its starter agent, as for
+   the layouts), which the service makes when it keeps the project and again before each turn of a chat in it. A new
+   chat of a phone may start in a project (`project` of its first message, team_phones.py), or in none: the choice is
+   optional. The agent gets the name and the folder of the project in the rules of each turn of that chat
+   (team_turns.py). A space without the field has no project, and the app offers no choice. A project that the list
+   no longer has leaves its folder and its chats as they are: the chats are in no project from then on.
+
 No name of a company is here.
 
 Routes:
 - `GET /v1/team/rooms/<space>/settings` for a tool of this Mac (`coconuts space settings`, the token of the bridge file)
   and for the phone of a member of the space: `{"room", "settings": {"layouts", "default", "features"}, "defaults"}`.
 - `PUT /v1/team/rooms/<space>/settings` for a tool of this Mac only, with one or more of `layouts` (the whole list, in
-  its order: a layout that the list lacks goes), `default` (the ID of a layout) and `features` (a switch that the body
-  does not name stays). A value that is not valid answers 400 and changes nothing.
-- `DELETE /v1/team/rooms/<space>/settings` for a tool of this Mac only: the switches are on again, and the space file
-  loses `layouts` and `default`, so the space has the two layouts of a space without them.
+  its order: a layout that the list lacks goes), `default` (the ID of a layout), `features` (a switch that the body
+  does not name stays) and `projects` (the whole list, in its order). A value that is not valid answers 400 and changes nothing.
+- `DELETE /v1/team/rooms/<space>/settings` for a tool of this Mac only: the switches are on again, the space has no
+  project (the folders of the projects stay), and the space file loses `layouts` and `default`, so the space has the two layouts of a space without them.
 - `GET /v1/arrangement` of a phone (TeamPhoneFiles._phone_layout) answers `space` as `{"layouts", "default", "layout",
   "by", "tabs"}`: `layout` is the ID of the layout of the member and `by` says why, "choice", "default" or "one_bar"
   (the own `oneBar` of before). `tabs` are the page tabs of that layout, for an app of before the layouts.
@@ -76,7 +88,7 @@ from .service_base import ServiceError
 
 NAME = 'settings.json'
 LIMIT = 16 * 1024
-DEFAULTS = {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True, 'release_log': True}}
+DEFAULTS = {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True, 'release_log': True}, 'projects': []}
 SPACE_ID = re.compile(r'[a-f0-9]{64}')
 NO_SPACE = 'This Mac is in no space with this ID.'
 SPEND_OFF = 'The AI spend is off in this space.'
@@ -87,6 +99,8 @@ _LOCK = threading.Lock()
 
 
 MAX_LAYOUTS = 12
+MAX_PROJECTS = 20
+PROJECTS = 'projects'
 # A tab is a route of the app, and the app has this many (exact/app.contract, `routes nav`).
 MAX_TABS = 12
 MAX_NAME = 40
@@ -97,6 +111,8 @@ CHAT = {'kind': 'chat', 'name': 'Chat', 'symbol': ''}
 ONE_BAR = {'id': 'one-bar', 'name': 'One bar', 'oneBar': True, 'tabs': []}
 TABS_FIXED = ('The space sets the tabs. Choose one of the layouts of the space in Settings. The operator of the Mac '
               'changes a layout with coconuts space settings.')
+NO_PROJECT_FOLDER = ('This space has no folder of its own for the folders of its projects: its agent is shared with '
+                     'another space. Give the space an agent of its own first (coconuts agent new).')
 NO_FOLDER = ('This space has no folder of its own for its layouts: its agent is shared with another space. Give the '
              'space an agent of its own first (coconuts agent new).')
 
@@ -208,13 +224,44 @@ def checked_layouts(value) -> list[dict]:
     return found
 
 
+def _project(value) -> dict | None:
+    """One project as the file keeps it, or None."""
+    if not isinstance(value, dict) or set(value) - {'id', 'name'}:
+        return None
+    ident, name = value.get('id'), _name(value.get('name'))
+    return {'id': ident, 'name': name} if isinstance(ident, str) and LAYOUT_ID.fullmatch(ident) and name else None
+
+
+def projects_of(value) -> list[dict]:
+    """The projects of a file: each valid one, the first of an ID, at most MAX_PROJECTS."""
+    found, seen = [], set()
+    for project in map(_project, value if isinstance(value, list) else []):
+        if project and project['id'] not in seen:
+            seen.add(project['id'])
+            found.append(project)
+    return found[:MAX_PROJECTS]
+
+
+def checked_projects(value) -> list[dict]:
+    """The `projects` of a PUT as the file keeps them, or 400. An empty list is a space with no project."""
+    if not isinstance(value, list) or len(value) > MAX_PROJECTS:
+        raise ServiceError(400, f'projects is a list of at most {MAX_PROJECTS} projects.')
+    found = projects_of(value)
+    if len(found) != len(value):
+        raise ServiceError(400, 'A project is {"id", "name"}: the id is 1 to 32 lower-case letters, digits and hyphens, '
+                                f'no two projects share one, and the name is 1 to {MAX_NAME} characters.')
+    return found
+
+
 def resolved(value) -> dict:
-    """The settings that a file with `value` gives: each valid switch of it, and the default of each other."""
+    """The settings that a file with `value` gives: each valid switch and project of it, and the default of each
+    other."""
     settings = copy.deepcopy(DEFAULTS)
     features = value.get('features') if isinstance(value, dict) else None
     for key in settings['features']:
         if isinstance(features, dict) and isinstance(features.get(key), bool):
             settings['features'][key] = features[key]
+    settings[PROJECTS] = projects_of(value.get(PROJECTS) if isinstance(value, dict) else None)
     return settings
 
 
@@ -329,12 +376,40 @@ class SpaceSettings:
         except ServiceError:
             return True
 
+    def space_projects(self, space: str) -> list[dict]:
+        """The projects of a space, in their order. A file that does not read has none."""
+        try:
+            return self._space_settings_read(space)[0][PROJECTS]
+        except ServiceError:
+            return []
+
+    def space_project_folder(self, space: str, project: str) -> Path | None:
+        """The folder of a project of the space, `projects/<ID>` in the folder of the space, made (0700) when it is
+        not there. None for a space with no folder of its own, or a folder that is a link or no folder."""
+        with self.lock:
+            row = self.team_store.room(space)
+            found = self._space_layout_folder(space, row) if row else None
+        if found is None or not LAYOUT_ID.fullmatch(project):
+            return None
+        folder = found[1] / PROJECTS / project
+        try:
+            for part in (found[1] / PROJECTS, folder):
+                part.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if part.is_symlink() or not part.is_dir():
+                    return None
+        except OSError:
+            return None
+        return folder
+
     def _space_settings_write(self, space: str, settings: dict | None) -> None:
-        """Write the file whole (0600) in its folders (0700), or remove it for None."""
+        """Write the file whole (0600) in its folders (0700), or remove it for None. A space with no project keeps no
+        `projects` in the file."""
         path = self._space_settings_path(space)
         if settings is None:
             path.unlink(missing_ok=True)
             return
+        if not settings.get(PROJECTS):
+            settings = {key: value for key, value in settings.items() if key != PROJECTS}
         for folder in (path.parent.parent, path.parent):
             folder.mkdir(mode=0o700, exist_ok=True)
             if folder.is_symlink() or not folder.is_dir():
@@ -359,10 +434,17 @@ class SpaceSettings:
                 raise ServiceError(404, NO_SPACE)
         with _LOCK:
             if method == 'PUT':
-                if not isinstance(data, dict) or not data or set(data) - {'layouts', 'default', 'features'}:
-                    raise ServiceError(400, 'Send layouts, default or features.')
+                if not isinstance(data, dict) or not data or set(data) - {'layouts', 'default', 'features', PROJECTS}:
+                    raise ServiceError(400, 'Send layouts, default, features or projects.')
                 # Each part is checked before the first write, so a refusal changes nothing.
                 settings = changed(self._space_settings_read(space)[0], data['features']) if 'features' in data else None
+                if PROJECTS in data:
+                    projects = checked_projects(data[PROJECTS])
+                    with self.lock:
+                        row = self.team_store.room(space)
+                        if projects and (row is None or self._space_layout_folder(space, row) is None):
+                            raise ServiceError(409, NO_PROJECT_FOLDER)
+                    settings = dict(settings or self._space_settings_read(space)[0], projects=projects)
                 if 'layouts' in data or 'default' in data:
                     config = self.space_layouts(space)
                     layouts = checked_layouts(data['layouts']) if 'layouts' in data else config['layouts']
@@ -373,6 +455,8 @@ class SpaceSettings:
                     self._space_layouts_write(space, layouts, default)
                 if settings is not None:
                     self._space_settings_write(space, settings)
+                    for project in settings.get(PROJECTS, []):
+                        self.space_project_folder(space, project['id'])
             elif method == 'DELETE':
                 self._space_layouts_write(space, None, None)
                 self._space_settings_write(space, None)

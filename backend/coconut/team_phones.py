@@ -23,7 +23,8 @@ of its own. The pages of the agents are in team_phone_pages.py.
 A chat has conversations, as a chat with an agent of another Mac (team_directs.py): the routes take `thread`, and
 `GET .../threads` and `PUT .../threads/<id>` list and archive them. The turn of a message in a conversation has the
 session `...:direct:<member>:<thread>`. An app without conversations sends and reads without `thread`, so it sees each
-message of the chat in one list.
+message of the chat in one list. The first message of a new conversation may name a project of the space (`project`,
+space_settings.py): the conversation is in it from then on, and `GET .../threads` names it.
 
 While a turn of an agent for the member waits or runs, the chat has `typing` (_phone_typing). The member reacts on a
 message of its chat (_phone_react). Photos and files are in team_phone_files.py, notifications in team_phone_push.py.
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS team_phones (room TEXT NOT NULL, member TEXT NOT NULL
 NO_ROUTE = 'This route was not found.'
 NO_TEAM = 'This phone is not in this team.'
 NOT_ACTIVE = 'This team is not active on this Mac now.'
+NO_PROJECT = 'A new chat may start in a project of this space: name one of its projects, or none.'
 # The messages of one conversation of a chat (`thread`, an empty text for the original one).
 IN_THREAD = f"AND COALESCE({THREAD_OF}, '')=?"
 # The newest replies of a conversation that a turn of GET .../usage can name (usage.CHAT_TURNS turns, each a few).
@@ -103,9 +105,9 @@ def migrate(db) -> None:
             if statement.strip():
                 db.execute(statement)
         migrate_device_peers(db)
-        # The model title of a conversation of a phone member (_phone_model_title).
+        # The model title of a conversation of a phone member (_phone_model_title), and its project (_phone_send).
         for table, column in (('devices', 'member'), ('pairing', 'member'), ('team_phones', 'of'),
-                              ('team_direct_threads', 'title')):
+                              ('team_direct_threads', 'title'), ('team_direct_threads', 'project')):
             if column not in {row[1] for row in db.execute(f'PRAGMA table_info({table})')}:
                 db.execute(f'ALTER TABLE {table} ADD COLUMN {column} TEXT')
         db.execute('COMMIT')
@@ -538,7 +540,8 @@ class TeamPhones:
         the space, the member and the key, so a repeat finds the first write. A key of another message (other text,
         reply or agent) answers 409, as in Team.team_request. `thread` names the conversation (`main`, `new` or one of
         the chat). A message about a page (`about_document_id`, the ID of a space page of the agent) goes to the
-        conversation of that page (_phone_about)."""
+        conversation of that page (_phone_about). A message with `thread` `new` may name `project`, the ID of a project
+        of the space (space_settings.py): the new conversation is in that project."""
         # With files (team_phone_files.py), the text can be empty.
         files = data.get('files')
         text = '' if files and not str(data.get('text') or '').strip() else message_text(data.get('text'))
@@ -550,6 +553,10 @@ class TeamPhones:
         if data.get('about_document_id') is not None and (page is None or page[0] != space):
             raise ServiceError(400, 'Name one page of this chat that the message is about.')
         about = page and page[1]
+        project = data.get('project')
+        if project is not None and (data.get('thread') != 'new' or about
+                                    or project not in [p['id'] for p in self.space_projects(space)]):
+            raise ServiceError(400, NO_PROJECT)
         entry = digest(f'{space}:phone:{member}:{repeat}')[:32] if repeat else token_hex(16)
         named, asked = False, data.get('thread')
         with self.transaction():
@@ -575,8 +582,8 @@ class TeamPhones:
                 if thread is None:
                     thread = self._phone_thread(space, member, share, asked, entry)
                 if thread and thread == entry:
-                    self.db.execute('''INSERT INTO team_direct_threads (room, member, bot, thread, title)
-                        VALUES (?, ?, ?, ?, ?)''', (space, member, share, thread, chat_title(text) or None))
+                    self.db.execute('''INSERT INTO team_direct_threads (room, member, bot, thread, title, project)
+                        VALUES (?, ?, ?, ?, ?, ?)''', (space, member, share, thread, chat_title(text) or None, project))
                     named = chat_title(text) and os.path.lexists(self.root / TITLE_SETTINGS)
                 self._phone_write(space, entry, member, member, share, text, reply_to, thread or None, page=about)
                 self._phone_files_bind(space, member, entry, files)
@@ -667,11 +674,15 @@ class TeamPhones:
         `?archived=include` (`archived_too`), the conversations that the member deleted come too, each with
         `archived: true`, for the Deleted chats of Settings. `changed` differs whenever a message of the conversation
         differs (a new row of any kind, an edit, a removal, a move to another conversation) or a reaction on one does, so
-        the app reads the messages of only the conversations that changed (_phone_changed)."""
+        the app reads the messages of only the conversations that changed (_phone_changed). A conversation in a project
+        of the space has `project`, its ID and name; one whose project the space no longer has is in none."""
         items = []
+        projects = {project['id']: project for project in self.space_projects(space)}
         with self.lock:
-            titles = dict(self.db.execute('''SELECT thread, title FROM team_direct_threads WHERE room=? AND member=?
-                AND bot=?''', (space, member, share)).fetchall())
+            titles, project_of = {}, {}
+            for thread, title, project in self.db.execute('''SELECT thread, title, project FROM team_direct_threads
+                    WHERE room=? AND member=? AND bot=?''', (space, member, share)):
+                titles[thread], project_of[thread] = title, projects.get(project)
             changed = self._phone_changed(space, member, share)
             for thread, archived in self.team_store.direct_threads(space, member, share):
                 rows = self._phone_rows(space, member, share, IN_THREAD, (thread,))
@@ -685,6 +696,7 @@ class TeamPhones:
                               'last_message': {'first': last['first'], 'this_mac': last['writer'] == member,
                                                'text': last['text'][:PREVIEW], 'created_at': last['created_at']},
                               'changed': changed.get(thread or '', ''),
+                              **({'project': dict(project_of[thread])} if project_of.get(thread) else {}),
                               **({'archived': True} if gone else {})})
         items.sort(key=lambda item: item['last_message']['first'], reverse=True)
         return {'room': space, 'bot': team_id(space, share), 'threads': items}
