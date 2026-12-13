@@ -5,7 +5,7 @@
   "scripts": {
     "check": "node --check src/worker.js",
     "test": "node --test test/*.test.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "python3 ../scripts/company.py render links/wrangler.toml && wrangler deploy --config wrangler.company.toml"
   },
   "devDependencies": {
     "miniflare": "5.20260908.0-alpha",

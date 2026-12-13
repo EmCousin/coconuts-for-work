@@ -104,6 +104,12 @@ license), and the script lists each one with its reason. A new kind of use needs
 that says why. Run the check on each commit with `git config core.hooksPath .githooks`, once for each clone. That
 also turns on the hook of the check `provenance`.
 
+The values of one deployment (who signs the apps, the bundle IDs, the hosts of its Workers) are not in a file of this
+repository either. They are in the company file of that deployment, and each script, workflow and Worker reads it
+through `scripts/company.py` ([docs/company.md](docs/company.md)). The files that a tool reads by itself hold the
+example company "Acme" of `company.example.json`. A new value of a deployment is a new key of `company.schema.json`,
+never a literal.
+
 The repository has few tests, two commit hooks (the check above and the check `provenance`) and no regression CI. Do not write tests or run test suites. QA each change by hand
 before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
 Mac release workflow twice a day.

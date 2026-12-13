@@ -77,6 +77,10 @@ npm ci
 npm run deploy
 ```
 
+`wrangler.toml` holds the example company. `npm run deploy` writes `wrangler.company.toml` with the name, the account,
+the ids, the team and the zone of your company (`scripts/company.py`, [docs/company.md](../docs/company.md)) and
+deploys that file. A `wrangler secret` command names it too: `--config wrangler.company.toml`.
+
 ## Rules
 
 - Do not enable request-body logging.

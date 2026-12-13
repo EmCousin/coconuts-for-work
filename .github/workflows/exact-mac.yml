@@ -5,7 +5,7 @@ name: Exact Mac app
 # AppDrop with `npx appdrop Coconut.dmg` (a Mac recipient downloads the app directly).
 #
 # This is the window of the app only. It pairs with the Coconuts of a Mac as the iPhone app does. Its bundle id is
-# com.gumroad.coconut.exact. The service, the login items and the menu bar stay in Coconut.app (mac/) until phase 5
+# bundle_ids.exact of the company (docs/company.md). The service, the login items and the menu bar stay in Coconut.app (mac/) until phase 5
 # of docs/exact.md moves them.
 #
 # The Mac app has an update store (deploy.store.macos is "A" in exact/app.json), so it takes the signed updates that
@@ -51,6 +51,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
+      - uses: ./.github/actions/company
+        with:
+          json: ${{ vars.COCONUTS_COMPANY_JSON }}
 
       # The key names every input of the cache that Cargo and Swift do not check themselves. Change "v1" to drop the
       # cache by hand.
@@ -83,7 +87,7 @@ jobs:
           git -C "$RUNNER_TEMP/exact" apply "$GITHUB_WORKSPACE/.github/exact-mac/app-attest-profile.patch"
           find "$RUNNER_TEMP/exact" -path "$RUNNER_TEMP/exact/.git" -prune -o -exec env TZ=UTC touch -h -t 200001010000 {} +
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
-          # The Developer ID profile of com.gumroad.coconut.exact, which allows push. It is no secret: each app
+          # The Developer ID profile of the Exact Mac app of this deployment, which allows push. It is no secret: each app
           # carries its profile. It ends with the certificate, on 2029-12-07.
           echo "EXACT_MAC_PROFILE=$GITHUB_WORKSPACE/.github/exact-mac/developer-id.provisionprofile" >> "$GITHUB_ENV"
 
@@ -157,9 +161,9 @@ jobs:
           # codesign searches the keychains of this list. The login keychain stays in it.
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
           identity="$(security find-identity -v -p codesigning "$keychain" \
-            | awk '/"Developer ID Application: Gumroad, Inc. \(66LJACJ2U7\)"/ { print $2; exit }')"
+            | awk -v name="\"$COMPANY_DEVELOPER_ID\"" 'index($0, name) { print $2; exit }')"
           if [ -z "$identity" ]; then
-            echo "::error::The .p12 has no Developer ID Application identity of team 66LJACJ2U7."
+            echo "::error::The .p12 has no identity \"$COMPANY_DEVELOPER_ID\"."
             exit 1
           fi
           echo "EXACT_DEVELOPER_ID=$identity" >> "$GITHUB_ENV"
@@ -195,8 +199,9 @@ jobs:
         id: build
         run: |
           set -euo pipefail
+          # exact/app.json holds the id and the update key of the company for this command only (scripts/company.py).
           EXACT_UPDATE_GENESIS=1 EXACT_APP_DIR="$GITHUB_WORKSPACE/exact" EXACT_BUILD_NUMBER="$GITHUB_RUN_NUMBER" \
-            bun "$EXACT/scripts/exact.mjs" release "$GITHUB_WORKSPACE/exact"
+            python3 scripts/company.py exact -- bun "$EXACT/scripts/exact.mjs" release "$GITHUB_WORKSPACE/exact"
           ls -l "$GITHUB_WORKSPACE"/exact/target/dist/*/
           # The receipt of the build, which the app carries. A binary without an update store cannot take an update.
           unzip -p "$GITHUB_WORKSPACE"/exact/target/dist/*/*.zip '*.app/Contents/Resources/receipt.json' > "$RUNNER_TEMP/receipt.json"

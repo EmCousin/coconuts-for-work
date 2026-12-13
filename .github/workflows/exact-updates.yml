@@ -20,9 +20,9 @@ name: Exact updates
 #          builds from a copy of the source, and takes the patched Exact and the changed app.json with --dirty.
 #   deploy-check  The table of deploy, without --yes: what each stream would take. It publishes nothing.
 #
-# Each action runs Exact through scripts/exact-own-id.sh with the id of the TestFlight binary (COCONUT_EXACT_BUNDLE_ID),
-# because the compatibility id of a stream depends on the app id. A binary with the id of app.json
-# (com.gumroad.coconut.exact) is on other streams, and push no longer reaches them.
+# Each action runs Exact through scripts/exact-own-id.sh with the id of the TestFlight binary (COCONUT_EXACT_VARIANT),
+# because the compatibility id of a stream depends on the app id. A binary with the other id of the company
+# (bundle_ids.exact, docs/company.md) is on other streams, and push no longer reaches them.
 #
 # push finds a binary's stream on the origin once the stream has a head. The newest TestFlight binary's first head
 # comes from its production build receipt, which the build embeds in the app as receipt.json; the job takes it from
@@ -86,8 +86,9 @@ env:
   # in github.com/expo/ibex2, and the installer's own mirror variable takes it from there.
   HERMES_LEAN_SYS_MIRROR: https://github.com/expo/ibex2/releases/download
   BUN_VERSION: 1.4.4
-  # The id of the TestFlight binary. exact-testflight.yml has the same value. Change both together.
-  COCONUT_EXACT_BUNDLE_ID: com.gumroad.coconut
+  # The TestFlight binary has the id of the iPhone app (scripts/exact-own-id.sh). exact-testflight.yml has the same
+  # value. The Mac steps name the other id.
+  COCONUT_EXACT_VARIANT: phone
 
 jobs:
   exact:
@@ -99,6 +100,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
+      - uses: ./.github/actions/company
+        with:
+          json: ${{ vars.COCONUTS_COMPANY_JSON }}
 
       # Each key names every input of what its cache holds. Change "v1" to drop a cache by hand. `ios` is the key of
       # "Name the cache" of exact-testflight.yml: keep the two the same.
@@ -296,7 +301,7 @@ jobs:
           jq -r '"The receipt of Mac binary \(.binary.sha256[0:12]), stream \(.compat.id[0:8])"' "$EXACT_BAKE_OUTPUT/$name"
           echo "MAC_RECEIPT=1" >> "$GITHUB_ENV"
 
-      # The id of app.json, so no exact-own-id.sh.
+      # The id of the Exact Mac app (bundle_ids.exact), not of the iPhone app.
       - name: Push an update to installed Mac apps
         if: ${{ !cancelled() && inputs.action != 'build' && !startsWith(inputs.action, 'deploy') && env.MAC_RECEIPT == '1' }}
         working-directory: exact
@@ -305,9 +310,10 @@ jobs:
           EXACT_PUSH_DRY_RUN: ${{ inputs.action == 'check' && '1' || '0' }}
           EXACT_PUSH_SKIP_RENAMED_HEAD: '1'
           EXACT_PUSH_PLATFORMS: macos
+          COCONUT_EXACT_VARIANT: exact
         run: |
           set -euo pipefail
-          bun exact.mjs push
+          sh ../scripts/exact-own-id.sh push
 
       - name: Deploy a release to installed Mac apps
         if: ${{ !cancelled() && startsWith(inputs.action, 'deploy') && env.MAC_RECEIPT == '1' }}
@@ -315,9 +321,10 @@ jobs:
         env:
           EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-mac
           YES: ${{ inputs.action == 'deploy' && '--yes' || '' }}
+          COCONUT_EXACT_VARIANT: exact
         run: |
           set -euo pipefail
-          bun exact.mjs deploy ${YES:+"$YES"} --platform macos --dirty
+          sh ../scripts/exact-own-id.sh deploy ${YES:+"$YES"} --platform macos --dirty
 
       - name: Remove the signing key
         if: always()

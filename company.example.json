@@ -1,0 +1,28 @@
+{
+  "$schema": "./company.schema.json",
+  "publisher": "Acme, Inc.",
+  "apple_team_id": "A1B2C3D4E5",
+  "bundle_ids": {
+    "phone": "com.acme.coconuts",
+    "exact": "com.acme.coconuts.exact",
+    "mac": "com.acme.coconuts.mac"
+  },
+  "cloudflare_account_id": "00000000000000000000000000000000",
+  "relay": {
+    "url": "https://coconuts-relay.acme.example",
+    "worker": "acme-coconuts-relay",
+    "public_pages_domain": "pages.acme.example"
+  },
+  "links": {
+    "host": "coconuts.acme.example",
+    "zone": "acme.example",
+    "worker": "acme-coconuts-links"
+  },
+  "updates": {
+    "url": "https://coconuts-updates.acme.example",
+    "worker": "acme-coconuts-updates"
+  },
+  "exact_updates": {
+    "public_key": "Z1oN1Pv1LVuqqe3GAzrr1LGlzD9sX5L+F/2uLT16Qhs="
+  }
+}

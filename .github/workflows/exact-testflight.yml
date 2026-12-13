@@ -1,13 +1,13 @@
 name: Exact TestFlight
 
-# Builds Coconuts' Exact iPhone app (exact/) under the id com.gumroad.coconut, signs it for the App Store and uploads
-# it to TestFlight as the app 6810507745. It replaced the Swift iPhone app for testers: TestFlight updates the old app
+# Builds Coconuts' Exact iPhone app (exact/) under the id of the iPhone app (bundle_ids.phone of the company, docs/company.md), signs it for the App Store and uploads
+# it to TestFlight. It replaced the Swift iPhone app for testers: TestFlight updates the old app
 # to this app, and each tester pairs again, because the Exact app keeps its pairing in its own store. Notifications come through the relay with
 # the production APNs environment.
 #
-# app.json keeps com.gumroad.coconut.exact, the id of the Mac build and of a cable build. scripts/exact-own-id.sh
-# changes it to COCONUT_EXACT_BUNDLE_ID for the build and puts it back after. Exact derives the ids of the extensions
-# (com.gumroad.coconut.notifications, com.gumroad.coconut.widgets) and the App Group (group.com.gumroad.coconut) from
+# app.json keeps the id of the example company. scripts/exact-own-id.sh changes it to the id of the iPhone app
+# (COCONUT_EXACT_VARIANT) for the build and puts it back after. Exact derives the ids of the extensions
+# (<id>.notifications, <id>.widgets, <id>.share) and the App Group (group.<id>) from
 # it. The app has no widget now, so the build uses neither the widgets id nor the App Group (docs/exact.md). The patch
 # notification-service-keychain-group.patch gives the notification service the app's Keychain group. exact-updates.yml
 # builds and pushes with the same id, because the stream of the updates depends on it.
@@ -28,11 +28,11 @@ name: Exact TestFlight
 #
 # The job uses the environment mac-release (main branch only) for these secrets:
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8                   the App Store Connect API key, as testflight.yml
-#   IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD     an Apple Distribution identity of team 66LJACJ2U7, base64 .p12
-#   EXACT_IOS_PROFILE                                       the App Store profile of com.gumroad.coconut, base64
-#   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of com.gumroad.coconut.notifications, base64
-#   EXACT_IOS_SHARE_PROFILE                                 the profile of com.gumroad.coconut.share, base64: the share sheet
-#   EXACT_IOS_WIDGETS_PROFILE                               the profile of com.gumroad.coconut.widgets, base64; unused
+#   IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_P12_PASSWORD     an Apple Distribution identity of the team, base64 .p12
+#   EXACT_IOS_PROFILE                                       the App Store profile of the iPhone app, base64
+#   EXACT_IOS_NOTIFICATIONS_PROFILE                         the profile of <id>.notifications, base64
+#   EXACT_IOS_SHARE_PROFILE                                 the profile of <id>.share, base64: the share sheet
+#   EXACT_IOS_WIDGETS_PROFILE                               the profile of <id>.widgets, base64; unused
 #                                                           while the app has no widget, and Exact ignores it
 #
 # One cache keeps what the build compiles and what depends only on the pinned Exact, its patches, Xcode and host.ios of
@@ -64,8 +64,8 @@ env:
   # in github.com/expo/ibex2, and the installer's own mirror variable takes it from there.
   HERMES_LEAN_SYS_MIRROR: https://github.com/expo/ibex2/releases/download
   BUN_VERSION: 1.4.4
-  # The id of the TestFlight binary. exact-updates.yml has the same value. Change both together.
-  COCONUT_EXACT_BUNDLE_ID: com.gumroad.coconut
+  # The TestFlight binary has the id of the iPhone app (scripts/exact-own-id.sh). exact-updates.yml has the same value.
+  COCONUT_EXACT_VARIANT: phone
 
 jobs:
   upload:
@@ -78,6 +78,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
+      - uses: ./.github/actions/company
+        with:
+          json: ${{ vars.COCONUTS_COMPANY_JSON }}
 
       # The key names every input of the cache that Cargo and Swift do not check themselves. Change "v1" to drop the
       # cache by hand. The same key as "Name the caches" of exact-updates.yml.
@@ -218,16 +222,16 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
           identity="$(security find-identity -v -p codesigning "$keychain" \
-            | awk '/"Apple Distribution: .*\(66LJACJ2U7\)"/ { print $2; exit }')"
+            | awk -v team="$COMPANY_APPLE_TEAM_ID" '$0 ~ "\"Apple Distribution: .*\\(" team "\\)\"" { print $2; exit }')"
           if [ -z "$identity" ]; then
-            echo "::error::The .p12 has no Apple Distribution identity of team 66LJACJ2U7."
+            echo "::error::The .p12 has no Apple Distribution identity of team $COMPANY_APPLE_TEAM_ID."
             exit 1
           fi
           echo "EXACT_IDENTITY=$identity" >> "$GITHUB_ENV"
 
       # Exact refuses a profile that does not allow the entitlements of the grants (aps-environment and App Attest), and
       # an identity that the profile does not name, before it compiles. The profiles of the extensions come from
-      # EXACT_PROFILE_DIR. The script runs Exact in exact/ with the id of COCONUT_EXACT_BUNDLE_ID.
+      # EXACT_PROFILE_DIR. The script runs Exact in exact/ with the id of the iPhone app.
       - name: Build and sign the IPA
         id: build
         working-directory: exact

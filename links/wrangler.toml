@@ -1,26 +1,32 @@
-# The web form of an invite link, https://coconut.gumroad.com/i/<token>, and the associated domain file which tells iOS
-# and macOS that the app owns that path (docs/team-log.md, "Invite and join"). The host is a worker route on the zone of
-# the site, and DNS points it at the Worker.
-name = "coconut-links"
-account_id = "7c48de80b2886bfac114048cdb29febb"
+# The web form of an invite link, https://<links.host>/i/<token>, and the associated domain file which tells iOS
+# and macOS that the app owns that path (docs/team-log.md, "Invite and join"). The host is a worker route on its zone,
+# and DNS points it at the Worker.
+#
+# The values here are those of the example company (company.example.json). Deploy the file of your company:
+# `python3 scripts/company.py render links/wrangler.toml` writes wrangler.company.toml (docs/company.md).
+name = "acme-coconuts-links"
+account_id = "00000000000000000000000000000000"
 main = "src/worker.js"
 compatibility_date = "2026-09-10"
 workers_dev = true
 
 [[routes]]
-pattern = "https://coconut.gumroad.com/*"
-zone_name = "gumroad.com"
+pattern = "https://coconuts.acme.example/*"
+zone_name = "acme.example"
 
 [vars]
-APP_BUNDLE_ID = "com.gumroad.coconut"
-MAC_BUNDLE_ID = "com.gumroad.coconut.mac"
-APPLE_TEAM_ID = "66LJACJ2U7"
+APP_BUNDLE_ID = "com.acme.coconuts"
+MAC_BUNDLE_ID = "com.acme.coconuts.mac"
+APPLE_TEAM_ID = "A1B2C3D4E5"
+# The host that a page names for an invite link, and where a page sends a person for Coconuts for Mac.
+LINKS_HOST = "coconuts.acme.example"
+DOWNLOAD_URL = "https://coconuts-updates.acme.example/mac/download"
 
 # The page /review asks the review desk of the relay for a pairing link of the review Mac (docs/review-instance.md).
 # A service binding calls the relay Worker directly, so the desk sees the address of the person.
 [[services]]
 binding = "RELAY"
-service = "coconut-push"
+service = "acme-coconuts-relay"
 
 # The password form of /review, for each IP. The desk of the relay has the same limit and the limits of all.
 [[ratelimits]]

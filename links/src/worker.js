@@ -1,13 +1,12 @@
-// The web form of an invite link: https://coconut.gumroad.com/i/<token>. The page tells the person to paste its address
+// The web form of an invite link: https://<LINKS_HOST>/i/<token>. The page tells the person to paste its address
 // into `coconuts space join` on the Mac that joins (docs/team-log.md, "Invite and join"). The associated domain file
 // is unchanged. The secret of the invite is in the token: this Worker decodes it and keeps no
 // copy, so it never logs a link and never asks the relay for one.
 //
-// It also serves https://coconut.gumroad.com/review, the page where an App Review person gets a pairing link of the
+// It also serves /review on that host, the page where an App Review person gets a pairing link of the
 // review Mac (docs/review-instance.md). That page asks the review desk of the relay, and keeps no copy either.
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
-const DOWNLOAD = 'https://coconut-updates.gumroad.workers.dev/mac/download';
 
 /// Lowercase base32 without padding, as TeamLog spells a token (tunnel/TeamLog.swift).
 function base32(text) {
@@ -200,8 +199,8 @@ export default {
 
     const match = url.pathname.match(/^\/i\/(.+)$/);
     if (!match) {
-      const body = `<h1>Coconuts for Work</h1><p>An invite link looks like <code>coconut.gumroad.com/i/&lt;token&gt;</code>.</p>
-<p class="small"><a href="${DOWNLOAD}">Download Coconuts for Mac</a></p>`;
+      const body = `<h1>Coconuts for Work</h1><p>An invite link looks like <code>${escape(env.LINKS_HOST || url.host)}/i/&lt;token&gt;</code>.</p>
+<p class="small"><a href="${escape(env.DOWNLOAD_URL || '')}">Download Coconuts for Mac</a></p>`;
       return page({ title: 'Coconuts for Work', body }, url.pathname === '/' ? 200 : 404);
     }
 
@@ -234,7 +233,7 @@ Ask an admin of the space for a new link.</p>`,
 <p>On the Mac that joins, copy the address of this page. Run this command in Terminal, and paste the address when
 it asks for the invite link:</p>
 <p><code>/Applications/Coconut.app/Contents/Helpers/coconuts space join</code></p>
-<p class="small">No Coconuts on that Mac? <a href="${DOWNLOAD}">Download Coconuts for Mac</a>, open it, and choose Set Up
+<p class="small">No Coconuts on that Mac? <a href="${escape(env.DOWNLOAD_URL || '')}">Download Coconuts for Mac</a>, open it, and choose Set Up
 first.</p>`,
     });
   },

@@ -19,11 +19,11 @@ function site(status = 200, body = { link: LINK }, { most = 1000, binding = true
       },
     };
   }
-  const post = (password, headers = {}) => worker.fetch(new Request('https://coconut.gumroad.com/review', {
+  const post = (password, headers = {}) => worker.fetch(new Request('https://coconuts.acme.example/review', {
     method: 'POST', body: new URLSearchParams({ password }).toString(),
     headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '192.0.2.7', ...headers },
   }), env);
-  return { env, calls, post, get: (path = '/review') => worker.fetch(new Request('https://coconut.gumroad.com' + path), env) };
+  return { env, calls, post, get: (path = '/review') => worker.fetch(new Request('https://coconuts.acme.example' + path), env) };
 }
 
 function checkHeaders(response) {
@@ -94,7 +94,7 @@ test('the limit of the page, an empty password and a missing binding ask the rel
   assert.equal((await empty.post('x'.repeat(3000), { 'content-length': '3009' })).status, 413);
   // A body that names no length stops at the limit too.
   const stream = new ReadableStream({ pull(controller) { controller.enqueue(new TextEncoder().encode('x'.repeat(1024))); } });
-  const endless = await worker.fetch(new Request('https://coconut.gumroad.com/review', {
+  const endless = await worker.fetch(new Request('https://coconuts.acme.example/review', {
     method: 'POST', body: stream, duplex: 'half', headers: { 'cf-connecting-ip': '192.0.2.7' },
   }), empty.env);
   assert.equal(endless.status, 413);
@@ -116,8 +116,8 @@ test('the page never writes a log, and the other pages are as before', async (t)
   const invite = await s.get('/i/nothing');
   assert.equal(invite.status, 400);
   assert.ok(invite.headers.get('content-security-policy').includes("form-action 'none'"));
-  const put = await worker.fetch(new Request('https://coconut.gumroad.com/review', { method: 'PUT' }), s.env);
+  const put = await worker.fetch(new Request('https://coconuts.acme.example/review', { method: 'PUT' }), s.env);
   assert.equal(put.status, 405);
-  const other = await worker.fetch(new Request('https://coconut.gumroad.com/i/x', { method: 'POST' }), s.env);
+  const other = await worker.fetch(new Request('https://coconuts.acme.example/i/x', { method: 'POST' }), s.env);
   assert.equal(other.status, 405);
 });

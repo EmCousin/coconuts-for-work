@@ -18,7 +18,7 @@ name: App Store
 # The job uses the environment `mac-release` (main branch only) for these secrets:
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   the App Store Connect API key
 #   APP_REVIEW_DEMO_NAME, APP_REVIEW_DEMO_PASSWORD   the sign-in information of the review: the user name, and the
-#                                           password of https://coconut.gumroad.com/review (docs/review-instance.md).
+#                                           password of the page /review of the links host (docs/review-instance.md).
 #                                           `listing` writes them into the review details and never prints them.
 #                                           `submit` and `public-testflight` stop while the review Mac is offline.
 on:

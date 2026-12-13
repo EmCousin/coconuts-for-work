@@ -24,3 +24,6 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/generic_check.py
       - run: python3 -m unittest scripts.tests.test_generic_check
+      # The files of the tools hold the example company, and scripts/company.py can put another in its place.
+      - run: python3 scripts/company.py check
+      - run: python3 -m unittest scripts.tests.test_company

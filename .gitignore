@@ -39,3 +39,7 @@ xcuserdata/
 # The assets of the update feed, which the Mac release workflow builds
 /updates/public/
 .vercel
+
+# The company of a real deployment, and what scripts/company.py renders from it (docs/company.md)
+/company.json
+wrangler.company.toml

@@ -1,14 +1,14 @@
 # links
 
-The web form of an invite link, `https://coconut.gumroad.com/i/<token>`, and the file that tells iOS and macOS that the
+The web form of an invite link, `https://<links.host>/i/<token>`, and the file that tells iOS and macOS that the
 app owns that path.
 
 ```
-accepts https://coconut.gumroad.com/i/<token>   → page: the name of the space, the expiry, the `coconuts space join` command
-accepts https://coconut.gumroad.com/i/<token>/  → the same page: a browser adds one slash at the end of a path
-accepts https://coconut.gumroad.com/.well-known/apple-app-site-association
+accepts https://<links.host>/i/<token>   → page: the name of the space, the expiry, the `coconuts space join` command
+accepts https://<links.host>/i/<token>/  → the same page: a browser adds one slash at the end of a path
+accepts https://<links.host>/.well-known/apple-app-site-association
                                                → the associated domain file, as Apple reads it
-accepts https://coconut.gumroad.com/review     → the page of App Review: a form for the password, then a pairing link
+accepts https://<links.host>/review     → the page of App Review: a form for the password, then a pairing link
 ```
 
 A person shares the web form, because a mail or a chat keeps an https link. The page names the space, says when the
@@ -59,28 +59,32 @@ The phone app declares the same domain in its entitlements:
 ```xml
 <key>com.apple.developer.associated-domains</key>
 <array>
-    <string>applinks:coconut.gumroad.com</string>
+    <string>applinks:<links.host></string>
 </array>
 ```
 
 The profile of the app needs the Associated Domains capability for that declaration, so the App ID
-`com.gumroad.coconut` has it in the developer account. A link then opens the app instead of Safari, and the app joins
+of the iPhone app (`bundle_ids.phone`) has it in the developer account. A link then opens the app instead of Safari, and the app joins
 from the same token.
 
 ## Deploy
 
 ```
-(cd links && npm ci && npx wrangler deploy)
+(cd links && npm ci && npm run deploy)
 ```
 
-The route of `wrangler.toml` puts the Worker on `coconut.gumroad.com`, a proxied DNS record of the zone of the site
+`wrangler.toml` holds the example company. `npm run deploy` writes `wrangler.company.toml` with the host, the zone, the
+ids and the team of your company (`scripts/company.py`, [docs/company.md](../docs/company.md)) and deploys that file.
+`<links.host>` in this page is `links.host` of the company.
+
+The route of `wrangler.toml` puts the Worker on `<links.host>`, a proxied DNS record of the zone of the site
 (`AAAA 100::`), so the host has no server of its own. `workers_dev` also gives the Worker an address of its own for a
 check before the route changes.
 
 ## Check
 
 ```
-curl -sI https://coconut.gumroad.com/i/<token>                          # 200, no-store, noindex
-curl -s  https://coconut.gumroad.com/.well-known/apple-app-site-association   # the apps of the team
-curl -sI https://coconut.gumroad.com/i/<token of an old invite>        # 410
+curl -sI https://<links.host>/i/<token>                          # 200, no-store, noindex
+curl -s  https://<links.host>/.well-known/apple-app-site-association   # the apps of the team
+curl -sI https://<links.host>/i/<token of an old invite>        # 410
 ```

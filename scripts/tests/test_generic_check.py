@@ -37,9 +37,28 @@ class GenericCheck(unittest.TestCase):
         self.assertEqual(generic_check.findings('one\ntwo\nfor Antiwork\n')[0][0], 3)
 
     def test_each_allowed_use_has_a_reason_and_a_valid_pattern(self):
-        for name, pattern, reason in generic_check.ALLOWED:
+        for name, pattern, reason, files in generic_check.ALLOWED:
             re.compile(pattern)
             self.assertTrue(name and len(reason) > 20, name)
+            self.assertTrue(files, name)
+
+    def test_an_allowed_use_passes_only_in_its_files(self):
+        line = 'APP_BUNDLE_ID = "com.gumroad.coconut"'
+        self.assertEqual(generic_check.findings(line, 'docs/exact.md'), [])
+        self.assertEqual(generic_check.findings(line, 'mac/Sources/CoconutKit/Install.swift'), [])
+        for name in ('relay/wrangler.toml', '.github/workflows/exact-testflight.yml', 'exact/app.json', 'docs/exact.md.txt'):
+            self.assertEqual([word for _, word, _ in generic_check.findings(line, name)], ['gumroad'], name)
+        self.assertEqual(generic_check.findings('/VISION.md @slavingia', '.github/CODEOWNERS'), [])
+        self.assertEqual(len(generic_check.findings('/VISION.md @slavingia', 'README.md')), 1)
+
+    def test_each_file_of_an_allowed_use_still_has_it(self):
+        # A list only gets shorter: a file that no longer has the use leaves the list in the same change.
+        tracked = generic_check._files(False)
+        for name, pattern, _, files in generic_check.ALLOWED:
+            for file in files:
+                texts = [generic_check._text(path, False) or '' for path in tracked
+                         if path == file or (file.endswith('/') and path.startswith(file))]
+                self.assertTrue(any(re.search(pattern, text, re.IGNORECASE) for text in texts), f'{name}: {file}')
 
     def test_the_repository_passes(self):
         self.assertEqual(generic_check.main([]), 0)

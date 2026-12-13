@@ -89,6 +89,10 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
+      - uses: ./.github/actions/company
+        with:
+          json: ${{ vars.COCONUTS_COMPANY_JSON }}
       - name: Check that the Sparkle key belongs to the app
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
@@ -125,9 +129,9 @@ jobs:
           # codesign searches the keychains of this list. The login keychain stays in it.
           security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
           identity="$(security find-identity -v -p codesigning "$keychain" \
-            | awk '/"Developer ID Application: Gumroad, Inc. \(66LJACJ2U7\)"/ { print $2; exit }')"
+            | awk -v name="\"$COMPANY_DEVELOPER_ID\"" 'index($0, name) { print $2; exit }')"
           if [ -z "$identity" ]; then
-            echo "::error::The .p12 has no Developer ID Application identity of team 66LJACJ2U7."
+            echo "::error::The .p12 has no identity \"$COMPANY_DEVELOPER_ID\"."
             exit 1
           fi
           echo "SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
@@ -169,7 +173,7 @@ jobs:
           args=()
           if [ "$URGENT" = true ]; then args+=(--urgent); fi
           python3 scripts/release_gate.py begin --channel mac "${args[@]}"
-      - name: Deploy the feed to the Worker coconut-updates
+      - name: Deploy the feed to the Worker of the updates
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
@@ -179,7 +183,9 @@ jobs:
             exit 1
           fi
           # The relay uses the same Wrangler version (relay/package.json).
-          npx --yes wrangler@4.130.0 deploy --config updates/wrangler.toml
+          # updates/wrangler.toml holds the example company. The Worker gets the file of this deployment.
+          config="$(python3 scripts/company.py render updates/wrangler.toml)"
+          npx --yes wrangler@4.130.0 deploy --config "$config"
       - name: Check the live feed
         run: |
           set -euo pipefail

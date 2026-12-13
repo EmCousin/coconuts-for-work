@@ -46,7 +46,7 @@
     "signing": {
       "key": "coconut",
       "keys": {
-        "coconut": "gmwyHNFTus2ExDRSicou4CXrYZOLFClDHMihh1bbkWI="
+        "coconut": "Z1oN1Pv1LVuqqe3GAzrr1LGlzD9sX5L+F/2uLT16Qhs="
       }
     },
     "activate": "immediate"
@@ -61,7 +61,7 @@
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Coconuts",
   "short_name": "Coconuts",
-  "id": "com.gumroad.coconut.exact",
+  "id": "com.acme.coconuts.exact",
   "start_url": "/",
   "display": "standalone",
   "icons": [
@@ -73,7 +73,7 @@
     }
   ],
   "app": {
-    "id": "com.gumroad.coconut.exact",
+    "id": "com.acme.coconuts.exact",
     "name": "Coconuts"
   }
 }

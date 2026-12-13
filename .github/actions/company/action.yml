@@ -1,0 +1,29 @@
+# The company of this deployment (docs/company.md). A release workflow runs this step after the checkout and before
+# it builds, signs or deploys anything. The repository holds only the example company (company.example.json), so the
+# values of the deployment come from the repository variable COCONUTS_COMPANY_JSON. None of them is a secret: each is in
+# a shipped app or in a public address.
+name: Company
+description: Write the company file from the repository variable COCONUTS_COMPANY_JSON, check it, and fail when it is missing.
+inputs:
+  json:
+    description: "The variable: `json: ${{ vars.COCONUTS_COMPANY_JSON }}`."
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        COMPANY_JSON: ${{ inputs.json }}
+      run: |
+        set -euo pipefail
+        if [ -z "$COMPANY_JSON" ]; then
+          echo "::error::The repository variable COCONUTS_COMPANY_JSON is not set, so this run would build the example company of company.example.json. Set it to the company.json of this deployment (docs/company.md)."
+          exit 1
+        fi
+        # Outside of the checkout, so no build reads it as a file of the source.
+        file="$RUNNER_TEMP/company.json"
+        printf '%s\n' "$COMPANY_JSON" > "$file"
+        echo "COCONUTS_COMPANY=$file" >> "$GITHUB_ENV"
+        # COMPANY_PUBLISHER, COMPANY_APPLE_TEAM_ID and COMPANY_DEVELOPER_ID for the steps that pick a signing identity.
+        COCONUTS_COMPANY="$file" python3 "$GITHUB_WORKSPACE/scripts/company.py" check --release
+        COCONUTS_COMPANY="$file" python3 "$GITHUB_WORKSPACE/scripts/company.py" github-env >> "$GITHUB_ENV"

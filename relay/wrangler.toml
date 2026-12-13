@@ -1,24 +1,26 @@
-name = "coconut-push"
-account_id = "7c48de80b2886bfac114048cdb29febb"
+# The values here are those of the example company (company.example.json). Deploy the file of your company:
+# `python3 scripts/company.py render relay/wrangler.toml` writes wrangler.company.toml (docs/company.md).
+name = "acme-coconuts-relay"
+account_id = "00000000000000000000000000000000"
 main = "src/worker.js"
 compatibility_date = "2026-09-10"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
-# The public pages (src/published.js). www.workcoconut.com and workcoconut.com are custom domains of the site Worker and
-# win over this route, so the relay reserves the slug www.
-routes = [{ pattern = "*.workcoconut.com/*", zone_name = "workcoconut.com" }]
+# The public pages (src/published.js). www.<domain> and <domain> may be custom domains of the site Worker, which win
+# over this route, so the relay reserves the slug www.
+routes = [{ pattern = "*.pages.acme.example/*", zone_name = "pages.acme.example" }]
 
 [vars]
 # The bundle ID of the Exact app from TestFlight. A route that the relay stored without a topic takes it as its APNs topic.
-APP_BUNDLE_ID = "com.gumroad.coconut"
+APP_BUNDLE_ID = "com.acme.coconuts"
 # The bundle IDs of the Exact app that may register a route, each for its own APNs topic: the TestFlight build and a
 # build with the ID of app.json.
-APP_BUNDLE_IDS = "com.gumroad.coconut,com.gumroad.coconut.exact"
-APPLE_TEAM_ID = "66LJACJ2U7"
+APP_BUNDLE_IDS = "com.acme.coconuts,com.acme.coconuts.exact"
+APPLE_TEAM_ID = "A1B2C3D4E5"
 ALLOW_DEVELOPMENT_ATTESTATION = "true"
 # The domain of the public pages: <slug>.<PUBLIC_DOMAIN>/<page key> (src/published.js). A request with another host is no
 # public page.
-PUBLIC_DOMAIN = "workcoconut.com"
+PUBLIC_DOMAIN = "pages.acme.example"
 
 [[durable_objects.bindings]]
 name = "DEVICES"
@@ -70,7 +72,7 @@ class_name = "ReviewDesk"
 tag = "v7"
 new_sqlite_classes = ["ReviewDesk"]
 
-# The pages that a member marked public (src/published.js), served on the route *.workcoconut.com/* above.
+# The pages that a member marked public (src/published.js), served on the route of the public pages above.
 [[durable_objects.bindings]]
 name = "PUBLISHED"
 class_name = "PublishedSite"

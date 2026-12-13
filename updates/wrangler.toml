@@ -1,8 +1,11 @@
 # The update feed of Coconut.app. Only static assets: no script, no index page and no folder listing. Any other path
 # answers 404. The Mac release workflow writes public/ (scripts/mac_feed.py) and deploys this Worker. It never deploys
-# the relay, coconut-push.
-name = "coconut-updates"
-account_id = "7c48de80b2886bfac114048cdb29febb"
+# the relay.
+#
+# The values here are those of the example company (company.example.json). The workflow deploys the file of the
+# company: `python3 scripts/company.py render updates/wrangler.toml` writes wrangler.company.toml (docs/company.md).
+name = "acme-coconuts-updates"
+account_id = "00000000000000000000000000000000"
 compatibility_date = "2026-09-10"
 workers_dev = true
 preview_urls = false
