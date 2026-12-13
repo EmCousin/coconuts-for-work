@@ -1,10 +1,11 @@
 # Issues
 
-The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub. The phone signs in to GitHub and talks to GitHub itself. Coconuts keeps no copy and no word of its own for them. It is also where the work of an agent that waits for a person goes: an issue is the one record of a question, and its comments and checkboxes are the answers.
+The inbox of a person is the GitHub issues and pull requests that are assigned to them, and the pull requests that wait on their review, shown as they are on GitHub. The phone signs in to GitHub and talks to GitHub itself. Coconuts keeps no copy and no word of its own for them. It is also where the work of an agent that waits for a person goes: an issue is the one record of a question, and its comments and checkboxes are the answers.
 
 | On GitHub | In Coconuts |
 |---|---|
 | An open issue or pull request that is assigned to the person | One item of the inbox |
+| An open pull request that waits on the review of the person or of a team of theirs | One item of the inbox, "Review requested" when it is not assigned to them |
 | A checkbox of the task list in the body | A checkbox |
 | A comment | A comment |
 | Closed | The item leaves the inbox |
@@ -33,7 +34,7 @@ An organization on GitHub can limit the apps that read its repositories. Then th
 
 Each request has `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
 
-- The list: `GET /search/issues?q=is:open assignee:@me archived:false&sort=updated&per_page=50`. These are the issues and pull requests assigned to the person, the newest change first, at most 50.
+- The list: two searches, `GET /search/issues?q=is:open assignee:@me archived:false&sort=updated&per_page=50` (the issues and pull requests assigned to the person) and `GET /search/issues?q=is:open is:pr review-requested:@me archived:false&sort=updated&per_page=50` (the pull requests that wait on their review; GitHub drops one once they review it). The phone lists each item once, the newest change first, at most 50.
 - The comments of one item: `GET /repos/<owner>/<repo>/issues/<number>/comments?per_page=100`, every page (up to 1,000 comments), oldest first.
 
 The phone reads the list once it is signed in, when the Chat tab or Home of the one bar shows, once a minute while it is on the screen, and after each act. When GitHub limits the rate (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), the phone keeps the last list, says so in one quiet line, and asks nothing until the time that GitHub gave. A read that fails for another reason also keeps the last list and says why.

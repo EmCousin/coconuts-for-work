@@ -52,7 +52,7 @@ The tool calls the team routes of the service with the token of `<data>/gateway/
 ## GitHub access
 
 The Mac needs no GitHub login for the phone. The inbox of a person is the GitHub issues and pull requests assigned to
-that person, and the phone asks GitHub itself as that person ([issues.md](issues.md)): the person signs in once in the
+that person and the pull requests that wait on their review, and the phone asks GitHub itself as that person ([issues.md](issues.md)): the person signs in once in the
 app, Settings, GitHub, with the code that GitHub gives, and the phone keeps the token in its Keychain. The Mac reads
 nothing of GitHub for the phone, writes nothing, and keeps no token of it.
 

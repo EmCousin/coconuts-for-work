@@ -452,7 +452,8 @@ Mac whose room view has `groups`.
 
 ## Inbox
 
-The inbox of a person is the GitHub issues and pull requests that are assigned to them, shown as they are on GitHub
+The inbox of a person is the GitHub issues and pull requests that are assigned to them, and the pull requests that
+wait on their review, shown as they are on GitHub
 ([issues.md](issues.md)). The phone signs in to GitHub and asks GitHub itself, as that person. The Mac is not involved.
 
 The sign-in (`github`). Settings has one row, GitHub, with the login name of the person or "Sign in". It opens a screen.
@@ -462,11 +463,12 @@ that ended, or a sign-in that the person cancelled on GitHub, says so, with "Get
 sees "Signed in as <login>" and Sign out, which forgets the token. The screen has no tab bar and no Ask field.
 
 The list. The Chat tab starts with the section Inbox, above its chats. Each row has the title (up to three lines), its
-age at the right, and one gray line: "Pull request" for a pull request, the repository and the number, and the ticked
+age at the right, and one gray line: "Review requested" for a pull request that waits on the review of the person and
+is not assigned to them, else "Pull request" for a pull request, the repository and the number, and the ticked
 checkboxes of its task list ("shop#412 · 1 of 3"). A phone that is not signed in has one quiet row in place of the
-list, "Sign in to GitHub to see what is assigned to you", which opens the sign-in; after a 401 of GitHub the row says
+list, "Sign in to GitHub to see what waits on you", which opens the sign-in; after a 401 of GitHub the row says
 "Sign in to GitHub again." When a read of GitHub fails, one quiet line under the heading says why, and the last list
-stays. Signed in with nothing assigned and no such line, there is no section. The list has no pull to refresh: it is
+stays. Signed in with nothing waiting and no such line, there is no section. The list has no pull to refresh: it is
 read again when the Chat tab or Home of the one bar shows, once a minute while it shows, and after each act. Home of the one bar starts with the
 same section (One bar).
 
@@ -851,9 +853,9 @@ What each part does:
 
 - Home, as Health's Summary: no title (the owner wants the space, 2026-12-04), so Inbox starts 8 points under the
   status bar, and nothing lies behind it. Inbox is the section of the Chat tab (Inbox, above): the issues and pull
-  requests assigned to the person, the newest change first, each a flat row (`IssueLine`) that opens the issue as a
+  requests assigned to the person and the pull requests that wait on their review, the newest change first, each a flat row (`IssueLine`) that opens the issue as a
   page; the row that offers the sign-in to GitHub when the phone is not signed in; and one quiet line when a read of
-  GitHub failed. Signed in with nothing assigned, there is no such section. In progress is the chats whose agent runs a turn now (`step > 0`),
+  GitHub failed. Signed in with nothing waiting, there is no such section. In progress is the chats whose agent runs a turn now (`step > 0`),
   each a row of one line, as Health's highlights; Show All opens Recent. With neither, a gray "Nothing here yet"
   stands in the middle with "Ask <agent> in the field below." Before the first state of the Mac, the coconut waits.
 - The bar: a round plus (Photo library, Attach file), the field "Ask <agent>" ("Reply to <agent>" in the chat)

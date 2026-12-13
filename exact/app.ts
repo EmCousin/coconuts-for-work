@@ -689,6 +689,8 @@ interface LvIssueTask { index: number; text: string; checked: boolean }
 interface LvIssue {
   id: string; repo: string; number: number; url: string; pull_request: boolean; title: string; body: string; tasks: LvIssueTask[]; state: string;
   labels: string[]; assignees: string[]; author: string; comments: number; created_at: string; updated_at: string;
+  // Listed because it waits on the review of the person, who is not assigned to it.
+  review?: boolean;
 }
 interface LvIssueComment { id: number | string; author: string; body: string; url: string; created_at: string }
 // A Mac may send more keys (an older list of questions for the person, and `has.issues`, `issues` and `issues_fault`
@@ -3562,6 +3564,20 @@ const githubRefusal = (data: Record<string, unknown>): string => {
   return words !== '' ? `GitHub says: ${words}` : name !== '' ? `GitHub says: ${name}` : 'GitHub did not answer as expected.';
 };
 // One issue or pull request as GitHub gives it (a result of the search, or one issue), as the app keeps it.
+// The two searches of the inbox: what is assigned to the person, and the pull requests that wait on their review
+// (asked of them or of a team of theirs; GitHub drops the ask once they review).
+const INBOX_ASKS = ['is:open assignee:@me archived:false', 'is:open is:pr review-requested:@me archived:false'];
+// The items of both searches as one list: each item once, the newest change first, at most 50. An item that only the
+// second search found is `review`.
+const inboxOf = ([assigned, asked]: unknown[][]): LvIssue[] => {
+  const seen = new Set<string>();
+  const mine = assigned.flatMap(githubItem);
+  const waiting = asked.flatMap(githubItem).map((i) => ({ ...i, review: true }));
+  return [...mine, ...waiting]
+    .filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)))
+    .sort((a, b) => parse(b.updated_at || b.created_at) - parse(a.updated_at || a.created_at))
+    .slice(0, 50);
+};
 const githubItem = (raw: unknown): LvIssue[] => {
   const r = (raw && typeof raw === 'object' ? raw : {}) as {
     repository_url?: string; number?: number; html_url?: string; pull_request?: unknown; title?: string; body?: string | null; state?: string;
@@ -3608,6 +3624,9 @@ const fixtureIssues = (): NonNullable<typeof fixtureInbox> => {
     issue(408, -3 * HOUR, 'Keep the idempotency key on a payout retry',
       'A retry after a timeout made a new key, so a payout could go twice. This keeps the first key.\n\nAll 212 payout specs pass. Merge it on GitHub when you have read it.',
       { pull_request: true, url: 'https://example.com/shop/pull/408', labels: ['payouts'] }),
+    issue(405, -5 * HOUR, 'Show the payout date on the receipt',
+      'Buyers ask when the seller gets paid. The receipt now shows the date of the next payout.\n\nThe receipt specs pass.',
+      { pull_request: true, url: 'https://example.com/shop/pull/405', author: 'mira', review: true }),
     issue(397, -26 * HOUR, 'Which day should the weekly sales report go out?',
       'The report goes out on **Monday at 09:00 UTC** now.\n\nComment with the day you want, or close this issue to keep Monday.', { comments: 1 }),
   ];
@@ -3672,7 +3691,7 @@ const issueView = (i: IssueRow, zero: number): Issue => {
   return {
     id: i.id, key: issueKey(i.id), repo: i.repo.slice(i.repo.indexOf('/') + 1), number: i.number, url: i.url, pullRequest: i.pull_request === true, title: i.title,
     body: parasOf(issueWords(i.body ?? '')), tasks, done: tasks.filter((t) => t.checked).length, labels: i.labels ?? [], author: i.author ?? '',
-    comments: i.comments ?? 0, at: i.at !== undefined ? zero + i.at : parse(i.updated_at || i.created_at),
+    comments: i.comments ?? 0, at: i.at !== undefined ? zero + i.at : parse(i.updated_at || i.created_at), review: i.review === true,
   };
 };
 
@@ -5004,8 +5023,8 @@ const sources: Sources = {
     return { ok: true };
   },
 
-  // One read of the inbox from GitHub: the open issues and pull requests assigned to the person, the newest change
-  // first, at most 50. `at` is the time now. A failed read keeps the last list and says why (`fault` of loadIssues).
+  // One read of the inbox from GitHub: the open issues and pull requests assigned to the person, and the open pull
+  // requests that wait on their review, the newest change first, at most 50. `at` is the time now. A failed read keeps the last list and says why (`fault` of loadIssues).
   // After a rate limit it asks nothing until GitHub allows it again.
   readIssues: async ([live, at], store) => {
     if (!live) return { ok: true };
@@ -5013,9 +5032,9 @@ const sources: Sources = {
     if (!kept) return { ok: false };
     if (at < githubWait) return { ok: false };
     try {
-      const { data } = await githubCall(store, 'GET', `/search/issues?q=${encodeURIComponent('is:open assignee:@me archived:false')}&sort=updated&per_page=50`);
+      const found = await Promise.all(INBOX_ASKS.map((q) => githubCall(store, 'GET', `/search/issues?q=${encodeURIComponent(q)}&sort=updated&per_page=50`)));
       if (github !== kept) return { ok: false };
-      githubItems = ((data as { items?: unknown[] } | null)?.items ?? []).flatMap(githubItem);
+      githubItems = inboxOf(found.map(({ data }) => (data as { items?: unknown[] } | null)?.items ?? []));
       [githubRead, githubFault, githubWait] = [true, '', 0];
       issuesRead();
       return { ok: true };
@@ -5100,7 +5119,7 @@ const sources: Sources = {
     const [now, where] = [issueRows().find((i) => i.id === id), issuePath(id)];
     if (!now || where === '') {
       ended();
-      return { ok: false, error: 'This is no longer assigned to you.', id, act, closed: false };
+      return { ok: false, error: 'This is no longer in your inbox.', id, act, closed: false };
     }
     try {
       if (act === 'comment') {

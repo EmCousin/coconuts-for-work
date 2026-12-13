@@ -386,7 +386,8 @@ component Coconut
   derive githubUserCode = pending(githubCode) ? "" : (match githubCode { case some(c) => c.code, case none => "" })
   derive githubAddress = match githubCode { case some(c) => c.address, case none => "" }
   derive githubCodeError = pending(githubCode) ? "" : (match githubCode { case some(c) => c.error, case none => "" })
-  // The inbox of the person: the issues and pull requests that GitHub has assigned to them, as the phone reads them
+  // The inbox of the person: the issues and pull requests that GitHub has assigned to them and the pull requests that wait
+  // on their review, as the phone reads them
   // from GitHub (docs/issues.md). `issuesFetched` is one read of GitHub, and `issues` shows the last one. The page of
   // one (`issue`) reads its comments, again when their count changes and at Try again (`issueRound`).
   resource issues = loadIssues(mode == "live", github.signedIn) with time.epochAtZero when mode != "pair" as shape Issues else empty()
@@ -399,7 +400,7 @@ component Coconut
   mutation issueShown as shape Ack queue refreshes issues
   mutation issueActed as shape IssueActed queue refreshes issues, github then afterIssueAct
   // The section Inbox shows once the phone knows whether it is signed in to GitHub: the row that offers the sign-in, a
-  // reason why the last read of GitHub failed, or the list. Signed in with nothing assigned, it does not show.
+  // reason why the last read of GitHub failed, or the list. Signed in with nothing waiting, it does not show.
   // A phone that cannot tell yet whether it is signed in (`github.answered`) offers no sign-in.
   derive inboxShown = issues.loaded and ((not issues.signedIn and github.answered) or issues.items.length > 0 or issues.fault != "")
   // The count of the widget is the number of issues of the inbox, once they have loaded: a cold launch keeps the last. An
@@ -2269,7 +2270,7 @@ component Coconut
                           column testId="home-issues"
                             if not issues.signedIn
                               button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="home-issues-sign-in"
-                                text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks
+                                text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what waits on you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks
                             else if issues.fault != ""
                               text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="home-issues-fault"
                             for it in issues.items key=it.id
@@ -2371,7 +2372,7 @@ component Coconut
                     column gap=16 padding="16px 24px 24px"
                       if github.signedIn
                         text (github.login != "" ? `Signed in as ${github.login}` : "Signed in") font="-exact-body" class=Breaks testId="github-login"
-                        text "Chat shows the issues and pull requests assigned to you. A comment, a checkbox and a close go to GitHub as you." font="-exact-subheadline" color=quiet() class=Breaks
+                        text "Chat shows the issues and pull requests assigned to you, and the pull requests that wait on your review. A comment, a checkbox and a close go to GitHub as you." font="-exact-subheadline" color=quiet() class=Breaks
                         row
                           Control(first=false, small=true, still=still, disabled=pending(githubLeft), pick=signOutGithub, slop="4px 0px", label="Sign out of GitHub", test="github-sign-out")
                             text "Sign out" font="-exact-subheadline" font-weight=600 color=ink()
@@ -2390,7 +2391,7 @@ component Coconut
                         row justify-content="center" testId="github-checking"
                           Working(word="Checking sign-in…", android=android)
                       else
-                        text (githubNote != "" ? githubNote : githubCodeError != "" ? githubCodeError : pending(githubCode) ? "Getting a code from GitHub…" : "Sign in to see the issues and pull requests assigned to you, and to comment, tick a checkbox or close an issue as yourself.") font="-exact-body" color=quiet() class=Breaks testId="github-note"
+                        text (githubNote != "" ? githubNote : githubCodeError != "" ? githubCodeError : pending(githubCode) ? "Getting a code from GitHub…" : "Sign in to see the issues and pull requests assigned to you, and the pull requests that wait on your review. You can comment, tick a checkbox or close an issue as yourself.") font="-exact-body" color=quiet() class=Breaks testId="github-note"
                         if not pending(githubCode)
                           Control(first=true, small=false, still=still, disabled=false, pick=startGithub, slop="0px", label=(githubNote != "" or githubCodeError != "" ? "Get a new code" : "Sign in to GitHub"), test="github-start")
                             text (githubNote != "" or githubCodeError != "" ? "Get a new code" : "Sign in to GitHub") font="-exact-body" font-weight=600 color=onInk() text-align="center"
@@ -3092,7 +3093,7 @@ component Coconut
                     // that failed says why over the list.
                     if inboxShown and not issues.signedIn
                       button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
-                        text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what is assigned to you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
+                        text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what waits on you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
                     else if inboxShown and issues.fault != ""
                       text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
                     // New group chat: a chat with chosen members of the space, with or without the agent. It is a row of

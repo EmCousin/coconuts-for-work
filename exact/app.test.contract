@@ -506,6 +506,7 @@ test "Chat lists the issues of the inbox, and one opens with its checkboxes and 
   expect tree has "chats-list"
   expect text "issue-example--shop--412-meta" == "shop#412 · 1 of 3"
   expect text "issue-example--shop--408-meta" == "Pull request · shop#408"
+  expect text "issue-example--shop--405-meta" == "Review requested · shop#405"
   expect text "issue-example--shop--397-meta" == "shop#397"
   tap "issue-example--shop--412"
   clock settle
@@ -607,7 +608,7 @@ test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
   tap "tab-chats"
   clock settle
   expect tree has "chats-list"
-  expect text "issues-sign-in-words" == "Sign in to GitHub to see what is assigned to you"
+  expect text "issues-sign-in-words" == "Sign in to GitHub to see what waits on you"
   expect tree missing "issue-example--shop--412"
 
 // A read of the sign-in to GitHub that could not tell (Exact gives a Keychain item that it could not read at a launch

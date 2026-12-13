@@ -790,8 +790,8 @@ fn fiveLines(): string = "5.97rem"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 
 // An issue or a pull request of the inbox as a row of a list (docs/issues.md): the title in body medium (up to three
-// lines) with its age in gray at the right of its first line. Under it one gray line: "Pull
-// request" for a pull request, the repository and the number, and the ticked checkboxes of its task list, "1 of 3".
+// lines) with its age in gray at the right of its first line. Under it one gray line: "Review requested" for a pull
+// request that waits on the review of the person and is not assigned to them, else "Pull request" for a pull request, the repository and the number, and the ticked checkboxes of its task list, "1 of 3".
 // A tap opens it as a page (IssuePage).
 component IssueLine
   props
@@ -811,7 +811,7 @@ component IssueLine
           view position="absolute" left=-16 top="0.706rem" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
           text item.title font="-exact-body" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
           text age font="-exact-subheadline" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
-        text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
+        text `${item.review ? "Review requested · " : item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
 
 // An issue or a pull request as a page of its own: the title, one gray line (the repository and the number, who opened
 // it and its labels), the Markdown of the body in blocks (Paras), the task list as checkboxes (`tick` takes
