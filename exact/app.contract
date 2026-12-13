@@ -13,7 +13,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, FrameHeight, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, Spend from "./shapes.contract"
+use Ack, Arranged, Change, FrameHeight, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, Spend, Pull from "./shapes.contract"
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, barTint, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -187,6 +187,10 @@ component Coconut
   state issueNote = ""
   state issueRound = 0
   state closingIssue = ""
+  // Each read again of the pull request on the page (after an act, and while GitHub works out whether it can merge).
+  state pullRound = 0
+  // The act on the page that went to GitHub last (comment, tick, close, approve or merge), for the words of its control.
+  state issueAct = ""
   // The sign-in to GitHub (docs/issues.md): why the last one ended, the seconds between two asks whether the person
   // typed the code, the time of the next ask, and "Copied" for two seconds after Copy.
   state githubNote = ""
@@ -401,9 +405,12 @@ component Coconut
   derive issueId = match issueOpen.at(0) { case some(i) => i.id, case none => "" }
   derive issueCount = match issueOpen.at(0) { case some(i) => i.comments, case none => 0 }
   resource issueTalk = loadIssueComments(issueId, mode == "live", issueCount, issueRound) with time.epochAtZero when issueId != "" as shape IssueComments else empty()
+  // A pull request: its checks, whether it can merge, and whether the person approved it (`pullRound` reads again).
+  derive issuePr = match issueOpen.at(0) { case some(i) => i.pullRequest, case none => false }
+  resource pull = loadPull(issueId, mode == "live", pullRound) when issuePr as shape Pull else empty()
   // A tick shows at once (`issueShown`), and each act goes to GitHub in its turn (`issueActed`).
   mutation issueShown as shape Ack queue refreshes issues
-  mutation issueActed as shape IssueActed queue refreshes issues, github then afterIssueAct
+  mutation issueActed as shape IssueActed queue refreshes issues, github, pull then afterIssueAct
   // The section Inbox shows once the phone knows whether it is signed in to GitHub: the row that offers the sign-in, a
   // reason why the last read of GitHub failed, or the list. Signed in with nothing waiting, it does not show.
   // A phone that cannot tell yet whether it is signed in (`github.answered`) offers no sign-in.
@@ -1462,19 +1469,42 @@ component Coconut
   action tickIssue(id: string, index: number, words: string, on: bool)
     issueNote = ""
     send issueShown = showIssueTick(id, index, on)
+    issueAct = "tick"
     send issueActed = actIssue(id, "tick", "", index, on, words, now)
   action sendComment
     if issueId != "" and commentDraft.trim() != "" and not pending(issueActed)
       issueNote = ""
       commentSent = commentDraft
+      issueAct = "comment"
       send issueActed = actIssue(issueId, "comment", commentDraft.trim(), 0, false, "", now)
   action closeIssue
     if issueId != "" and not pending(issueActed)
       issueNote = ""
       closingIssue = top(nav).params.id
+      issueAct = "close"
       send issueActed = actIssue(issueId, "close", "", 0, false, "", now)
   action retryComments
     issueRound = issueRound + 1
+  // Approve goes at once. Merge asks first (merge-pull), and names the head that the person saw: GitHub refuses it
+  // when a push came after.
+  action approvePull
+    if issueId != "" and not pending(issueActed) and pull.sha != ""
+      issueNote = ""
+      issueAct = "approve"
+      send issueActed = actIssue(issueId, "approve", pull.sha, 0, false, "", now)
+  action askMerge
+    if issueId != "" and not pending(issueActed) and pull.ready
+      showModal("merge-pull")
+  action mergePull
+    if issueId != "" and not pending(issueActed) and pull.ready
+      issueNote = ""
+      closingIssue = top(nav).params.id
+      issueAct = "merge"
+      send issueActed = actIssue(issueId, "merge", pull.sha, 0, false, pull.method, now)
+  action rereadPull
+    pullRound = pullRound + 1
+  task pullUnsure when issuePr and pull.unsure and not pending(pull)
+    after(2000, rereadPull)
   // GitHub answered an act: a comment that went leaves the field, a closed issue leaves its page, and an act that
   // did not go says why over the field (a tick goes back by itself). The list is read again.
   action afterIssueAct
@@ -1482,6 +1512,8 @@ component Coconut
       case some(a)
         if not a.ok
           issueNote = a.error != "" ? a.error : "This did not go. Try again."
+          if a.act == "merge"
+            pullRound = pullRound + 1
         else if a.act == "comment" and commentDraft == commentSent
           commentDraft = ""
         else if a.closed and top(nav).name == "issue" and top(nav).params.id == closingIssue
@@ -2017,6 +2049,13 @@ component Coconut
           text "Delete"
         button commandfor="delete-page" command="close" testId="delete-page-cancel"
           text "Cancel"
+      // Merge asks first, with the merge method of the repository.
+      dialog id="merge-pull" role="alertdialog" aria-label="Merge this pull request?" testId="merge-pull"
+        text pull.ask
+        button press=mergePull commandfor="merge-pull" command="close" testId="merge-pull-confirm"
+          text pull.verb
+        button commandfor="merge-pull" command="close" testId="merge-pull-cancel"
+          text "Cancel"
       dialog id="unpair-phone" role="alertdialog" aria-label=`Unpair this ${phone}?` testId="unpair-phone"
         text `The chats leave this ${phone}. They stay on the Mac.`
         button press=unpairPhone destructive=true commandfor="unpair-phone" command="close" testId="unpair-phone-confirm"
@@ -2339,9 +2378,16 @@ component Coconut
                                   text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
                             else if issueTalk.id != it.id and it.comments > 0
                               text "Loading the comments…" font="-exact-footnote" color=quiet() testId="issue-comments-loading"
-                            // The two acts of the page are two controls of one kind, side by side on the text edge (they
-                            // stack at a large text size): Open on GitHub with the link sign, then Close issue.
-                            row flex-wrap="wrap" gap=8 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair()
+                            // The acts of the page are controls of one kind, side by side on the text edge (they stack at a
+                            // large text size): Open on GitHub with the link sign, then Close issue for an issue, or Approve
+                            // and Merge for a pull request, the final act last.
+                            // A pull request first says how its checks went, and why it cannot merge now.
+                            if it.pullRequest
+                              column gap=4 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId="issue-pull"
+                                text (pull.id == it.id ? pull.checks : "Reading the checks…") font="-exact-footnote" font-weight=(pull.id == it.id and pull.failing ? 600 : 400) color=(pull.id == it.id and pull.failing ? ink() : quiet()) class=Breaks testId="issue-checks"
+                                if pull.id == it.id and pull.note != ""
+                                  text pull.note font="-exact-footnote" color=quiet() class=Breaks testId="issue-merge-state"
+                            row flex-wrap="wrap" gap=8 padding-top=(it.pullRequest ? 12 : 16) border-top-width=(it.pullRequest ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
                               Control(first=false, small=true, still=still, disabled=false, pick=openLink(it.url), slop="4px 0px", label="Open on GitHub, opens in the browser", test="issue-open")
                                 row gap=6 align-items="center"
                                   text "Open on GitHub" font="-exact-subheadline" font-weight=600 color=ink()
@@ -2349,6 +2395,12 @@ component Coconut
                               if not it.pullRequest
                                 Control(first=false, small=true, still=still, disabled=pending(issueActed), pick=closeIssue, slop="4px 0px", label="Close issue", test="issue-close")
                                   text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
+                              if it.pullRequest and pull.id == it.id and pull.approve != ""
+                                Control(first=false, small=true, still=still, disabled=(pull.approve == "Approved" or pending(issueActed)), pick=approvePull, slop="4px 0px", label=(pull.approve == "Approved" ? "Approved by you" : "Approve pull request"), test="issue-approve")
+                                  text (pull.approve == "Approve" and pending(issueActed) and issueAct == "approve" ? "Approving…" : pull.approve) font="-exact-subheadline" font-weight=600 color=(pull.approve == "Approved" ? quiet() : ink())
+                              if it.pullRequest and pull.id == it.id and pull.merge
+                                Control(first=false, small=true, still=still, disabled=(not pull.ready or pending(issueActed)), pick=askMerge, slop="4px 0px", label=(pull.ready ? "Merge pull request" : `Merge pull request, unavailable. ${pull.why}`), test="issue-merge")
+                                  text (pending(issueActed) and issueAct == "merge" ? "Merging…" : "Merge") font="-exact-subheadline" font-weight=600 color=(pull.ready ? ink() : quiet())
                       // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
                       // over it.
                       column flex-shrink=0 padding=(mac ? "8px 16px 12px" : android or viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"

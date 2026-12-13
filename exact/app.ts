@@ -90,6 +90,7 @@ type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Layout = Result<'loadArrangement'>;
 type Found = Result<'findMessages'>;
+type Pull = Result<'loadPull'>;
 type Snippet = Found['messages'][number]['runs'];
 
 // The parts of the fixture that are read here.
@@ -3602,6 +3603,79 @@ const githubItem = (raw: unknown): LvIssue[] => {
     comments: r.comments ?? 0, created_at: r.created_at ?? '', updated_at: r.updated_at ?? '',
   }];
 };
+// A pull request on its page (docs/issues.md, "A pull request"): what GitHub's GraphQL API says of it, and the words
+// of the page. The approvals that this run sent, by `<id> <sha>`, count before GitHub shows them.
+const pullApproved = new Set<string>();
+const PULL_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+  viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
+  pullRequest(number: $number) { state merged isDraft mergeStateStatus reviewDecision baseRefName headRefOid viewerDidAuthor
+    viewerLatestReview { state commit { oid } }
+    commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }`;
+interface PullCheck { name?: string; status?: string; conclusion?: string | null; context?: string; state?: string }
+interface PullRepo {
+  viewerPermission?: string; squashMergeAllowed?: boolean; mergeCommitAllowed?: boolean; rebaseMergeAllowed?: boolean;
+  pullRequest?: {
+    state?: string; merged?: boolean; isDraft?: boolean; mergeStateStatus?: string; reviewDecision?: string | null; baseRefName?: string; headRefOid?: string;
+    viewerDidAuthor?: boolean; viewerLatestReview?: { state?: string; commit?: { oid?: string } | null } | null;
+    commits?: { nodes?: Array<{ commit?: { statusCheckRollup?: { contexts?: { nodes?: PullCheck[] } } | null } }> };
+  } | null;
+}
+const pullView = (id: string, repo: PullRepo, approved: Set<string>): Pull => {
+  const pr = repo.pullRequest ?? {};
+  const [base, sha, number] = [pr.baseRefName ?? 'main', pr.headRefOid ?? '', id.slice(id.indexOf('#'))];
+  const checks = (pr.commits?.nodes?.at(-1)?.commit?.statusCheckRollup?.contexts?.nodes ?? []).flatMap((c) => {
+    const name = c.name ?? c.context ?? '';
+    if (name === '') return [];
+    const state = c.context !== undefined
+      ? (c.state === 'SUCCESS' ? 'ok' : c.state === 'PENDING' || c.state === 'EXPECTED' ? 'run' : 'bad')
+      : c.status !== 'COMPLETED' ? 'run' : ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.conclusion ?? '') ? 'ok' : 'bad';
+    return [{ name, state }];
+  });
+  const [bad, run, all] = [checks.filter((c) => c.state === 'bad'), checks.filter((c) => c.state === 'run'), checks.length];
+  const plural = (n: number): string => (n === 1 ? 'check' : 'checks');
+  const named = bad.slice(0, 2).map((c) => c.name).join(', ') + (bad.length > 2 ? ` +${bad.length - 2}` : '');
+  const line = all === 0 ? 'No checks'
+    : bad.length > 0 ? `${bad.length} of ${all} ${plural(all)} failed: ${named}`
+    : run.length > 0 ? `${run.length} of ${all} ${plural(all)} running`
+    : `${all} ${plural(all)} passed`;
+  const open = pr.state === 'OPEN';
+  const mine = pr.viewerLatestReview?.state === 'APPROVED' && (pr.viewerLatestReview.commit?.oid ?? sha) === sha;
+  const approve = !open || pr.isDraft || pr.viewerDidAuthor ? '' : mine || approved.has(`${id} ${sha}`) ? 'Approved' : 'Approve';
+  const status = pr.mergeStateStatus ?? 'UNKNOWN';
+  const blocked = pr.reviewDecision === 'REVIEW_REQUIRED' ? 'Needs an approving review.'
+    : pr.reviewDecision === 'CHANGES_REQUESTED' ? 'Changes were requested.'
+    : bad.length > 0 ? 'Required checks have not passed.'
+    : run.length > 0 ? 'Waiting for required checks.'
+    : 'Blocked by a branch rule.';
+  const note = pr.merged ? `Merged into ${base}`
+    : !open ? 'Closed without merging'
+    : pr.isDraft || status === 'DRAFT' ? 'Draft. Mark it ready on GitHub.'
+    : status === 'DIRTY' ? `Conflicts with ${base}. Resolve them on GitHub.`
+    : status === 'BEHIND' ? `Behind ${base}. Update the branch on GitHub.`
+    : status === 'BLOCKED' ? blocked
+    : status === 'UNKNOWN' ? 'Checking whether it can merge…'
+    : '';
+  const method = repo.squashMergeAllowed !== false ? 'squash' : repo.mergeCommitAllowed !== false ? 'merge' : 'rebase';
+  const [verb, done] = method === 'squash' ? ['Squash and merge', 'squashed and merged'] : method === 'merge' ? ['Merge', 'merged'] : ['Rebase and merge', 'rebased and merged'];
+  const merge = open && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(repo.viewerPermission ?? '');
+  const ready = merge && sha !== '' && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(status);
+  const failed = status === 'UNSTABLE' && bad.length > 0 ? `${bad.length} of ${all} ${plural(all)} failed. ` : '';
+  return {
+    id, checks: line, failing: bad.length > 0, note, approve, merge, ready, why: ready ? '' : note, sha, method, verb,
+    ask: `${failed}${number} will be ${done} into ${base}.`, unsure: open && status === 'UNKNOWN',
+  };
+};
+// GitHub refused an approval or a merge: its own words, or why in the words of the page.
+const pullRefusal = (error: unknown, what: 'approval' | 'merge'): GithubError => {
+  if (!(error instanceof GithubError) || error.status === 0) return new GithubError(0, what === 'merge' ? 'No connection. Not merged.' : 'No connection. Not approved.');
+  if (error.status === 409) return new GithubError(409, 'The branch changed. Look again, then merge.');
+  if (error.status === 403) return new GithubError(403, 'Your GitHub account may not do this here.');
+  if (error.status === 401 || error.status === 429) return error;
+  return new GithubError(error.status, `GitHub did not ${what === 'merge' ? 'merge it' : 'take the approval'}: ${error.message.replace(/^GitHub says: /, '')}`);
+};
+// The address of a pull request at the API of GitHub, from its `id`.
+const pullPath = (id: string): string => issuePath(id).replace(/\/issues\/(\d+)$/, '/pulls/$1');
 // The address of one item at the API of GitHub, from its `id` (`<owner>/<repo>#<number>`), or empty.
 const issuePath = (id: string): string => {
   const found = /^([^/#\s]+)\/([^/#\s]+)#(\d+)$/.exec(id);
@@ -5071,6 +5145,36 @@ const sources: Sources = {
 
   // The comments of one item, oldest first (GET /repos/<owner>/<repo>/issues/<number>/comments, every page up to
   // 1,000 comments). It reads again when the count of the item changes.
+  // A pull request of the inbox as its page shows it (shape Pull): one read of GitHub's GraphQL API for its checks, its
+  // merge state, the review of the person and the merge methods of its repository. The fixture has #408 ready to merge.
+  loadPull: async ([id, live, _round], store): Promise<Pull> => {
+    const empty: Pull = { id, checks: '', failing: false, note: '', approve: '', merge: false, ready: false, why: '', sha: '', method: '', verb: '', ask: '', unsure: false };
+    const [, owner, name, number] = /^([^/]+)\/([^#]+)#(\d+)$/.exec(id) ?? [];
+    if (!owner) return empty;
+    if (!live) {
+      const sha = `fixture${number}`;
+      return pullView(id, {
+        viewerPermission: 'WRITE', squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: false,
+        pullRequest: {
+          state: 'OPEN', merged: false, isDraft: false, mergeStateStatus: number === '408' ? 'CLEAN' : 'BLOCKED', reviewDecision: number === '408' ? 'APPROVED' : 'REVIEW_REQUIRED',
+          baseRefName: 'main', headRefOid: sha, viewerDidAuthor: false, viewerLatestReview: pullApproved.has(`${id} ${sha}`) ? { state: 'APPROVED', commit: { oid: sha } } : null,
+          commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [
+            { name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' },
+            { name: 'build', status: number === '408' ? 'COMPLETED' : 'IN_PROGRESS', conclusion: number === '408' ? 'SUCCESS' : null },
+          ] } } } }] },
+        },
+      }, pullApproved);
+    }
+    try {
+      const { data } = await githubCall(store, 'POST', `${GITHUB_API}/graphql`, { query: PULL_QUERY, variables: { owner, name, number: Number(number) } });
+      const repo = (data as { data?: { repository?: PullRepo | null } } | null)?.data?.repository;
+      if (!repo?.pullRequest) return { ...empty, checks: 'Could not read the checks' };
+      return pullView(id, repo, pullApproved);
+    } catch {
+      return { ...empty, checks: 'Could not read the checks' };
+    }
+  },
+
   loadIssueComments: async ([id, live, _count, _round, zero], store): Promise<IssueComments> => {
     const view = (c: IssueSaid, i: number): IssueComments['comments'][number] => ({
       key: `${c.id ?? i}`, author: c.author, at: c.at !== undefined ? zero + c.at : parse(c.created_at), body: parasOf(c.body ?? ''),
@@ -5124,9 +5228,10 @@ const sources: Sources = {
       };
       if (act === 'comment') say(words.trim());
       else if (act === 'tick') item.tasks = item.tasks.map((t) => (t.index === index ? { ...t, checked } : t));
+      else if (act === 'approve') pullApproved.add(`${id} ${words}`);
       else kept.items = kept.items.filter((i) => i.id !== id);
       item.at = at - launchAt;
-      return { ok: true, error: '', id, act, closed: act === 'close' };
+      return { ok: true, error: '', id, act, closed: act === 'close' || act === 'merge' };
     }
     const [now, where] = [issueRows().find((i) => i.id === id), issuePath(id)];
     if (!now || where === '') {
@@ -5141,13 +5246,25 @@ const sources: Sources = {
         const fresh = (await githubCall(store, 'GET', where)).data as { body?: string | null } | null;
         const [item] = githubItem((await githubCall(store, 'PATCH', where, { body: issueTicked(fresh?.body ?? '', index, text, checked) })).data);
         if (item) issueActs.set(id, { item, left: 3 });
+      } else if (act === 'approve') {
+        if (!now.pull_request) throw new GithubError(409, 'Only a pull request takes an approval.');
+        await githubCall(store, 'POST', `${pullPath(id)}/reviews`, { event: 'APPROVE', commit_id: words }).catch((error: unknown) => {
+          throw pullRefusal(error, 'approval');
+        });
+        pullApproved.add(`${id} ${words}`);
+      } else if (act === 'merge') {
+        if (!now.pull_request) throw new GithubError(409, 'Only a pull request merges.');
+        await githubCall(store, 'PUT', `${pullPath(id)}/merge`, { merge_method: text, sha: words }).catch((error: unknown) => {
+          throw pullRefusal(error, 'merge');
+        });
+        issueActs.set(id, { item: null, left: 3 });
       } else {
         if (now.pull_request) throw new GithubError(409, 'Merge or close a pull request on GitHub.');
         await githubCall(store, 'PATCH', where, { state: 'closed', state_reason: 'completed' });
         issueActs.set(id, { item: null, left: 3 });
       }
       ended();
-      return { ok: true, error: '', id, act, closed: act === 'close' };
+      return { ok: true, error: '', id, act, closed: act === 'close' || act === 'merge' };
     } catch (error) {
       ended();
       return { ok: false, error: error instanceof GithubError && error.status !== 0 ? error.message : `This did not go. ${OUT_OF_REACH} Try again.`, id, act, closed: false };

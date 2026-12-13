@@ -412,6 +412,27 @@ shape IssueComments
   comments: IssueComment[]
   error: string
 
+// What the page of a pull request shows of it (loadPull, docs/issues.md): `checks` is the line of its checks and `failing`
+// whether one failed; `note` why it cannot merge now, or that it merged or closed, or empty. `approve` is "Approve",
+// "Approved" (by the person) or empty (no control: a draft, their own, or not open). `merge` is whether the person may
+// merge it here and `ready` whether GitHub would merge it now; `why` says why not. `sha` is the head that an act names,
+// `method` the merge method of the repository, `verb` its button ("Squash and merge") and `ask` the words of the
+// dialog. `unsure` is GitHub still working out whether it can merge, so the page reads again.
+shape Pull
+  id: string
+  checks: string
+  failing: bool
+  note: string
+  approve: string
+  merge: bool
+  ready: bool
+  why: string
+  sha: string
+  method: string
+  verb: string
+  ask: string
+  unsure: bool
+
 // The reply of an act on an issue (actIssue): the issue, the act (comment, tick or close), whether GitHub took it and
 // why not, and whether the issue is closed now.
 shape IssueActed

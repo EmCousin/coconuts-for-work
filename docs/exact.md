@@ -478,14 +478,19 @@ tap ticks or clears a checkbox at once, and the phone then ticks it on GitHub. W
 on GitHub since the phone read it, or GitHub is out of reach, the checkbox goes back and one line over the field says
 why. The comments follow, oldest first: who wrote each, its age and its words. They load when the page opens and again
 when their count changes. The field at the foot writes a comment. Open on GitHub opens the issue in the browser. Close
-issue closes an issue at once, with no question, and the page goes back to the list; a pull request has no Close issue,
-because it is merged or closed on GitHub. An item that left the inbox while its page is open says so, with Back.
+issue closes an issue at once, with no question, and the page goes back to the list; a pull request has no Close issue.
+A pull request shows above its acts how its checks went and, when it cannot merge now, why (`issue-checks`,
+`issue-merge-state`). Approve (`issue-approve`) approves its head at once and then says Approved. Merge (`issue-merge`)
+is off until GitHub says it can merge, asks first (the alert `merge-pull`, "Merge this pull request?"), and after the
+merge the page goes back to the list. An item that left the inbox while its page is open says so, with Back.
 
 Data (`app.ts`, Issues). The token is in the secret store (`secret.keep coconut-github`), and the grants name
 `https://github.com` (the sign-in) and `https://api.github.com` (everything else). `loadGithub` says whether the phone
 is signed in and as whom. `startGithub` asks for a code, `pollGithub` asks whether the person typed it and keeps the
 token, `dropGithubAsk` drops a code that the person left, and `signOutGithub` forgets the token. `readIssues` is one
-read of the search of GitHub, and `loadIssues` gives the screens the last list with why the last read failed.
+read of the search of GitHub, and `loadIssues` gives the screens the last list with why the last read failed. `loadPull`
+reads one pull request (checks, merge state, the review of the person, the merge methods); `actIssue` with
+`approve` or `merge` sends the review or the merge with the head sha that the page showed.
 `loadIssueComments` reads the comments of one item. `actIssue` writes a comment, a tick or a close to GitHub and puts
 the item of the answer into the list at once. No act is sent twice by itself. The app reads no key of the Mac for the
 inbox: an older Mac still sends `has.issues`, `issues` and `issues_fault`, and the app does not look at them. The fixture

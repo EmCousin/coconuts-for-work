@@ -36,8 +36,13 @@ Each request has `Authorization: Bearer <token>`, `Accept: application/vnd.githu
 
 - The list: two searches, `GET /search/issues?q=is:open assignee:@me archived:false&sort=updated&per_page=50` (the issues and pull requests assigned to the person) and `GET /search/issues?q=is:open is:pr review-requested:@me archived:false&sort=updated&per_page=50` (the pull requests that wait on their review; GitHub drops one once they review it). The phone lists each item once, the newest change first, at most 50.
 - The comments of one item: `GET /repos/<owner>/<repo>/issues/<number>/comments?per_page=100`, every page (up to 1,000 comments), oldest first.
+- A pull request on its page: one `POST /graphql` for its state, draft, `mergeStateStatus`, `reviewDecision`, head commit, the last review of the person, the check runs and statuses of the head commit, the permission of the person on the repository and its merge methods. It reads again after each act, and every 2 seconds while GitHub still works out whether it can merge (`UNKNOWN`).
 
 The phone reads the list once it is signed in, when the Chat tab or Home of the one bar shows, once a minute while it is on the screen, and after each act. When GitHub limits the rate (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), the phone keeps the last list, says so in one quiet line, and asks nothing until the time that GitHub gave. A read that fails for another reason also keeps the last list and says why.
+
+## A pull request
+
+The page of a pull request shows above its acts how its checks went ("3 checks passed", "1 of 3 checks failed: lint", "2 of 3 checks running") and, when it cannot merge now, why in one line (a draft, a conflict, behind its base, a review or checks that the branch rule needs). Approve shows when the person is not its author; after it, Approved. Merge shows when the person may write to the repository, and is off until GitHub says the pull request can merge. Merge asks first ("Merge this pull request?") and names the merge method. After a merge the page goes back to the inbox, as after Close issue.
 
 ## What the phone writes
 
@@ -46,6 +51,8 @@ The phone reads the list once it is signed in, when the Chat tab or Home of the 
 | Writes a comment | `POST /repos/<owner>/<repo>/issues/<number>/comments` with the words of the person, and nothing more |
 | Ticks or clears a checkbox | The phone reads the body fresh (`GET /repos/<owner>/<repo>/issues/<number>`), changes that one checkbox and sends the body (`PATCH`, `body`). No comment is added |
 | Closes an issue | `PATCH` with `state: closed` and `state_reason: completed`. No comment is added. A pull request has no Close issue: it is merged or closed on GitHub |
+| Approves a pull request | `POST /repos/<owner>/<repo>/pulls/<number>/reviews` with `event: APPROVE` and the `commit_id` of the head that the page showed. No body |
+| Merges a pull request, after a confirm | `PUT /repos/<owner>/<repo>/pulls/<number>/merge` with the `sha` of the head that the page showed and the first merge method that the repository allows (squash, then merge, then rebase). GitHub refuses it when a push came after; the page then says to look again |
 
 A checkbox is found by its number among the checkboxes of the body that are outside a code block. The phone refuses the tick when the words of that checkbox are not the words that the screen showed (the issue changed on GitHub), and when two checkboxes have the same words. It then says why, and the checkbox goes back.
 
@@ -105,4 +112,6 @@ of a phone answers `decisions: []` for an app from before 2026-12-10, which merg
 
 The tests have no Mac and read nothing from the network (docs/exact.md, "The fixture of the tests"). Their fixture is signed in as `fixture` with three items. Sign out and the sign-in work there too: the sign-in shows a code that GitHub does not know, and the fixture grants it at the first ask.
 
-Not here yet: a change of the assignee, a merge of a pull request, and a review.
+The fixture pull request #408 can merge, and its three checks passed.
+
+Not here yet: a change of the assignee, a review with words or that asks for changes.

@@ -581,6 +581,43 @@ test "a comment on an issue shows after Send, and Close issue takes it out of th
   expect tree missing "issue-example--shop--397"
   expect tree has "issue-example--shop--412"
 
+// A pull request says how its checks went. Approve goes at once and then says Approved; Merge asks first, and after the
+// merge the page goes back to the inbox without it.
+test "a pull request shows its checks, Approve marks it approved, and Merge asks before it merges"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "issue-example--shop--408"
+  clock settle
+  clock data
+  clock settle
+  expect text "issue-checks" == "3 checks passed"
+  expect tree missing "issue-merge-state"
+  expect state pull.approve == "Approve"
+  expect state pull.ready == true
+  tap "issue-approve"
+  clock data
+  clock settle
+  expect state pull.approve == "Approved"
+  tap "issue-merge"
+  clock settle
+  expect tree has "merge-pull-confirm"
+  expect state pull.ask == "#408 will be squashed and merged into main."
+  tap "merge-pull-cancel"
+  clock settle
+  expect text "issue-title" == "Keep the idempotency key on a payout retry"
+  tap "issue-merge"
+  clock settle
+  tap "merge-pull-confirm"
+  clock data
+  clock settle
+  expect text "chats-title" == "Chat"
+  expect tree missing "issue-title"
+  expect tree missing "issue-gone"
+  expect tree missing "issue-example--shop--408"
+
 // Settings has one row for GitHub with the login name. Sign out forgets the sign-in: the row says Sign in, and the
 // inbox of Chat is one row that offers the sign-in in place of the list.
 test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
