@@ -19,12 +19,12 @@ BASE = f'/v1/team/rooms/{ROOM}'
 class Resolved(unittest.TestCase):
     def test_no_file_is_the_defaults(self):
         self.assertEqual(resolved(None), DEFAULTS)
-        self.assertEqual(DEFAULTS, {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True}})
+        self.assertEqual(DEFAULTS, {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True, 'release_log': True}})
 
     def test_a_file_changes_only_its_valid_fields(self):
         got = resolved({'features': {'ai_spend': False, 'chat_costs': 'no', 'more': True}, 'theme': 'red',
                         'tabs': [{'id': 'finance', 'shown': False}]})
-        self.assertEqual(got, {'features': {'ai_spend': False, 'group_chats': True, 'chat_costs': True}})
+        self.assertEqual(got, {'features': {'ai_spend': False, 'group_chats': True, 'chat_costs': True, 'release_log': True}})
         self.assertEqual(resolved({'features': []}), DEFAULTS)
 
 
@@ -133,14 +133,14 @@ class Routes(unittest.TestCase):
 
     def test_a_change_is_in_the_file_and_each_phone_reads_it(self):
         got = self.tool('PUT', {'features': {'chat_costs': False}})
-        self.assertEqual(got['settings']['features'], {'ai_spend': True, 'group_chats': True, 'chat_costs': False})
+        self.assertEqual(got['settings']['features'], {'ai_spend': True, 'group_chats': True, 'chat_costs': False, 'release_log': True})
         self.assertEqual(json.loads(self.file.read_text()), {'features': got['settings']['features']})
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.phone('GET', '/settings')['settings'], got['settings'])
         # A second change keeps what it does not name.
         self.tool('PUT', {'features': {'group_chats': False}})
         self.assertEqual(self.tool('GET')['settings']['features'],
-                         {'ai_spend': True, 'group_chats': False, 'chat_costs': False})
+                         {'ai_spend': True, 'group_chats': False, 'chat_costs': False, 'release_log': True})
         # A refused change writes nothing.
         before = self.file.read_text()
         with self.assertRaises(ServiceError):
@@ -308,6 +308,14 @@ class Routes(unittest.TestCase):
             self.assertEqual((refused.exception.status, str(refused.exception)), (404, COSTS_OFF), path)
         # The other routes of the chat answer as before.
         self.phone('GET', f'/groups/{made["id"]}/messages')
+
+    def test_release_log_is_a_switch_that_only_the_agent_reads(self):
+        self.assertTrue(self.tool('GET')['settings']['features']['release_log'])
+        got = self.tool('PUT', {'features': {'release_log': False}})
+        self.assertFalse(got['settings']['features']['release_log'])
+        self.assertFalse(self.phone('GET', '/settings')['settings']['features']['release_log'])
+        # The routes of a phone answer as before: the agent leaves the log off the Product page.
+        self.assertIn('turns', self.phone('GET', f'/groups/{self.phone("POST", "/groups", {"name": "Log", "members": [BEN]})["group"]["id"]}/usage'))
 
     def test_a_change_tells_the_phones_of_the_space(self):
         with self.service._phones_changes:

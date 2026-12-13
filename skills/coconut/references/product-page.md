@@ -1,6 +1,14 @@
 # The Product page
 
-The Product page is the page with the key `ship` and the title Product, a tab of the space by default. It is a board (`board-page.md`): what waits on a person, the to-dos of the product, and a log of releases. A Product page has the log of releases by default (the owner, 2026-12-13): nobody asks for it. A new space starts with the tile there and empty. When you write a Product page that has no such tile, add it. That holds for the page of an older space and for a Product page of your own design.
+The Product page is the page with the key `ship` and the title Product, a tab of the space by default. It is a board (`board-page.md`): what waits on a person, the to-dos of the product, and a log of releases. The log is a setting of the company: the switch `release_log` of the space, on by default (the owner, 2026-12-13). Before you write the Product page, read it:
+
+```
+coconuts space settings --json   # settings.features.release_log
+```
+
+On, or when the command does not know the switch (an older Coconuts): the page has the log, and nobody asks for it. A new space starts with the tile there and empty. When you write a Product page that has no such tile, add it. That holds for the page of an older space and for a Product page of your own design.
+
+Off: write the page without the tile, and leave out the reads of GitHub below. A page that has the tile loses it at its next save. When a member asks for the log while the switch is off, say that the company turned it off and that the operator of the Mac turns it on with `coconuts space settings set feature.release_log on` (`cli.md`). Do not change the switch yourself for that ask.
 
 ## Save the page
 
@@ -69,7 +77,7 @@ Write the line for a person who uses the product, in plain words: what is new or
 
 ## When to refresh
 
-Read the log again each time you write the Product page, with the rest of its data: a save replaces the page, so send every tile. When a routine of yours already writes the Product page, or already runs when a release goes out, the log refreshes in that run. Add no routine only for the log, and none that polls GitHub for a release (`routines.md`).
+Read the log again each time you write the Product page while the switch is on, with the rest of its data: a save replaces the page, so send every tile. When a routine of yours already writes the Product page, or already runs when a release goes out, the log refreshes in that run. Add no routine only for the log, and none that polls GitHub for a release (`routines.md`).
 
 When the newest entry is the same as at the last save and nothing else on the page changed, save nothing.
 

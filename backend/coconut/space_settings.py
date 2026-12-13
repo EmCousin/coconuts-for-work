@@ -24,10 +24,10 @@ Two things are settings of a space:
    had, and "One bar". A member whose own file has `oneBar` true from before, and no `layout`, is on "One bar" while the
    space has a layout with that ID. The own `tabs` of a member from before are read by nothing and stay in the file.
 
-2. Three switches for the parts of the app that the space uses, for the whole space, in one plain file of the service,
+2. Four switches for the parts of the app that the space uses, for the whole space, in one plain file of the service,
    `<data>/spaces/<space ID>/settings.json`. A space without the file has each on:
 
-       {"features": {"ai_spend": true, "group_chats": true, "chat_costs": true}}
+       {"features": {"ai_spend": true, "group_chats": true, "chat_costs": true, "release_log": true}}
 
    The service answers a phone of a space with a switch off as a Mac from before that part does, so an app of any age
    shows none of it:
@@ -38,6 +38,9 @@ Two things are settings of a space:
      phone. The group chats that exist stay on the Mac and show again when the switch is on. `coconuts chat` still
      lists them, and `coconuts chat create` still makes one.
    - `chat_costs`: the app shows what a reply and a chat cost. Off, the usage route of a chat answers a phone 404.
+   - `release_log`: the log of releases on the Product page. The agent of the space writes that page, so the service
+     gates no route for it: the agent reads the switch (`coconuts space settings --json`) and, off, writes the page
+     without the log (`skills/coconut/references/product-page.md`).
 
 No name of a company is here.
 
@@ -73,7 +76,7 @@ from .service_base import ServiceError
 
 NAME = 'settings.json'
 LIMIT = 16 * 1024
-DEFAULTS = {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True}}
+DEFAULTS = {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True, 'release_log': True}}
 SPACE_ID = re.compile(r'[a-f0-9]{64}')
 NO_SPACE = 'This Mac is in no space with this ID.'
 SPEND_OFF = 'The AI spend is off in this space.'

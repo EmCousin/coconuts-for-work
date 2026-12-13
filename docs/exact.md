@@ -79,8 +79,8 @@ host. In the fixture the spend is a Thursday at 2:36 PM of a space with the agen
 The company sets what its people see (the owner, 2026-12-13). A space has a few **layouts** with a name; each is a whole
 arrangement of the app: the tabs of the bar in their order, or the one bar. One is the default. A member's only choice
 is which of the space's layouts to use. The operator of the Mac sets them with `coconuts space settings`
-(`backend/coconut/space_settings.py`, `skills/coconut/references/cli.md`), together with the three switches of the
-space (below). View-as, so that a manager knows what the others see, is another pull request.
+(`backend/coconut/space_settings.py`, `skills/coconut/references/cli.md`), together with the switches of the
+space (below; `release_log` is read by the agent, not the app). View-as, so that a manager knows what the others see, is another pull request.
 
 This amends the entries of 2026-12-09 and 2026-12-10 and pull request 740. Until 2026-12-13 a member had tabs of their
 own: up to three page tabs, added and removed with Add to tab bar and Remove from tab bar in the menu of a page (which
