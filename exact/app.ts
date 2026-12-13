@@ -36,8 +36,12 @@ import starterLayout from './starter-layout.json';
 
 // Whether this build answers the tests from the fixture: a setting of the build (app.json `env`), not of a launch.
 const FIXTURE = import.meta.env.COCONUT_FIXTURE ?? '';
-// The relay of Coconuts. A pairing setup that names another relay is refused, because the grants name this one.
-const RELAY = 'https://coconut-push.gumroad.workers.dev';
+// The relay of the company that built this app, for requests and for sockets. A pairing setup that names another relay
+// is refused, because the grants name this one, and another relay is another binary. These two lines hold the example
+// company: scripts/exact-own-id.sh builds with the relay of the company file (docs/company.md). Exact takes only a
+// literal in a grant, so the two stay text here, in double quotes, which is how scripts/company.py finds them.
+const RELAY = "https://coconuts-relay.acme.example";
+const RELAY_SOCKET = "wss://coconuts-relay.acme.example";
 const SAVED = 'coconut-pairing';
 // The phone's routing key and X25519 key for notifications through the relay, and its last route (push.ts).
 const PUSH = 'coconut-push';
@@ -58,7 +62,7 @@ const GITHUB_SITE = 'https://github.com';
 const GITHUB_API = 'https://api.github.com';
 const GITHUB_APP = 'Ov23li9HznTMcjssdGdq';
 export const grants = [
-  `net.fetch ${RELAY}`, 'net.websocket wss://coconut-push.gumroad.workers.dev', `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
+  `net.fetch ${RELAY}`, `net.websocket ${RELAY_SOCKET}`, `secret.keep ${SAVED}`, `secret.keep ${PUSH}`,
   `secret.keep ${INBOX_COUNT}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
   // A pasted picture is a `doc:` file of this launch (pastePhotos). A binary built before this grant cannot take an update that has it.
   'fs.read doc:/',
@@ -4074,7 +4078,7 @@ const sources: Sources = {
     tunnelKey = '';
     // A socket that hears nothing for 90 seconds ends (`exactIdleTimeout`): one that never opened, or one that died
     // with no close event while the phone slept or lost its network, gave no task a reason to connect again.
-    return fetch(`wss://coconut-push.gumroad.workers.dev/v1/tunnels/${entry.plan.route}/client?ticket=${entry.ticket}`, {
+    return fetch(`${RELAY_SOCKET}/v1/tunnels/${entry.plan.route}/client?ticket=${entry.ticket}`, {
       exactIdleTimeout: 2 * LONG_POLL,
       exactStream(event: StreamEvent, socket?: StreamSocket): Sock {
         if (socket) c.socket = socket;

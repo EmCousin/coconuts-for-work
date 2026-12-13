@@ -10,6 +10,7 @@ stream depend on each value, so this script compares what the company file resol
 
   exact/app.json      byte for byte: the id of the Exact Mac app, and the id of the iPhone app as the old
                       scripts/exact-own-id.sh wrote it (both scripts run, with a stand-in for Exact)
+  exact/app.ts        the relay that the app calls and that its grants name
   */wrangler.toml     the parsed configuration of each Worker, except the two new variables of the links Worker,
                       which must equal what its script had as text
   the links Worker    each page and the associated domains file, byte for byte, from both versions of the script
@@ -86,11 +87,11 @@ def run_wrapper(folder: Path, environment: dict) -> bytes:
     """Run scripts/exact-own-id.sh of `folder` with the stand-in for Exact. Return the app.json that Exact would read."""
     (folder / 'exact/exact.mjs').write_text(STAND_IN)
     output = folder / 'seen.json'
-    before = (folder / 'exact/app.json').read_bytes()
+    before = {path: path.read_bytes() for path in (folder / 'exact').iterdir() if path.name != 'exact.mjs'}
     subprocess.run(['sh', str(folder / 'scripts/exact-own-id.sh'), 'ios'], check=True, capture_output=True,
                    env={**os.environ, **environment, 'PROOF_OUTPUT': str(output)})
-    if (folder / 'exact/app.json').read_bytes() != before:
-        raise Different(f'{folder}: the script did not put app.json back.')
+    if {path: path.read_bytes() for path in (folder / 'exact').iterdir() if path.name != 'exact.mjs'} != before:
+        raise Different(f'{folder}: the script did not put the files of exact/ back.')
     return output.read_bytes()
 
 
@@ -104,14 +105,33 @@ def app_json(ref: str, company: dict, source: Path, scratch: Path) -> None:
         (folder / 'exact').mkdir()
     (before / 'scripts/exact-own-id.sh').write_bytes(old(ref, 'scripts/exact-own-id.sh'))
     (before / 'exact/app.json').write_bytes(old(ref, 'exact/app.json'))
-    for name in ('scripts/exact-own-id.sh', 'scripts/company.py', 'exact/app.json', 'company.example.json',
-                 'company.schema.json'):
+    for name in ('scripts/exact-own-id.sh', 'scripts/company.py', 'company.example.json', 'company.schema.json',
+                 *(name for name in companies.FILES if name.startswith('exact/'))):
         shutil.copy2(ROOT / name, after / name)
     clean = {key: '' for key in ('COCONUT_EXACT_BUNDLE_ID', 'COCONUT_EXACT_VARIANT', 'GITHUB_ACTIONS')}
     same('exact/app.json, the id of the iPhone app, as each exact-own-id.sh writes it (bytes)',
          run_wrapper(before, {**clean, 'COCONUT_EXACT_BUNDLE_ID': now['phone_id']}),
          run_wrapper(after, {**clean, 'COCONUT_EXACT_VARIANT': 'phone', companies.ENVIRONMENT: str(source),
                              'GITHUB_ACTIONS': 'true'}))
+
+
+def app_ts(ref: str, company: dict) -> None:
+    """The relay of the Exact app: the address that app.ts had as text, in its requests and in its grants. A grant
+    that differs is a new binary, which takes no update of an installed app. Then the whole file: what a build of the
+    company reads is the committed file with only those two addresses changed."""
+    before, committed = old(ref, 'exact/app.ts').decode(), (ROOT / 'exact/app.ts').read_text()
+    now = companies.render_file('exact/app.ts', company)
+    relay = re.search(r'^const RELAY = "([^"]+)";$', now, re.M).group(1)
+    socket = re.search(r'^const RELAY_SOCKET = "([^"]+)";$', now, re.M).group(1)
+    same('exact/app.ts, the relay', re.search(r"^const RELAY = '([^']+)';$", before, re.M).group(1), relay)
+    same('exact/app.ts, the address of each socket', sorted(set(re.findall(r'wss://[A-Za-z0-9.-]+', before))), [socket])
+    same('exact/app.ts, the grant of the socket',
+         re.search(r"`net\.fetch \$\{RELAY\}`, 'net\.websocket ([^']+)'", before).group(1), socket)
+    same('exact/app.ts, the grants name the two constants', '`net.fetch ${RELAY}`, `net.websocket ${RELAY_SOCKET}`, ' in now, True)
+    same('exact/app.ts, each address of the relay is one of the two constants',
+         sorted(set(re.findall(r'(?:https|wss)://[A-Za-z0-9.-]+', now)) - set(re.findall(r'(?:https|wss)://[A-Za-z0-9.-]+', before))), [])
+    changed = [(a, b) for a, b in zip(committed.splitlines(), now.splitlines(), strict=True) if a != b]
+    same('exact/app.ts, the lines that a build of the company changes', len(changed), 2)
 
 
 def workers(ref: str, company: dict) -> tuple[dict, dict]:
@@ -168,6 +188,7 @@ def main(arguments: list[str]) -> int:
         company, source = companies.load(release=True), companies.source().resolve()
         with tempfile.TemporaryDirectory() as scratch:
             app_json(options.against, company, source, Path(scratch))
+            app_ts(options.against, company)
             variables = workers(options.against, company)
             pages(options.against, company, variables, Path(scratch))
             workflows(options.against, company)

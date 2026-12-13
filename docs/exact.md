@@ -1261,7 +1261,8 @@ A build installed by cable is signed by your own Apple team, so it needs a bundl
 only from `app.json` and has no setting for it (a variant only adds a suffix to the id). `app.json` holds the id of
 the example company. `scripts/exact-own-id.sh` puts the values of your company ([company.md](company.md)) in their
 place, or the id of `COCONUT_EXACT_BUNDLE_ID` when you set it, runs `bun exact.mjs` with your arguments, and puts
-`app.json` back after the build, also after a failure or Ctrl-C.
+`app.json` back after the build, also after a failure or Ctrl-C. It does the same with the relay in `app.ts`: without
+a company file the build names the relay of the example company, which does not exist, and cannot pair.
 
 1. In the Apple Developer portal of your team, register an App ID such as `com.example.coconut` with Push
    Notifications and App Attest. The app's grants need both, and a team wildcard profile allows neither.
@@ -1270,8 +1271,11 @@ place, or the id of `COCONUT_EXACT_BUNDLE_ID` when you set it, runs `bun exact.m
 4. From the repository root, run:
    `COCONUT_EXACT_BUNDLE_ID=com.example.coconut DEVELOPMENT_TEAM=<team id> sh scripts/exact-own-id.sh ios --device --phone "<phone name>" --extensions none --run`.
 
-Do not commit while the build runs: `app.json` holds your id until it ends. A killed shell (`kill -9`) cannot put the
-file back; then run `git checkout exact/app.json`.
+Do not commit while the build runs: `app.json` holds your id until it ends, and `app.ts` the relay of your company
+file. A killed shell (`kill -9`) cannot put the files back; then run `git checkout exact/app.json exact/app.ts`.
+
+The app pairs with a Mac through one relay, and both must name the same one. To pair your build with a Mac of an
+existing deployment, your company file needs the `relay.url` of that deployment: ask who runs it.
 
 What follows the id, and what does not:
 

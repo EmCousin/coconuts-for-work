@@ -18,7 +18,7 @@ every other byte.
     company.py get <name> [--variant phone] print one value of values()
     company.py github-env                   the values that a workflow needs, as lines for $GITHUB_ENV
     company.py render <file>                write a wrangler.toml of FILES as wrangler.company.toml next to it
-    company.py exact -- <command...>        run a command with exact/app.json of the company, then put the file back
+    company.py exact -- <command...>        run a command with the files of exact/ of the company, then put them back
 """
 from __future__ import annotations
 
@@ -41,6 +41,8 @@ BUNDLE_ID = re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+')
 # a whole quoted string of the file.
 FILES = {
     'exact/app.json': ('app_json_id', 'exact_public_key'),
+    # The relay of the app, which is in its grants. Exact takes only a literal there.
+    'exact/app.ts': ('relay_url', 'relay_socket'),
     'links/wrangler.toml': ('links_worker', 'cloudflare_account_id', 'links_route', 'links_zone', 'phone_id', 'mac_id',
                             'apple_team_id', 'relay_worker', 'links_host', 'download_url'),
     'relay/wrangler.toml': ('relay_worker', 'cloudflare_account_id', 'pages_route', 'pages_domain', 'phone_id',
@@ -134,6 +136,7 @@ def values(company: dict, variant: str = 'exact') -> dict[str, str]:
         'app_ids': f'{ids["phone"]},{ids["exact"]}',
         'cloudflare_account_id': company['cloudflare_account_id'],
         'relay_url': relay['url'],
+        'relay_socket': 'wss:' + relay['url'][len('https:'):],
         'relay_worker': relay['worker'],
         'pages_domain': relay['public_pages_domain'],
         'pages_route': f'*.{relay["public_pages_domain"]}/*',
@@ -171,7 +174,7 @@ def render(name: str, text: str, company: dict, variant: str = 'exact', example:
     result = re.sub('|'.join(re.escape(quoted) for quoted in swaps), lambda match: swaps[match.group(0)], text)
     if new != old:
         # A comment may name the example company. What the tool reads may not, unless the company has that value too.
-        read_by_tool = '\n'.join(line for line in result.splitlines() if not line.lstrip().startswith('#'))
+        read_by_tool = '\n'.join(line for line in result.splitlines() if not line.lstrip().startswith(('#', '//')))
         kept = set(_leaves(company)) | set(new.values())
         for leaf in sorted(set(_leaves(example)) | set(old.values())):
             if leaf not in kept and leaf in read_by_tool:
@@ -195,16 +198,17 @@ def write_wrangler(name: str, company: dict) -> Path:
 
 
 def with_app_json(command: list[str], company: dict, variant: str, own_id: str | None = None) -> int:
-    """Run `command` while exact/app.json holds the values of the company, and put the committed file back after it,
-    also after a failure or a signal. Exact reads the id and the update key only from app.json. `own_id` is a bundle
-    id for a build signed by another Apple team (docs/exact.md, "Build for your own phone")."""
-    path = ROOT / 'exact/app.json'
-    saved = path.read_bytes()
+    """Run `command` while the files of exact/ hold the values of the company, and put the committed files back after
+    it, also after a failure or a signal. Exact reads the id and the update key only from app.json, and the relay
+    only as text of app.ts. `own_id` is a bundle id for a build signed by another Apple team (docs/exact.md,
+    "Build for your own phone")."""
     if own_id is not None:
         if not BUNDLE_ID.fullmatch(own_id):
             raise CompanyError(f'Not a bundle id: {own_id}')
         company = {**company, 'bundle_ids': {**company['bundle_ids'], variant: own_id}}
-    text = render('exact/app.json', saved.decode('utf-8'), company, variant)
+    saved = {ROOT / name: (ROOT / name).read_bytes() for name in FILES if name.startswith('exact/')}
+    texts = {path: render(path.relative_to(ROOT).as_posix(), content.decode('utf-8'), company, variant)
+             for path, content in saved.items()}
 
     def stop(number, frame):
         raise KeyboardInterrupt
@@ -212,12 +216,14 @@ def with_app_json(command: list[str], company: dict, variant: str, own_id: str |
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, stop)
     try:
-        path.write_bytes(text.encode('utf-8'))
+        for path, text in texts.items():
+            path.write_bytes(text.encode('utf-8'))
         return subprocess.run(command).returncode
     except KeyboardInterrupt:
         return 130
     finally:
-        path.write_bytes(saved)
+        for path, content in saved.items():
+            path.write_bytes(content)
 
 
 def check(release: bool) -> str:
@@ -228,7 +234,7 @@ def check(release: bool) -> str:
     path = source()
     company = load(release=release)
     for name in FILES:
-        for variant in ('exact', 'phone') if name == 'exact/app.json' else ('exact',):
+        for variant in ('exact', 'phone') if name.startswith('exact/') else ('exact',):
             render_file(name, company, variant)
     if is_example(path):
         return 'The company is the example of company.example.json. A release needs a company.json (docs/company.md).'

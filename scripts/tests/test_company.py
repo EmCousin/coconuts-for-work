@@ -133,8 +133,10 @@ class Render(unittest.TestCase):
     def test_no_value_of_the_example_company_is_left_in_what_a_tool_reads(self):
         for name in company.FILES:
             rendered = company.render_file(name, other())
-            read_by_tool = '\n'.join(line for line in rendered.splitlines() if not line.lstrip().startswith('#'))
-            self.assertNotRegex(read_by_tool.lower(), r'acme|a1b2c3d4e5|0{32}', name)
+            read_by_tool = '\n'.join(line for line in rendered.splitlines() if not line.lstrip().startswith(('#', '//')))
+            # The fixture of the app has a space with the name Acme, which is no value of a company.
+            left = r'acme\.example' if name == 'exact/app.ts' else r'acme|a1b2c3d4e5|0{32}'
+            self.assertNotRegex(read_by_tool.lower(), left, name)
 
     def test_a_value_that_is_not_in_files_fails_the_render(self):
         text = (ROOT / 'updates/wrangler.toml').read_text() + '\n[vars]\nMAC_BUNDLE_ID = "com.acme.coconuts.mac"\n'
@@ -231,6 +233,15 @@ class Commands(unittest.TestCase):
         self.assertEqual(self.seen(COCONUT_EXACT_VARIANT='phone')[0], 'org.globex.work')
         self.assertEqual(self.seen(COCONUT_EXACT_BUNDLE_ID='com.example.mine')[0], 'com.example.mine')
         self.assertEqual(self.seen(COCONUT_EXACT_BUNDLE_ID='not an id')[1].returncode, 1)
+
+    def test_exact_gives_the_app_the_relay_of_the_company_and_puts_the_file_back(self):
+        app = self.root / 'exact/app.ts'
+        before = app.read_bytes()
+        show = f'import re; print(re.findall(r\'^const RELAY\\w* = "(.+)";$\', open({str(app)!r}).read(), re.M))'
+        result = self.run_tool('exact', '--', sys.executable, '-c', show)
+        self.assertEqual(result.stdout.strip(), "['https://relay.globex.example', 'wss://relay.globex.example']")
+        self.assertEqual(app.read_bytes(), before)
+        self.assertIn(b'const RELAY = "https://coconuts-relay.acme.example";', before)
 
     def test_exact_gives_the_status_of_the_command_and_puts_the_file_back_after_a_failure(self):
         before = self.app.read_bytes()

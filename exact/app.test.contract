@@ -2064,7 +2064,7 @@ test "the pairing screen scans the QR code of a link, and Cancel stops the camer
 // The cell copies the whole sentence an agent can act on, not the bare command, and Share gives the same sentence to the
 // system sheet. Both need a code, which the relay makes here.
 test "the pairing screen copies and shares the sentence that pairs this iPhone"
-  answer fetch "https://coconut-push.gumroad.workers.dev/v1/rendezvous/" method PUT with 201
+  answer fetch "https://coconuts-relay.acme.example/v1/rendezvous/" method PUT with 201
   expect tree has "pair-code"
   clock settle
   expect tree has "pair-prompt-row"

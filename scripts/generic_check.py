@@ -36,7 +36,7 @@ ALLOWED = (
     ('service-host', r'[\w-]+\.gumroad\.workers\.dev',
      'The hosts of the relay and of the updates, where a file does not read the company file yet.',
      ('README.md', 'backend/coconut/push_relay.py', 'docs/install-and-update.md', 'docs/review-instance.md',
-      'exact/app.test.contract', 'exact/app.ts', 'mac/README.md', 'review/desk.example.json', 'scripts/appstore.py',
+      'mac/README.md', 'review/desk.example.json', 'scripts/appstore.py',
       'scripts/mac_app.py', 'scripts/review_desk.py', 'scripts/tunnel.py', 'skills/coconut/references/pairing.md',
       'updates/README.md', 'updates/install.sh')),
     ('domain', r'(?:[\w-]+\.)*gumroad\.com',

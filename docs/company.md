@@ -60,11 +60,12 @@ byte. It fails when a value of the example company is left in what the tool read
 
 | File | How to build with your company |
 |---|---|
-| `exact/app.json` | `sh scripts/exact-own-id.sh <arguments of bun exact.mjs>`. It changes the file for the command and puts it back. `COCONUT_EXACT_VARIANT=phone` builds the iPhone app of the store. |
+| `exact/app.json`, `exact/app.ts` | `sh scripts/exact-own-id.sh <arguments of bun exact.mjs>`. It changes the files for the command and puts them back. `app.json` has the bundle id and the update key, and `app.ts` has the relay in two constants, because Exact takes only a literal in a grant. `COCONUT_EXACT_VARIANT=phone` builds the iPhone app of the store. |
 | `links/wrangler.toml`, `relay/wrangler.toml` | `npm run deploy` in the folder. It writes `wrangler.company.toml` and deploys that file. |
 | `updates/wrangler.toml` | The workflow "Mac release" renders and deploys it. |
 
-A plain `bun exact.mjs` builds the example company, which is right for the tests and the web build. A plain
+A plain `bun exact.mjs` builds the example company, which is right for the tests and the web build. Such an app
+cannot pair: the relay of the example company does not exist. A plain
 `wrangler deploy` reads the example company, which names an account that does not exist, and fails.
 
 A Worker gets its values as variables of its `wrangler.toml` (`env.LINKS_HOST`). A workflow gets `COMPANY_PUBLISHER`,
