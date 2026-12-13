@@ -25,6 +25,7 @@ import { showNotification } from '@exact/notifications';
 import { openNotification } from './push-envelope.ts';
 import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
+import { LAYOUT_ID, lineOf, pageTabsOf, spaceLayoutsOf, wordsOf, type SpaceLayouts } from './space-layouts.ts';
 import { dropRoute, pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushEnvironment, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, parseSetup, relayTicket, text, toBase64Url, utf8,
@@ -94,6 +95,7 @@ type Notify = Result<'loadNotify'>;
 type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Layout = Result<'loadArrangement'>;
+type SpaceSettings = Result<'loadSpaceSettings'>;
 type Found = Result<'findMessages'>;
 type Pull = Result<'loadPull'>;
 type Snippet = Found['messages'][number]['runs'];
@@ -1618,7 +1620,7 @@ const dropPushRoute = (store: Store): Promise<void> => dropRoute({ relay: RELAY,
 // A phone that is no longer paired keeps nothing of the Mac: not its keys, its state, its cache or its models.
 const forget = (store: Store, storage: Storage): void => {
   pairing = null;
-  [rawFile, lastArranged, spaceTabs] = [null, null, undefined];
+  [rawFile, lastArranged] = [null, null];
   liveState = undefined;
   macNotify = undefined;
   macSchedule = null;
@@ -1855,6 +1857,12 @@ const write = async (method: string, path: string, body: unknown, key?: string):
   if (reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(failureOf(reply)), { status: reply.status, code: codeOf(reply), from });
   return reply.body.length > 0 ? JSON.parse(text(reply.body)) : {};
 };
+
+// Whether the Mac refused a route because it does not know it, as a Mac from before the route does: 404 or 405, or its
+// refusal of each unknown route of a phone (503 with the code `team_only`).
+const oldMac = (error: unknown): boolean => !cut(error) && ([404, 405].includes((error as { status?: number }).status ?? 0) || (error as { code?: string }).code === 'team_only');
+// The switches of a space (backend/coconut/space_settings.py).
+const SPACE_FEATURES = ['ai_spend', 'group_chats', 'chat_costs'];
 
 // Whether a write failed with no reply of the Mac: the connection ended, was refused or never opened, or the Mac did not
 // answer in time. A refusal of the Mac has a `status`. This is the one place that tells the two apart.
@@ -2952,37 +2960,32 @@ const sharesOf = (d: LvDocument): FoundPage['shares'] => {
 // MARK: The layout
 
 // The person's layout (skills/coconut/references/layout.md): one file on the Mac, `layout.json` (`arrangement.json`
-// before) in the folder of the Coconut agent, read with GET /v1/arrangement and written whole with PUT; the routes keep
-// the old word. The app reads `text`, a step of the text size that a sentence set, and `oneBar`, the layout with no tab
-// bar, which counts only in a file of `version` 2: an older file (tabs, a preset, a `oneBar` from before 2026-12-04)
-// shows the tab bar and keeps its text size. It also reads `colors`, the color that the person gave a chat (Color in
-// the "..." of the chat): an object from the id of a chat to the name of a color; a name that the app does not know
-// shows no color and stays in the Mac's file. The app keeps the other fields of the Mac's file as they are. The
-// fixture, a space without `layout` and a Mac without the route keep the layout on the phone.
-// `tabs` is the member's own list of page tabs: each `{name, symbol, key}`, in order. It counts only when every entry has
-// a name and a key, so the `tabs` of an older file (with `blocks` and no `key`) does nothing. A space's file
-// (`space` of the answer of a phone member) gives the tabs of a member whose file has no such field.
-interface Tab { name: string; symbol: string; key: string }
-interface RawArrangement { version?: number; oneBar?: boolean; text?: string; tabs?: Tab[]; colors?: Record<string, string> }
+// before) in the folder of the member, read with GET /v1/arrangement and written whole with PUT; the routes keep
+// the old word. The app reads `text`, a step of the text size that a sentence set, and `layout`, the ID of the layout
+// of the space that the member chose (space-layouts.ts): the space sets the tabs and the one bar, and the member only
+// chooses among its layouts (the owner, 2026-12-13). It also reads `colors`, the color that the person gave a chat
+// (Color in the "..." of the chat): an object from the id of a chat to the name of a color; a name that the app does
+// not know shows no color and stays in the Mac's file. The app keeps the other fields of the Mac's file as they are.
+// The fixture and a Mac without the route keep the layout on the phone.
+// `tabs` and `oneBar` are the member's own tabs and one bar of before the layouts. The app changes neither and reads
+// no own `tabs`; they stay in the file as they are, because the Mac refuses a file that changes them. `oneBar` of a
+// file of `version` 2 still says the one bar where no `layout` is chosen: on a Mac of before the layouts, and in a
+// space that has a layout "one-bar" (the service finds that one).
+interface RawArrangement { version?: number; oneBar?: boolean; text?: string; layout?: string; tabs?: { name: string; symbol: string; key: string }[]; colors?: Record<string, string> }
 // The names of the colors of a chat (`colorNames` of parts.contract).
 const CHAT_COLORS = ['yellow', 'green', 'teal', 'blue'];
 const VERSION = 2;
 const filed = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
-// The lines of the bar join the fields with a tab character, so a name and a symbol keep none.
-const tabsOf = (value: unknown): Tab[] | undefined => {
-  const tabs = Array.isArray(value) ? value.filter(filed) as Record<string, unknown>[] : [];
-  if (!Array.isArray(value) || tabs.length !== value.length || tabs.some((t) => typeof t.name !== 'string' || t.name.trim() === '' || typeof t.key !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(t.key))) return undefined;
-  return tabs.map((t) => ({ name: String(t.name).trim().replace(/\s+/g, ' '), symbol: typeof t.symbol === 'string' ? t.symbol.replace(/\s+/g, '') : '', key: String(t.key) }));
-};
 const arrangementOf = (value: unknown): RawArrangement => {
-  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown; tabs?: unknown; colors?: unknown }) : {};
+  const v = filed(value) ? (value as { version?: unknown; oneBar?: unknown; text?: unknown; layout?: unknown; tabs?: unknown; colors?: unknown }) : {};
   const text = String(v.text);
-  const tabs = tabsOf(v.tabs);
+  const tabs = pageTabsOf(v.tabs)?.map(({ name, symbol, key }) => ({ name, symbol, key }));
   const colors = Object.entries(filed(v.colors) ? (v.colors as Record<string, unknown>) : {})
     .filter(([id, color]) => id !== '' && typeof color === 'string' && CHAT_COLORS.includes(color)) as [string, string][];
   return {
     ...(v.version === VERSION && v.oneBar === true ? { version: VERSION, oneBar: true } : {}),
     ...(TEXT_STEPS.includes(text) && text !== 'normal' ? { text } : {}),
+    ...(typeof v.layout === 'string' && LAYOUT_ID.test(v.layout) ? { layout: v.layout } : {}),
     ...(tabs ? { tabs } : {}),
     ...(colors.length > 0 ? { colors: Object.fromEntries(colors) } : {}),
   };
@@ -2994,27 +2997,26 @@ const parsedOf = (json: string): RawArrangement => {
     return {};
   }
 };
-// The layout as the view reads it: the text size, the one bar, the colors of the chats, the file as JSON (the phone
-// keeps it), and the first three page tabs, the member's own before the space's, as lines (`read`: they come from a read
-// of the Mac).
-const layoutOf = (a: RawArrangement, space: Tab[] | undefined = undefined, read = false): Layout => ({
-  textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium',
-  oneBar: a.oneBar === true,
-  colors: Object.entries(a.colors ?? {}).map(([id, color]) => ({ id, color })),
-  json: JSON.stringify(a),
-  read,
-  tabs: (a.tabs ?? space ?? []).filter((t, i, all) => all.findIndex((o) => o.key === t.key) === i).slice(0, 3).map((t) => [t.name, t.symbol, t.key].join('\t')),
-});
-// The `tabs` of the space's file of the last read, as the file has them, which a change of a tab starts from when the
-// member has none. tabsOf reads them for the bar.
-let spaceTabs: unknown;
-// The old app showed its three fixed tabs even when the Mac returned null. A new Mac sends [] while setup waits.
-const spaceTabsOf = (space: unknown): unknown => {
-  const tabs = filed(space) ? (space as { tabs?: unknown }).tabs : undefined;
-  return tabsOf(tabs) ? tabs : starterLayout.tabs;
+// The layout as the view reads it: the text size, the colors of the chats, the file as JSON (the phone keeps it), and
+// what the space gives (`space`, of a read of the Mac or of the fixture): the layouts, the ID of the member's and of the
+// default, and of the member's layout the one bar or the tabs of the bar as lines. `read`: they come from such a read.
+// With no `space` (the phone's copy alone) the bar is not known here, and the view shows the bar that it kept.
+const layoutOf = (a: RawArrangement, space: SpaceLayouts | undefined = undefined, read = false): Layout => {
+  const mine = space?.layouts.find((l) => l.id === space.layout);
+  return {
+    textSize: TEXT_SIZES[a.text ?? 'normal'] ?? 'medium',
+    oneBar: mine ? mine.oneBar : a.version === VERSION && a.oneBar === true,
+    colors: Object.entries(a.colors ?? {}).map(([id, color]) => ({ id, color })),
+    json: JSON.stringify(a),
+    read,
+    tabs: (mine?.tabs ?? []).map(lineOf),
+    layouts: (space?.layouts ?? []).map((l) => ({ id: l.id, name: l.name, oneBar: l.oneBar, words: wordsOf(l), tabs: l.tabs.map(lineOf) })),
+    mine: space?.layout ?? '',
+    defaultId: space?.default ?? '',
+  };
 };
-// The fixture's space file: three page tabs.
-const fixtureTabs = (fixtureSpace as { layout?: { tabs?: unknown } }).layout?.tabs;
+// The fixture's space file: its layouts (team-preview.json).
+const fixtureLayout = (fixtureSpace as { layout?: unknown }).layout;
 
 // MARK: The one call of the one bar
 
@@ -3085,11 +3087,10 @@ const readRaw = async (): Promise<string> => {
   try {
     const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
     if (reply.status !== 200) return silent;
-    const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown; space?: unknown };
+    const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
     if (pairing !== owner) return silent;
     if (typeof body.error === 'string') return `your Mac could not read its layout file (${body.error})`;
     rawFile = filed(body.arrangement) ? (body.arrangement as Record<string, unknown>) : null;
-    spaceTabs = spaceTabsOf(body.space);
     return '';
   } catch {
     return silent;
@@ -4219,7 +4220,7 @@ const sources: Sources = {
     }
   },
 
-  loadHome: ([live, _version, chosenMain, zero]): Home => {
+  loadHome: ([live, _version, chosenMain, groupsOff, zero]): Home => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
@@ -4245,7 +4246,8 @@ const sources: Sources = {
       spaceFiles: spaceAgents.length > 0 ? fileLimit(spaceAgents[0].id, 'direct', live) : 0,
       spaceName: live ? macSpace : s.spaceName,
       // The members that the person can put into a group chat, and whether the Mac has group chats at all.
-      groups: live ? liveSpaces.some((t) => t.people !== undefined) : true,
+      // A space that turned group chats off has none: no New chat, and no group chat in the lists.
+      groups: !groupsOff && (live ? liveSpaces.some((t) => t.people !== undefined) : true),
       groupPeople: (live ? liveSpaces.find((t) => t.people !== undefined)?.people ?? [] : fixtureSpace.people.map((name) => ({ member: name.toLowerCase(), name }))).map((p) => ({ id: p.member, name: p.name })),
       mac: live ? pairing?.macName ?? 'your Mac' : '',
       // A space has no main agent to choose (`main_agent` of `has` is false): only the fixture shows the choice.
@@ -4253,7 +4255,7 @@ const sources: Sources = {
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
       // A direct chat shows once it holds a message.
-      chats: Array.from(s.chats.values()).filter((c) => !c.archived && (c.kind !== 'direct' || c.messages.length > 0 || c.group !== undefined)).map((c) => rowOf(s, c, at))
+      chats: Array.from(s.chats.values()).filter((c) => !c.archived && !(groupsOff && c.group !== undefined) && (c.kind !== 'direct' || c.messages.length > 0 || c.group !== undefined)).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       // A chat that an earlier version of the app closed by itself (`selfClosed`) is no chat that the person deleted:
@@ -4301,8 +4303,9 @@ const sources: Sources = {
       const answer = (await write('GET', `/v1/team/rooms/${encodeURIComponent(room)}/spend?range=${encodeURIComponent(range)}&tz=${Math.round(offset)}`, new Uint8Array())) as LvSpend;
       return Array.isArray(answer.buckets) && answer.total ? spendView(answer, ensure(), room) : { ...spendNone, state: 'error', range, error: 'Your Mac gave an answer that this app cannot read.' };
     } catch (error) {
-      // A Mac from before this route does not know it: 404 with no room named, or the refusal of a Mac with a person.
-      if (!cut(error) && [404, 405].includes((error as { status?: number }).status ?? 0)) {
+      // A Mac from before this route does not know it: 404 with no room named, or its refusal of a route that it does
+      // not know (503 with the code `team_only`). A space that turned the AI spend off answers 404 too.
+      if (oldMac(error)) {
         spendOff = true;
         return { ...spendNone, state: 'off', range };
       }
@@ -5437,14 +5440,38 @@ const sources: Sources = {
     return { json: lastArranged, error: '' };
   },
 
+  // The settings of the space, from the Mac of the space: the parts of the app that it turned off. A Mac from before
+  // the route refuses it: none is off, as the app was. The fixture and a read that fails give no answer, so the view
+  // keeps what the phone has. A part that is on is asked again, also after this Mac answered that it has none.
+  loadSpaceSettings: async ([live, _round]): Promise<SpaceSettings> => {
+    useLive = live;
+    const none: SpaceSettings = { loaded: false, off: [] };
+    if (!live) return none;
+    try {
+      let room = liveSpaces[0]?.space ?? spaceRows.find((r) => r.state === 'active')?.room ?? '';
+      if (room === '') room = ((await write('GET', '/v1/team/rooms', new Uint8Array())) as { rooms?: { room: string; state: string }[] }).rooms?.find((r) => r.state === 'active')?.room ?? '';
+      if (room === '') return none;
+      const answer = (await write('GET', `/v1/team/rooms/${encodeURIComponent(room)}/settings`, new Uint8Array())) as { settings?: { features?: unknown } };
+      const settings = filed(answer) && filed(answer.settings) ? answer.settings : undefined;
+      if (settings === undefined) return none;
+      const features = filed(settings.features) ? (settings.features as Record<string, unknown>) : {};
+      const off = SPACE_FEATURES.filter((f) => features[f] === false);
+      if (!off.includes('ai_spend')) spendOff = false;
+      if (!off.includes('chat_costs')) usageOff = false;
+      return { loaded: true, off };
+    } catch (error) {
+      return oldMac(error) ? { loaded: true, off: [] } : none;
+    }
+  },
+
   // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The fixture, a
   // read that fails and a file that the Mac cannot read keep the phone's copy.
   loadArrangement: async ([live, _round, local]): Promise<Layout> => {
     useLive = live;
     const kept = (): Layout => layoutOf(parsedOf(local));
     if (!live) {
-      spaceTabs = fixtureTabs;
-      return layoutOf(parsedOf(local), tabsOf(fixtureTabs), true);
+      const own = parsedOf(local);
+      return layoutOf(own, spaceLayoutsOf(fixtureLayout, own, starterLayout.tabs), true);
     }
     const owner = pairing;
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
@@ -5460,27 +5487,27 @@ const sources: Sources = {
       lastArranged = null;
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
-      spaceTabs = spaceTabsOf(body.space);
-      // A Mac with no file yet keeps the phone's text size, and no tabs of the copy; the next change writes the file.
-      const { tabs: _tabs, ...mine } = parsedOf(local);
-      if (file === null && mine.text) return layoutOf(mine, tabsOf(spaceTabs), true);
-      return layoutOf(arrangementOf(file), tabsOf(spaceTabs), true);
+      const own = arrangementOf(file);
+      const space = spaceLayoutsOf(body.space, own, starterLayout.tabs);
+      // A Mac with no file yet keeps the phone's text size, and no tabs and no choice of a layout of the copy; the next
+      // change writes the file.
+      const { tabs: _tabs, layout: _layout, ...mine } = parsedOf(local);
+      if (file === null && mine.text) return layoutOf(mine, space, true);
+      return layoutOf(own, space, true);
     } catch {
       return kept();
     }
   },
 
-  // One bar on or off (the switch of Settings, and Show the tab bar of the bar's plus): one field changed in the Mac's
-  // file as it is now, which becomes version 2. The answer is the new file, which the phone keeps too.
-  setOneBar: async ([on, json, live]) => {
+  // The layout of the space that the member chose in Settings: `layout` of the Mac's file as it is now (live: only the
+  // fresh read), with each other field as the file has it, also the own `tabs` and `oneBar` of before the layouts,
+  // which the Mac lets no phone change. The answer is the new file, which the phone keeps too. The fixture keeps no file
+  // of a Mac: it starts from the phone's copy.
+  setLayout: async ([id, json, live]) => {
     const base = lastArranged ?? json;
     const unread = live ? await readRaw() : '';
     if (unread !== '') return { json: base, error: `The layout did not change: ${unread}` };
-    const { version: _version, oneBar: _oneBar, ...rest } = rawFile ? arrangementOf(rawFile) : parsedOf(base);
-    const now: RawArrangement = on ? { version: VERSION, oneBar: true, ...rest } : rest;
-    // The fixture keeps no file of a Mac: it starts from the phone's copy, as setTab does.
-    const { oneBar: _old, ...others } = rawFile ?? (live ? {} : parsedOf(base));
-    const file = { ...others, version: VERSION, ...(on ? { oneBar: true } : {}) };
+    const file: Record<string, unknown> = { ...(rawFile ?? (live ? {} : parsedOf(base))), layout: id };
     if (live) {
       try {
         await write('PUT', '/v1/arrangement', { arrangement: file, previous: rawFile });
@@ -5490,7 +5517,7 @@ const sources: Sources = {
     }
     rawFile = file;
     undoField = null;
-    lastArranged = JSON.stringify(now);
+    lastArranged = JSON.stringify(arrangementOf(file));
     return { json: lastArranged, error: '' };
   },
 
@@ -5517,34 +5544,6 @@ const sources: Sources = {
     }
     rawFile = file;
     lastArranged = JSON.stringify(arrangementOf({ ...current, colors }));
-    return { json: lastArranged, error: '' };
-  },
-
-  // Add to tab bar and Remove from tab bar of a page, and Remove this tab of a tab whose page is missing: the member's
-  // own `tabs` with the page of `key` last (its title as the name, no symbol: the document symbol), or without it,
-  // written into the Mac's file as it is now (live: only the fresh read). A member with no own `tabs` starts from the
-  // space's. The other entries stay as the file has them, with every field.
-  setTab: async ([key, title, add, json, live]) => {
-    const base = lastArranged ?? json;
-    const fault = add ? 'The tab was not added' : 'The tab did not go';
-    const unread = live ? await readRaw() : '';
-    if (unread !== '') return { json: base, error: `${fault}: ${unread}` };
-    const now: Record<string, unknown> = rawFile ?? (live ? {} : { ...parsedOf(base) });
-    const from = tabsOf(now.tabs) ? now.tabs : tabsOf(spaceTabs) ? spaceTabs : [];
-    const rest = (from as Record<string, unknown>[]).filter((t) => t.key !== key);
-    // The bar shows each key once (layoutOf), so the room counts the keys, not the entries.
-    if (add && new Set(rest.map((t) => t.key)).size >= 3) return { json: base, error: 'The tab bar is full. Remove a tab first.' };
-    const tabs = add ? [...rest, { name: title, symbol: '', key }] : rest;
-    const file = { ...now, tabs };
-    if (live) {
-      try {
-        await write('PUT', '/v1/arrangement', { arrangement: file, previous: rawFile });
-      } catch (error) {
-        return { json: base, error: `${fault}: ${failed(error)}` };
-      }
-    }
-    rawFile = file;
-    lastArranged = JSON.stringify(arrangementOf(file));
     return { json: lastArranged, error: '' };
   },
 

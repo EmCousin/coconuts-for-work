@@ -59,6 +59,27 @@ let commands = [
                     leave does and the command for each space, and change nothing. The name after --confirm chooses
                     the space. --space <ID> is necessary only when two spaces of this Mac have the same name. --json
                     prints left as JSON, with space after a leave, and with effects and commands without --confirm.
+          space settings [--space <name or ID>] [--json]
+                    Print what the company shows its people in the space: each layout that a member can choose,
+                    with its tabs in their order or the one bar, the default layout, and each feature, on or off.
+                    --json prints the answer of the service as JSON: room, settings (layouts, default, features)
+                    and defaults.
+          space settings set <setting> <value> [<setting> <value>]... [--space <name or ID>] [--json]
+                    Change settings of the space. The phones of its members follow. A setting is:
+                    layout.<ID> <JSON object>   a new layout, or the layout with this ID as the object says:
+                                                {"name", "oneBar", "tabs"}. A tab is {"kind": "page", "name",
+                                                "symbol", "key"} with the key of a page, or {"kind": "chat",
+                                                "name", "symbol"} for the chats. At most 12 tabs, in any order.
+                    layout.<ID> remove          the layout goes. Its members are on the default.
+                    layouts <ID>,<ID>...        the order of the layouts.
+                    default <ID>                the layout of a member who chose none.
+                    feature.<ai_spend|group_chats|chat_costs> on|off
+                                                the AI spend on Finance, the group chats, and what a reply and
+                                                a chat cost, for the whole space.
+                    The service checks each value, and a refusal changes nothing.
+          space settings reset [--space <name or ID>] [--json]
+                    Put the settings back: each feature on, and the layouts of a space that set none (Default,
+                    with the tabs of the space file, and One bar).
         """, example: "printf '%s\\n' '<the invite link>' | coconuts space join", flags: nil),
     Command(name: "member", text: """
           member [--json]
@@ -829,8 +850,19 @@ let spaceAgentVerbs = ["new": "new-agent", "add": "add-agent", "remove": "remove
 switch typed {
 case "space":
     // `space` has only the forms of a space. The forms of an agent are under `agent`.
-    if let verb = rest.first, !verb.hasPrefix("-"), !["create", "join", "leave"].contains(verb) {
+    if let verb = rest.first, !verb.hasPrefix("-"), !["create", "join", "leave", "settings"].contains(verb) {
         fail("This is not a form of coconuts space. Run coconuts help space.", code: 64)
+    }
+    if rest.first == "settings" {
+        let command: SpaceSettingsCommand
+        do {
+            command = try SpaceSettingsCommand.parse(Array(rest.dropFirst()))
+        } catch {
+            fail(SpaceSettingsCommand.usage.lines.joined(separator: "\n"), code: 64)
+        }
+        guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
+        let tool = TeamTool(transport: BridgeTransport(install: install, timeout: 60))
+        serve { await tool.spaceSettings(command) }
     }
     name = "team"
 case "agent":

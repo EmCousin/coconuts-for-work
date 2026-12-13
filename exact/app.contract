@@ -1,6 +1,8 @@
-// Coconuts on Exact. The app opens on a tab bar: up to three page tabs that the layout names (`tabs` of layout.json, or of
-// the space's file), each the page of the Library with its key that an agent writes, and Chat, the chats; Ask is above the tab bar. One bar
-// (docs/exact.md, One bar) is the other layout, a switch of Settings: Home shows the inbox of the member (its GitHub
+// Coconuts on Exact. The app opens on the layout that the space gives the member (docs/exact.md, The layouts of a
+// space): a tab bar of up to twelve tabs in the order of the layout, each a page of the Library by its key, which an
+// agent writes, or Chat, the chats, where the layout puts it or not there; Ask is above the tab bar. The member chooses
+// among the layouts of the space in Settings. One bar
+// (docs/exact.md, One bar) is a layout with no tab bar: Home shows the inbox of the member (its GitHub
 // issues) and the work in progress; an issue opens as a page of its own; the pins open the pages of the Library, All pages and
 // Recent; and one field at the foot of every screen asks one agent. A chat, a page and a photo
 // open on the stack of the tab that shows. A chat: its messages with Markdown under the day they came, the New line, photos and their viewer,
@@ -13,7 +15,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull from "./shapes.contract"
 use AskBar, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -22,8 +24,10 @@ use attestationStatus, AttestationStatus from "@exact/attestation"
 use getUserMedia, stopTrack, cameraStatus, MediaStream, MediaStreamTrack, CameraStatus, MediaTrackConstraints from "@exact/media-capture"
 use getSupportedFormats, detectedBarcodes, BarcodeFormats, BarcodeScan from "@exact/barcode-detection"
 
-// The tabs. `home` is Home of the one bar, which has no tab bar. slot1, slot2 and slot3 are the page tabs of the layout
-// (`tabLines`), in its order. A route under `home` opens on the stack of the tab that shows.
+// The tabs. `home` is Home of the one bar, which has no tab bar. A layout has at most twelve tabs (MAX_TABS of the
+// service), and slot1 to slot12 are their places in the bar: the tab at place n of the layout (`tabLines`) shows on
+// `slot<n>` when it is a page, and on `chats` when it is Chat, so the slot of Chat's place stays empty. A route under
+// `home` opens on the stack of the tab that shows.
 routes nav
   tab home "/"
     chat "/chat/:id"
@@ -47,11 +51,24 @@ routes nav
   tab slot1 "/tab/1"
   tab slot2 "/tab/2"
   tab slot3 "/tab/3"
+  tab slot4 "/tab/4"
+  tab slot5 "/tab/5"
+  tab slot6 "/tab/6"
+  tab slot7 "/tab/7"
+  tab slot8 "/tab/8"
+  tab slot9 "/tab/9"
+  tab slot10 "/tab/10"
+  tab slot11 "/tab/11"
+  tab slot12 "/tab/12"
   tab chats "/chats"
 
-// A page tab of the layout is one line, its name, symbol and page key apart by a tab (Layout.tabs). `slotOf` is the line
-// of a slot route, or empty when the layout has no tab there; `tabPart` is one part of a line (0 name, 1 symbol, 2 key).
-fn slotOf(lines: string[], tab: string): string = match lines.at(tab == "slot1" ? 0 : tab == "slot2" ? 1 : tab == "slot3" ? 2 : 3) { case some(l) => l, case none => "" }
+// A tab of the layout is one line, its name, symbol, page key and kind apart by a tab (Layout.tabs). `slotOf` is the
+// line of a slot route, or empty when the layout has no page tab there; `tabPart` is one part of a line (0 name,
+// 1 symbol, 2 key, 3 kind: `chat` for Chat). `routeOf` is the route of the line at place `i` and `pathOf` its path.
+fn slotNames(): string[] = ["slot1", "slot2", "slot3", "slot4", "slot5", "slot6", "slot7", "slot8", "slot9", "slot10", "slot11", "slot12"]
+fn slotOf(lines: string[], tab: string): string = slotNames().includes(tab) ? (match lines.at(slotNames().indexOf(tab)) { case some(l) => (tabPart(l, 3) == "chat" ? "" : l), case none => "" }) : ""
+fn routeOf(line: string, i: number): string = tabPart(line, 3) == "chat" ? "chats" : `slot${i + 1}`
+fn pathOf(route: string): string = route == "chats" ? "/chats" : `/tab/${route.slice(4)}`
 fn tabPart(line: string, at: number): string = match line.split("\t").at(at) { case some(v) => v, case none => "" }
 fn slotName(lines: string[], tab: string): string = tabPart(slotOf(lines, tab), 0)
 // The symbol of a tab: an SF Symbol by its name, which Apple draws, or the document symbol when the layout names none.
@@ -59,7 +76,11 @@ fn tabSymbol(name: string, portable: bool): string = name == "chart.xyaxis.line"
 // The label of a tab of the bar (iOS and the Mac): UIKit gives a long label a wider tab, so a name of more than 10
 // characters is cut with "…". The name in the file stays whole.
 fn tabLabel(name: string): string = name.length <= 10 ? name : `${name.slice(0, 9).trim()}…`
-fn hasTab(lines: string[], key: string): bool = lines.filter(l => tabPart(l, 2) == key).length > 0
+// The symbol of a tab of the bar: Chat with no symbol of the layout has the symbol of the chats.
+fn barSymbol(line: string, portable: bool): string = tabPart(line, 3) == "chat" and tabPart(line, 1) == "" ? "symbol:icon.tab-chats" : tabSymbol(tabPart(line, 1), portable)
+// Whether the slot at place `i` starts again at its root: its page changed (`old` and `keys` are the page keys of the
+// places before and now), and the person does not read below the root of that slot (`tab` shows, `at` is on top).
+fn rerooted(old: string[], keys: string[], i: number, tab: string, at: string): bool = old.at(i) != keys.at(i) and not (tab == `slot${i + 1}` and at != tab)
 
 // Android can keep Home mounted under Recent or a page. A tap in the field's padding
 // must focus the native editor on that screen, even when several bars are mounted.
@@ -178,9 +199,15 @@ component Coconut
   state timeDragging = false
   // The words of the bar's field.
   state tellDraft = ""
-  // Why the Mac did not take a change of the one bar, and the number of that change among the layout changes.
+  // The layout of the space that the member chose in Settings while its write waits (chooseLayout): its ID, the
+  // number of its send among the layout changes, the file before it, whether the write ended, and why the Mac did not
+  // take it.
   state layoutNote = ""
-  state oneBarAt = 0
+  state layoutWanted = ""
+  state layoutWanting = false
+  state layoutAt = 0
+  state layoutFrom = ""
+  state layoutWrote = false
   // The visit of the screen where the person typed the words of the bar, so they search there (leftSearch), and the
   // key of the page that showed there: a read of the layout can put another page in the same tab.
   state searchAt = -1
@@ -224,22 +251,21 @@ component Coconut
   // again (`notifyRound`).
   state notifyRound = 0
   derive nowMs = time.epochAtZero + since
-  // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size and `oneBar`.
+  // The person's layout as the phone keeps it (JSON of layout.json): the app reads its text size, and before the first
+  // bar that this version kept, its `oneBar`.
   state arrangementJson = "" persist
-  // The page tabs that the bar showed last (lines of Layout.tabs), so a start without the Mac shows the same bar, and
-  // whether a read of the layout ever gave them: before that, the bar waits for the first read.
+  // The parts of the app that the space turned off, as the phone keeps them (`space` below).
+  state spaceOff: string[] = [] persist
+  // The bar that showed last, so a start without the Mac shows the same: its tabs (lines of Layout.tabs) and whether it
+  // was the one bar, and whether a read of the layout ever gave them: before that, the bar waits for the first read.
+  // `keptAs` is 2 once this version kept them: a version of before the layouts kept the page tabs alone, with Chat
+  // always last, and the one bar only in the file.
   state tabsKept: string[] = [] persist
+  state oneBarKept = false persist
+  state keptAs = 0 persist
   state tabsKnown = false persist
-  // A change of the tabs that waits for its write (changeTab), the number of its send, the layout before it, whether
-  // the write ended, and the tab that a remove left and the tab that it went to.
-  state tabsWanted: string[] = []
-  state tabsWanting = false
-  state tabAt = 0
-  state tabsFrom = ""
+  // The page keys of the places of the bar at the last pass of `rootSlots`.
   state slotKeys = ""
-  state tabsWrote = false
-  state tabLeft = ""
-  state tabWent = ""
   // The bar: whether its field is in use, and the line over the field.
   state barFocus = false
   state barLeaving = false
@@ -403,7 +429,7 @@ component Coconut
   // (`force`); when it ends, the screen reads the reason again.
   action afterPush
     notifyRound = notifyRound + 1
-  resource home = loadHome(mode == "live", live.version, mainPick) with time.epochAtZero when mode != "pair" as shape Home else empty()
+  resource home = loadHome(mode == "live", live.version, mainPick, spaceOff.includes("group_chats")) with time.epochAtZero when mode != "pair" as shape Home else empty()
   // The sign-in to GitHub of this phone (docs/issues.md): the token is in the Keychain, and the screens know only
   // whether there is one and the login name. `githubCode` is the code of a sign-in that waits, `githubPolled` one ask
   // whether the person typed it on github.com, `githubLeft` a sign-out and `githubDropped` a code that the person left.
@@ -448,12 +474,18 @@ component Coconut
   // Every page of the Library: the pins and All pages read it. It waits for the Mac's connection, and its rows show
   // only for the pairing that read them (`pairs`).
   derive spendShown = stack(nav).filter(e => e.name == "spend").length > 0
-  resource spend = loadSpend(mode == "live", spendRange, spendRound, time.utcOffset) when mode != "pair" and (tabKey == "grow" or spendShown) as shape Spend else empty()
+  resource spend = loadSpend(mode == "live", spendRange, spendRound, time.utcOffset) when mode != "pair" and not spaceOff.includes("ai_spend") and (tabKey == "grow" or spendShown) as shape Spend else empty()
   // The section and the detail show the answer of the range that is chosen; until it comes, they say that it loads.
   derive spendReady = spend.state == "ready" and spend.range == spendRange
   resource library = loadPages(mode == "live", libraryOpens, pairsRead) with time.epochAtZero when mode != "pair" as shape PageList else empty()
   // The messages that have the words of the bar while it searches (app.ts, findMessages).
   resource found = findMessages(tellDraft.trim(), findWords, mode == "live", live.version) with time.epochAtZero when searching and findWords.length > 0 and mode != "pair" as shape Found else empty()
+  // The settings of the space (backend/coconut/space_settings.py, `coconuts space settings`): the parts of the app that
+  // the space turned off, of `ai_spend` (the AI spend of Finance), `group_chats` (the group chats and New chat) and
+  // `chat_costs` (what a reply and a chat cost). The phone keeps them, so a launch shows the app of the space at once.
+  // The Mac's answer replaces them for each round of the connection; a Mac without the route answers none off, and
+  // the fixture and a read that fails keep what the phone has. The layouts are no part of this: see `layout`.
+  resource space = loadSpaceSettings(mode == "live", round) when mode != "pair" as shape SpaceSettings else empty()
   // The layout: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
@@ -535,12 +567,30 @@ component Coconut
   // ground of a document. And it is one that an agent wrote as a message (`html` row), which shows its own title.
   derive fileDrawn = fileShown.id == fileId and fileShown.path.endsWith("-h.html")
   derive fileWritten = chat.messages.filter(m => m.id == fileId and m.kind == "html").length > 0
-  // The one bar: the layout with Home and one field, and no tab bar. Off is the default, the tabs. Before the layout
-  // is read, the phone's copy says it.
-  derive oneBar = mode != "pair" and (layout.json != "" ? layout.oneBar : arrangementJson.includes("\"oneBar\":true"))
-  // The page tabs of the bar: those of the last read of the layout, else those that the phone kept. With none kept, the
-  // bar waits until the first read ends or fails (`tabsReady`), so it never shows tabs that then change.
-  derive tabLines = tabsWanting ? tabsWanted : layout.read ? layout.tabs : tabsKept
+  // The layout that shows while a choice waits for its write: the bar follows the tap at once.
+  derive wants = layout.layouts.filter(l => layoutWanting and l.id == layoutWanted)
+  derive wantedLines = match wants.at(0) { case some(l) => l.tabs, case none => layout.tabs }
+  derive wantedOneBar = match wants.at(0) { case some(l) => l.oneBar, case none => layout.oneBar }
+  // The layout of the member, for its check in Settings, and the layouts to choose from: none when the space gives one.
+  derive layoutId = wants.length > 0 ? layoutWanted : layout.mine
+  derive layoutChoices = layout.layouts.filter(l => layout.read and layout.layouts.length > 1)
+  // The bar that the phone kept. A version of before the layouts kept the page tabs alone: Chat was the last tab.
+  derive keptLines = keptAs == 2 ? tabsKept : tabsKept.concat(["Chat\t\t\tchat"])
+  // The one bar: the layout with Home and one field, and no tab bar. The layout of the member says it; before the
+  // layout is read, what the phone kept.
+  derive oneBar = mode != "pair" and (wants.length > 0 ? wantedOneBar : layout.read ? layout.oneBar : keptAs == 2 ? oneBarKept : arrangementJson.includes("\"oneBar\":true"))
+  // The tabs of the bar: those of the last read of the layout, else those that the phone kept. With none kept, the
+  // bar waits until the first read ends or fails (`tabsReady`), so it never shows tabs that then change. After a first
+  // read that failed with nothing kept, the bar is Chat alone.
+  derive tabLines = wants.length > 0 ? wantedLines : layout.read ? layout.tabs : keptLines
+  // Chat in the bar: whether the layout has it, and its name there. The first tab of the bar.
+  derive chatLines = tabLines.filter(l => tabPart(l, 3) == "chat")
+  derive hasChat = chatLines.length > 0
+  derive chatName = match chatLines.at(0) { case some(l) => tabPart(l, 0), case none => "Chat" }
+  derive chatSymbol = match chatLines.at(0) { case some(l) => barSymbol(l, android or page.platform == "web"), case none => "symbol:icon.tab-chats" }
+  // The place of Chat in the bar, or the number of the tabs for a bar with no Chat.
+  derive chatAt = hasChat ? tabLines.map(l => tabPart(l, 3)).indexOf("chat") : tabLines.length
+  derive firstTab = match tabLines.at(0) { case some(l) => routeOf(l, 0), case none => "chats" }
   derive tabsReady = tabsKnown or layout.json != ""
   // The page of the tab that shows, as a link `coconut://page/<key>` finds it: the page of the Library with that key,
   // a page of this Mac before a page of a space; else the Mac looks for the key, which also finds a page that the
@@ -932,76 +982,76 @@ component Coconut
     if tabPart(slotOf(tabLines, name), 2) == "grow"
       spendRound = spendRound + 1
   // The tab bar opens on its first tab, and the one bar has only Home. A chat that a notification opened stays until
-  // Back. A page tab that the layout no longer has goes to the first tab, once the person is at its root: a chat or a
-  // page open on it stays until Back.
-  derive slotGone = nav.tab.startsWith("slot") and slotOf(tabLines, nav.tab) == "" and top(nav).name == nav.tab
-  task tabKept when mode != "pair" and (oneBar ? nav.tab != "home" : tabsReady and ((nav.tab == "home" and top(nav).name != "chat") or slotGone)) key=`${oneBar}:${tabsReady}:${tabLines.length}:${slotGone}`
+  // Back. A tab that the layout no longer has (a page tab, or Chat in a layout without it) goes to the first tab, once
+  // the person is at its root: a chat or a page open on it stays until Back.
+  derive tabGone = top(nav).name == nav.tab and ((nav.tab.startsWith("slot") and slotOf(tabLines, nav.tab) == "") or (nav.tab == "chats" and not hasChat and tabLines.length > 0))
+  task tabKept when mode != "pair" and (oneBar ? nav.tab != "home" : tabsReady and ((nav.tab == "home" and top(nav).name != "chat") or tabGone)) key=`${oneBar}:${tabsReady}:${tabLines.length}:${tabGone}`
     after(1, keepTab)
   action keepTab
     if oneBar
-      nav = open(open(nav, nav.tab == "slot2" ? "/tab/2" : nav.tab == "slot3" ? "/tab/3" : nav.tab == "chats" ? "/chats" : "/tab/1"), "/")
+      nav = open(open(nav, pathOf(nav.tab)), "/")
     else
-      nav = select(open(nav, "/"), tabLines.length > 0 ? "slot1" : "chats")
+      nav = select(open(nav, "/"), firstTab)
   // A slot whose page key changed starts again at its root, so its label never opens the stack of another page, but
-  // never under a person who reads below the root of that slot now (slotKeys: the keys of the last pass).
+  // never under a person who reads below the root of that slot now (slotKeys: the keys of the last pass). The language
+  // has no fold, so the twelve slots are written out.
   task slotsFollowing when not oneBar and tabLines.map(l => tabPart(l, 2)).join(" ") != slotKeys key=tabLines.map(l => tabPart(l, 2)).join(" ")
     after(1, rootSlots)
   action rootSlots
     let old = slotKeys.split(" ")
     let keys = tabLines.map(l => tabPart(l, 2))
-    let r1 = old.at(0) != keys.at(0) and not (nav.tab == "slot1" and top(nav).name != "slot1")
-    let r2 = old.at(1) != keys.at(1) and not (nav.tab == "slot2" and top(nav).name != "slot2")
-    let r3 = old.at(2) != keys.at(2) and not (nav.tab == "slot3" and top(nav).name != "slot3")
-    let n1 = r1 ? open(nav, "/tab/1") : nav
-    let n2 = r2 ? open(n1, "/tab/2") : n1
-    let n3 = r3 ? open(n2, "/tab/3") : n2
+    let tab = nav.tab
+    let at = top(nav).name
+    let n1 = rerooted(old, keys, 0, tab, at) ? open(nav, "/tab/1") : nav
+    let n2 = rerooted(old, keys, 1, tab, at) ? open(n1, "/tab/2") : n1
+    let n3 = rerooted(old, keys, 2, tab, at) ? open(n2, "/tab/3") : n2
+    let n4 = rerooted(old, keys, 3, tab, at) ? open(n3, "/tab/4") : n3
+    let n5 = rerooted(old, keys, 4, tab, at) ? open(n4, "/tab/5") : n4
+    let n6 = rerooted(old, keys, 5, tab, at) ? open(n5, "/tab/6") : n5
+    let n7 = rerooted(old, keys, 6, tab, at) ? open(n6, "/tab/7") : n6
+    let n8 = rerooted(old, keys, 7, tab, at) ? open(n7, "/tab/8") : n7
+    let n9 = rerooted(old, keys, 8, tab, at) ? open(n8, "/tab/9") : n8
+    let n10 = rerooted(old, keys, 9, tab, at) ? open(n9, "/tab/10") : n9
+    let n11 = rerooted(old, keys, 10, tab, at) ? open(n10, "/tab/11") : n10
+    let n12 = rerooted(old, keys, 11, tab, at) ? open(n11, "/tab/12") : n11
     // A select of the tab that shows pops it to its root: so it runs only when a slot started again.
-    if r1 or r2 or r3
-      nav = select(n3, nav.tab)
+    if slotNames().filter(s => rerooted(old, keys, slotNames().indexOf(s), tab, at)).length > 0
+      nav = select(n12, tab)
     slotKeys = keys.join(" ")
-  // The tabs of each read of the layout, kept for the next start.
-  task tabsFollowing when layout.read and not pending(layout) and (not tabsKnown or layout.tabs.join("\n") != tabsKept.join("\n")) key=layout.tabs.join("\n")
+  // The bar of each read of the layout, kept for the next start.
+  task tabsFollowing when layout.read and not pending(layout) and (not tabsKnown or keptAs != 2 or layout.oneBar != oneBarKept or layout.tabs.join("\n") != tabsKept.join("\n")) key=`${layout.oneBar}:${layout.tabs.join("\n")}`
     after(1, keepTabs)
   action keepTabs
     tabsKept = layout.tabs
+    oneBarKept = layout.oneBar
+    keptAs = 2
     tabsKnown = true
-  // Add to tab bar and Remove from tab bar of a page, and Remove this tab of a tab whose page is missing: one write of
-  // the member's own `tabs`. The bar shows the change at once (`tabsWanted`) until a read of the layout has it, or the
-  // write failed: then the bar goes back and the line of the bar says why. A removed tab that shows goes to the tab at
-  // its left, or to Chat.
-  action changeTab(key: string, title: string, add: bool)
-    let wanted = add ? tabLines.concat([`${title}\t\t${key}`]) : tabLines.filter(l => tabPart(l, 2) != key)
-    tabsWanted = wanted
-    tabsWanting = true
-    tabsFrom = layout.json
-    tabsWrote = false
-    // Each slot whose page changes starts again at its root, so it never shows the stack of another page.
-    let n1 = slotOf(tabLines, "slot1") != slotOf(wanted, "slot1") ? open(nav, "/tab/1") : nav
-    let n2 = slotOf(tabLines, "slot2") != slotOf(wanted, "slot2") ? open(n1, "/tab/2") : n1
-    let n3 = slotOf(tabLines, "slot3") != slotOf(wanted, "slot3") ? open(n2, "/tab/3") : n2
-    let onIt = not add and tabPart(slotOf(tabLines, nav.tab), 2) == key
-    let went = nav.tab == "slot3" ? "slot2" : nav.tab == "slot2" ? "slot1" : "chats"
-    tabLeft = onIt ? nav.tab : ""
-    tabWent = went
-    nav = select(n3, onIt ? went : nav.tab)
-    let next = arrangeSent + 1
-    arrangeSent = next
-    tabAt = next
-    send arrangedNow = setTab(key, title, add, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
-  // The change shows until a read has it, or until the first read after its write: the read may spell a name otherwise.
-  task tabsShown when tabsWanting and not pending(layout) and layout.read and (layout.tabs.join("\n") == tabsWanted.join("\n") or (tabsWrote and layout.json != tabsFrom)) key=`${layout.json}:${tabsWrote}`
-    after(1, endTabsWanted)
-  action endTabsWanted
-    tabsWanting = false
-  // One bar on or off (Settings, and Show the tab bar in the plus menu of the bar): one write of `oneBar`.
-  action chooseOneBar(on: bool)
-    layoutNote = ""
-    let next = arrangeSent + 1
-    arrangeSent = next
-    oneBarAt = next
-    send arrangedNow = setOneBar(on, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
-  action showTabs
-    chooseOneBar(false)
+  // A layout of the space, chosen in Settings: one write of `layout` of the member's file. The space sets the tabs and
+  // the one bar, and this is the member's only choice (the owner, 2026-12-13). The bar and the check show the choice at
+  // once (`wants`) until a read of the layout has it, or the write failed: then they go back and the section says why.
+  action chooseLayout(id: string)
+    if id != layoutId
+      layoutNote = ""
+      layoutWanted = id
+      layoutWanting = true
+      layoutFrom = layout.json
+      layoutWrote = false
+      let next = arrangeSent + 1
+      arrangeSent = next
+      layoutAt = next
+      // The tab under Settings may have no place in the chosen bar (its place is empty there, or the bar has no Chat):
+      // then that tab goes to its root and Settings shows on the first tab of the chosen bar, so the person is never
+      // on a tab that the bar does not show. The one bar has its own way (keepTab).
+      let lines = match layout.layouts.filter(l => l.id == id).at(0) { case some(l) => l.tabs, case none => tabLines }
+      let gone = nav.tab == "chats" ? lines.filter(l => tabPart(l, 3) == "chat").length == 0 : slotOf(lines, nav.tab) == ""
+      if not oneBar and lines.length > 0 and gone and top(nav).name == "settings"
+        nav = push(select(open(nav, pathOf(nav.tab)), match lines.at(0) { case some(l) => routeOf(l, 0), case none => "chats" }), "/settings")
+      send arrangedNow = setLayout(id, arrangementJson != "" ? arrangementJson : layout.json, mode == "live")
+  // The choice shows until a read has it, or until the first read after its write: the space may have removed it.
+  task layoutShown when layoutWanting and not pending(layout) and layout.read and (layout.mine == layoutWanted or (layoutWrote and layout.json != layoutFrom)) key=`${layout.json}:${layout.mine}:${layoutWrote}`
+    after(1, endLayoutWanted)
+  action endLayoutWanted
+    layoutWanting = false
   action chooseStreaming(on: bool)
     streaming = on
 
@@ -1232,9 +1282,15 @@ component Coconut
   // handler does it. Each other location, also the platform's Back, goes as the router's own `go`: Back from
   // Notifications pops to Settings.
   action goTo(url: string)
-    // The widget opens Home, which shows the inbox; with the tab bar the inbox is on Chat.
+    // The widget opens Home, which shows the inbox; with the tab bar the inbox is on Chat, and a layout with no Chat
+    // tab has the chats in Recent, on the tab that shows.
     if url == "/?from=widget"
-      nav = oneBar ? open(nav, "/") : select(nav, "chats")
+      if oneBar
+        nav = open(nav, "/")
+      else if hasChat
+        nav = select(nav, "chats")
+      else if top(nav).name != "recent"
+        nav = push(nav, path("recent"))
     else if url == "/do/back"
       back()
     else if url == "/settings" and not settingsShown
@@ -1274,7 +1330,7 @@ component Coconut
     nav = open(nav, "/")
     pairsRead = pairsRead + 1
   // A phone with no pairing keeps no tabs and no layout file of a Mac, so a new pairing never shows those of the last.
-  task tabsForgot when noPairing and (tabsKnown or tabsKept.length > 0 or tabsWanting or arrangementJson != "" or pagesKept.length > 0 or pagesPictured.length > 0) key=noPairing
+  task tabsForgot when noPairing and (tabsKnown or tabsKept.length > 0 or keptAs != 0 or layoutWanting or arrangementJson != "" or pagesKept.length > 0 or pagesPictured.length > 0) key=noPairing
     after(1, forgetTabs)
   action forgetTabs
     pagesKept = []
@@ -1284,11 +1340,12 @@ component Coconut
     pageYOf = ""
     arrangementJson = ""
     tabsKept = []
+    oneBarKept = false
+    keptAs = 0
     tabsKnown = false
-    tabsWanted = []
-    tabsWanting = false
-    tabsWrote = false
-    tabLeft = ""
+    layoutWanting = false
+    layoutWanted = ""
+    layoutNote = ""
   // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
   action keepSpace
     nav = open(nav, "/")
@@ -1710,16 +1767,19 @@ component Coconut
     arrangeDone = n
     // Only the answer of the newest send changes the held size and the Undo: an older answer leaves those of a newer change.
     let latest = n == arrangeSent
-    if n == tabAt and arrangedError != ""
-      tabsWanting = false
-      // A failed remove goes back to the removed tab while the person is still on the tab it went to.
-      if tabLeft != "" and nav.tab == tabWent
-        nav = select(nav, tabLeft)
-    else if n == tabAt
-      tabsWrote = true
-      // The phone keeps the written tabs for the next start, as it keeps the written file (arrangementJson).
-      tabsKept = tabsWanted
-    if n == oneBarAt
+    if n == layoutAt and arrangedError != ""
+      // A choice of a layout that the Mac did not take: the bar and the check go back, and the section says why. A
+      // person who left Settings reads it over the field.
+      if top(nav).name != "settings"
+        barNote = arrangedError
+      layoutWanting = false
+    else if n == layoutAt
+      layoutWrote = true
+      // The phone keeps the bar of the written choice for the next start, as it keeps the written file (arrangementJson).
+      tabsKept = wantedLines
+      oneBarKept = wantedOneBar
+      keptAs = 2
+    if n == layoutAt
       layoutNote = arrangedError
     else if colorSends.includes(n)
       let waiting = colorSends.filter(x => x != n)
@@ -1739,6 +1799,10 @@ component Coconut
     else if n == undoAt and latest
       barNote = ""
       layoutBefore = ""
+  task followingSpace when space.loaded and not pending(space) and space.off.join(",") != spaceOff.join(",") key=space.off.join(",")
+    after(1, keepSpaceOff)
+  action keepSpaceOff
+    spaceOff = space.off
   task followingLayout when layout.json != "" and layout.json != arrangementJson and not pending(layout) and not pending(arrangedNow) key=layout.json
     after(1, keepLayout)
   action keepLayout
@@ -2122,15 +2186,6 @@ component Coconut
             button press=copyPageLink(p.publicUrl) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-link-${p.id}`
               image "symbol:copy"
               text "Copy public link"
-          // The tab bar of the layout: a page with a key is a tab or can become one, while the bar has room. One button
-          // for both, so that the press that changes its words also closes the menu.
-          if p.key != "" and (hasTab(tabLines, p.key) or tabLines.length < 3)
-            button press=changeTab(p.key, p.title, not hasTab(tabLines, p.key)) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=(hasTab(tabLines, p.key) ? `page-untab-${p.id}` : `page-tab-${p.id}`)
-              image (hasTab(tabLines, p.key) ? "symbol:minus-circle" : "symbol:add")
-              text (hasTab(tabLines, p.key) ? "Remove from tab bar" : "Add to tab bar")
-          else if p.key != ""
-            button disabled=true testId=`page-tab-full-${p.id}`
-              text "The tab bar is full. Remove a tab first."
           button press=sharePage(p.id) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-send-${p.id}`
             image "symbol:share"
             text "Send a copy…"
@@ -2138,11 +2193,6 @@ component Coconut
             button press=askDelete(p.id, p.shared) destructive=true popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-delete-${p.id}`
               image "symbol:delete"
               text "Delete…"
-      // The menu of a tab whose page opens by its key but is not in the list of pages.
-      column id="tab-menu" popover="auto" role="menu" aria-label="Tab"
-        button press=changeTab(tabKey, "", false) popovertarget="tab-menu" popovertargetaction="hide" testId="tab-menu-untab"
-          image "symbol:minus-circle"
-          text "Remove from tab bar"
       // Delete asks first.
       dialog id="delete-page" role="alertdialog" aria-label="Delete this page?" testId="delete-page"
         text (deletingShared ? "Coconuts removes each version, also for the other members. You cannot undo this." : "Coconuts removes each version. You cannot undo this.")
@@ -2187,7 +2237,7 @@ component Coconut
             image "symbol:back"
             text "Leave chat"
       // The plus of the composer: a file, or a photo (ComposerAttachments).
-      // The plus of the bar: a photo or a file, and in the one bar the way back to the tab bar (Settings has the switch too).
+      // The plus of the bar: a photo or a file.
       column id="bar-plus-menu" popover="auto" role="menu" aria-label="Attach" position-area="top span-right"
         button press=pickPhoto popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-photo"
           image "symbol:photo"
@@ -2195,11 +2245,6 @@ component Coconut
         button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
           image "symbol:icon.paperclip"
           text "Attach file"
-        if oneBar
-          hr
-          button press=showTabs popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-show-tabs"
-            image "symbol:icon.tab-bar"
-            text "Show the tab bar"
       // The space menu of Home, with no title and no icons, so every label starts in one column after the check:
       // the space of this phone, checked, then Settings. A second space waits for a second pairing of the phone.
       column id="space-menu" popover="auto" role="menu"
@@ -2693,7 +2738,7 @@ component Coconut
                     row flex=1 flex-shrink=0 justify-content="flex-end" align-items="center" gap=8
                       // What the chat cost so far, so a person sees a long chat grow dear: the sum in gray on the small glass
                       // control, beside the three dots. A tap opens the sheet.
-                      if chat.cost != ""
+                      if chat.cost != "" and not spaceOff.includes("chat_costs")
                         row pointer-events="auto"
                           Control(first=false, small=true, still=still, disabled=false, pick=openCost(""), slop="4px 0px", label=`This chat cost ${chat.cost}. Show the cost.`, test="chat-cost")
                             text chat.cost font="-exact-footnote" font-size="min(-exact-footnote, 16px)" color=quiet() font-variant-numeric="tabular-nums"
@@ -2814,7 +2859,7 @@ component Coconut
                         // What the turn cost, under the reply that ended it, as quiet as Delivered under a message of the person. A
                         // tap says what it paid for; the touch reaches past the small words to 44 points, into the margin
                         // and the space under them, where nothing else takes a touch.
-                        if m.cost != ""
+                        if m.cost != "" and not spaceOff.includes("chat_costs")
                           button press=openCost(m.id) appearance="none" align-self="flex-start" min-height=24 padding-top=4 -exact-hit-slop="4px 12px 16px 12px" aria-label=`This reply cost ${m.cost}. Show what it paid for.` testId=`cost-${m.id}`
                             text m.cost font="-exact-footnote" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
                     // The space under the last message that the fade above the field lies over.
@@ -2925,14 +2970,23 @@ component Coconut
                             text (android and failed(phonePushed) ? "Could not register this phone with your Mac." : notify.noRouteReason) font="-exact-subheadline" color="-exact-secondary-label" testId="notify-no-route-reason"
                             Control(first=false, small=true, still=still, disabled=false, pick=retryNotify, slop="4px 0px", label="Try again", test="notify-retry")
                               text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
-                    // The one bar: Home and one field to ask one agent, and no tab bar. Off is the default, the tab bar
-                    // of the layout. One tap changes it, each way.
-                    section
-                      row
-                        text "One bar" flex=1
-                        Switch(on=oneBar, change=chooseOneBar, label="One bar", id="settings-one-bar")
-                      footer
-                        text (layoutNote != "" ? layoutNote : oneBar ? `No tab bar. Home shows your inbox and the work in progress, and one field asks ${agentName}. Turn it off for the tab bar.` : `Turn it on for no tab bar: Home shows your inbox and the work in progress, and one field asks ${agentName}.`) testId="settings-one-bar-note"
+                    // The layouts of the space: the space sets what its people see, and the member chooses among its
+                    // layouts (the owner, 2026-12-13). Each row has the name of a layout and what it shows, with a check
+                    // on the member's. One tap chooses, and the bar follows at once. A space with one layout has no
+                    // choice and no section. The one bar is one of the layouts, so this is also the way back from it.
+                    if layoutChoices.length > 0
+                      section testId="settings-layouts"
+                        header
+                          text "Layout"
+                        for l in layoutChoices key=l.id
+                          button press=chooseLayout(l.id) role="radio" aria-checked=(l.id == layoutId) aria-label=`${l.name}: ${l.words}` testId=`settings-layout-${l.id}`
+                            column flex=1 min-width=0 gap=2 align-items="flex-start"
+                              text l.name line-clamp=1 testId=`settings-layout-${l.id}-name`
+                              text l.words font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 text-align="start" testId=`settings-layout-${l.id}-tabs`
+                            if l.id == layoutId
+                              image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true testId=`settings-layout-${l.id}-on`
+                        footer
+                          text (layoutNote != "" ? layoutNote : `${home.spaceName != "" ? home.spaceName : "Your space"} sets these layouts.`) testId="settings-layout-note"
                     // Streaming: an agent's reply shows while the agent writes it. This app keeps its own choice.
                     section
                       row
@@ -2940,9 +2994,14 @@ component Coconut
                         Switch(on=streaming, change=chooseStreaming, label="Streaming", id="settings-streaming")
                       footer
                         text (streaming ? "A reply shows while the agent writes it." : "A reply shows when it is whole.")
-                    // With the tab bar, every page of the Library opens from here.
+                    // With the tab bar, every page of the Library opens from here, and in a layout with no Chat tab the
+                    // chats do too (Recent).
                     if not oneBar
                       section
+                        if not hasChat
+                          button press=openRecent testId="settings-chats"
+                            text "Chats" flex=1
+                            image "symbol:forward-chevron" font="-exact-caption1" font-weight=600 color="-exact-tertiary-label" aria-hidden=true
                         button press=openLibrary testId="settings-library"
                           text "All pages" flex=1
                           image "symbol:forward-chevron" font="-exact-caption1" font-weight=600 color="-exact-tertiary-label" aria-hidden=true
@@ -3107,7 +3166,7 @@ component Coconut
                       progress width=20 height=20 aria-label="Opening the file"
               // A page tab: the page of the Library with the key of its tab, in the frame of a page, under the bar of the
               // tab (Settings at the left, the name of the tab). A tab whose page is missing says so, that an agent writes
-              // it, and offers to remove the tab. Only the tab that shows draws its page. The bar of the tab stays over a
+              // it, and that the space sets the tabs. Only the tab that shows draws its page. The bar of the tab stays over a
               // search, whose results start under it.
               if e.name.startsWith("slot")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId=e.name
@@ -3118,9 +3177,6 @@ component Coconut
                     if nav.tab == e.name and library.pages.filter(p => p.id == tabPageId).length > 0
                       button popovertarget=`page-menu-${tabPageId}` aria-label="Page actions" testId=`${e.name}-actions`
                         image "symbol:ellipsis"
-                    else if nav.tab == e.name and tabPageId != ""
-                      button popovertarget="tab-menu" aria-label="Page actions" testId=`${e.name}-actions`
-                        image "symbol:ellipsis"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId=`${e.name}-banner`
                   // AI spend, near the top of Finance (the owner, 2026-12-12): what the agents of the space cost today,
@@ -3129,7 +3185,7 @@ component Coconut
                   // page: the usage is a record of the agents, which Coconuts keeps (AGENTS.md, the design rules). A
                   // Mac that has no such route shows no section. It stands over the page, as a bar does, so its words
                   // stop growing a little above their size.
-                  if nav.tab == e.name and tabKey == "grow" and spend.state != "off" and (spend.state != "" or pending(spend))
+                  if nav.tab == e.name and tabKey == "grow" and not spaceOff.includes("ai_spend") and spend.state != "off" and (spend.state != "" or pending(spend))
                     column gap=6 padding="2px 16px 10px" border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() flex-shrink=0 testId="spend"
                       row align-items="center" justify-content="space-between" flex-wrap="wrap" gap="4px 12px"
                         text "AI spend" role="heading" aria-level=3 font="-exact-footnote" font-size="min(-exact-footnote, 20px)" font-weight=600 color=quiet() testId="spend-heading"
@@ -3164,17 +3220,13 @@ component Coconut
                     Retry(words=(library.error != "" ? library.error : "The pages did not load."), again=reloadPages, still=still, test="tab-page-error", againTest="tab-page-reload")
                   else if tabPageId == "" and library.loaded and not libraryFailed
                     column flex=1 min-height=0 testId="tab-page-missing"
-                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`An agent writes it: a page of the Library with the key “${tabKey}”. Ask for it in the field below.`)
-                        Control(first=false, small=false, still=still, disabled=pending(arrangedNow), pick=changeTab(tabKey, "", false), slop="0px", label="Remove this tab", test="tab-remove")
-                          text "Remove this tab" font="-exact-body" font-weight=600 color=primary() text-align="center"
+                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`This tab shows the page of the Library with the key “${tabKey}”, and no page has it. An agent writes it: ask for it in the field below. The space sets the tabs.`)
                   else if tabPageId == "" or ((not pageReady or pageFile.id != tabPageId) and tabPageKept == "")
                     column flex=1 align-items="center" justify-content="center" testId="tab-page-loading"
                       CoconutLoader(coconut=12, still=still, label=`Loading ${slotName(tabLines, e.name)}`)
                   else if pageFile.id == tabPageId and pageFile.gone
                     column flex=1 min-height=0 testId="tab-page-missing"
-                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`An agent writes it: a page of the Library with the key “${tabKey}”. Ask for it in the field below.`)
-                        Control(first=false, small=false, still=still, disabled=pending(arrangedNow), pick=changeTab(tabKey, "", false), slop="0px", label="Remove this tab", test="tab-remove")
-                          text "Remove this tab" font="-exact-body" font-weight=600 color=primary() text-align="center"
+                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`This tab shows the page of the Library with the key “${tabKey}”, and no page has it. An agent writes it: ask for it in the field below. The space sets the tabs.`)
                   else if pageFile.id == tabPageId and pageFile.old
                     EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == tabPageId and pageFile.error != ""
@@ -3209,7 +3261,7 @@ component Coconut
                     header display="flex" align-items="center" gap=8 padding="8px 16px"
                       button href="/settings" aria-label="Settings" testId="chats-settings"
                         image "symbol:person-fill"
-                      text "Chat" role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
+                      text chatName role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
                       if home.groups and (page.platform == "web" or android)
                         button press=openGroup aria-label="New chat" testId="chats-new-group"
                           image "symbol:compose"
@@ -3243,29 +3295,44 @@ component Coconut
                   if nav.tab == e.name
                     column class=BarLayer padding-bottom=barFoot
                       AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
-      // The tab bar (UITabBarController, iOS 26's glass): the page tabs of the layout, then Chat, which counts its unread
-      // chats. It hides under a chat, the photos, a file and the page of an issue, and the one bar has none. The field of
-      // the bar floats over it on each tab.
-      row role="tablist" display=(barHidden or mode == "pair" ? "none" : "flex") gap=(mac ? 4 : 0) padding=(mac ? "6px 12px 10px" : "0px") testId="tabs"
+      // The tab bar (UITabBarController, iOS 26's glass): the tabs of the layout in its order, a page each or Chat, which
+      // counts its unread chats and has the name and the symbol that the layout gives it. A layout with no Chat has no
+      // such tab, and the unread count has no tab to sit on. It hides under a chat, the photos, a file and the page of
+      // an issue, and the one bar has none. The field of the bar floats over it on each tab. Past five tabs UIKit shows
+      // four and More on an iPhone. On the web a bar with more tabs than its width holds scrolls sideways (`overflow-x`), so
+      // no label lies over another.
+      row role="tablist" display=(barHidden or mode == "pair" ? "none" : "flex") gap=(mac ? 4 : 0) padding=(mac ? "6px 12px 10px" : "0px") overflow-x="auto" scrollbar-width="none" testId="tabs"
         if mac and not oneBar
           for t, i in tabLines key=t
-            MacTab(label=tabLabel(tabPart(t, 0)), symbol=tabSymbol(tabPart(t, 1), android or page.platform == "web"), on=(nav.tab == `slot${i + 1}`), count=0, pick=pick(`slot${i + 1}`), panel=`panel-slot${i + 1}`, test=`tab-slot${i + 1}`)
-          MacTab(label="Chat", symbol="symbol:icon.tab-chats", on=(nav.tab == "chats"), count=unreadChats, pick=pick("chats"), panel="panel-chats", test="tab-chats")
+            MacTab(label=tabLabel(tabPart(t, 0)), symbol=barSymbol(t, android or page.platform == "web"), on=(nav.tab == routeOf(t, i)), count=(tabPart(t, 3) == "chat" ? unreadChats : 0), pick=pick(routeOf(t, i)), panel=`panel-${routeOf(t, i)}`, test=`tab-${routeOf(t, i)}`)
         else if oneBar
           button role="tab" aria-controls="panel-home" aria-selected=true press=pick("home") testId="tab-home" flex=1
             image "symbol:icon.tray"
             text "Home"
         else
-          for t, i in tabLines key=t
+          // The page tabs before Chat, Chat, and the page tabs after it: Chat is written once, with its badge.
+          for t, i in tabLines.slice(0, chatAt) key=t
             button role="tab" aria-controls=`panel-slot${i + 1}` aria-selected=(nav.tab == `slot${i + 1}`) press=pick(`slot${i + 1}`) testId=`tab-slot${i + 1}` flex=1
               image tabSymbol(tabPart(t, 1), android or page.platform == "web")
               text tabLabel(tabPart(t, 0))
-          button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
-            image "symbol:icon.tab-chats"
-            text "Chat"
-            if unreadChats > 0
-              row background-color=ink() border-radius=12 testId="badge-chats"
-                text `${unreadChats}` font-variant-numeric="tabular-nums" color=onInk()
+          if hasChat and chatSymbol == "symbol:icon.tab-chats"
+            button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
+              image "symbol:icon.tab-chats"
+              text tabLabel(chatName)
+              if unreadChats > 0
+                row background-color=ink() border-radius=12 testId="badge-chats"
+                  text `${unreadChats}` font-variant-numeric="tabular-nums" color=onInk()
+          else if hasChat
+            button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
+              image chatSymbol
+              text tabLabel(chatName)
+              if unreadChats > 0
+                row background-color=ink() border-radius=12 testId="badge-chats"
+                  text `${unreadChats}` font-variant-numeric="tabular-nums" color=onInk()
+          for t, i in tabLines.slice(chatAt + 1) key=t
+            button role="tab" aria-controls=`panel-slot${i + chatAt + 2}` aria-selected=(nav.tab == `slot${i + chatAt + 2}`) press=pick(`slot${i + chatAt + 2}`) testId=`tab-slot${i + chatAt + 2}` flex=1
+              image tabSymbol(tabPart(t, 1), android or page.platform == "web")
+              text tabLabel(tabPart(t, 0))
       // Pairing, as the welcome screen of Fitness (measured, exact-look/metrics.md): a heading in the Title 1 style on the
       // left about 145 points down, then three rows of a 34-point symbol and a medium title with its text, 22 points
       // apart; the empty space; one primary button at the bottom, 38 points from the sides. Row 2

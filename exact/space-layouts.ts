@@ -1,0 +1,103 @@
+// The layouts of a space as the app reads them (backend/coconut/space_settings.py). The space sets what its people
+// see: a few layouts with a name, each a whole arrangement of the app (the tabs of the bar in their order, or the one
+// bar), and one of them the default. The only choice of a member is which of them to use (`layout` of the member's own
+// file). This module has no state and reads no other module, so a script can check it alone.
+
+// A tab of the bar: a page of the Library by its key, or Chat, the list of the chats (`key` is '' there).
+export interface BarTab { kind: 'page' | 'chat'; name: string; symbol: string; key: string }
+export interface SpaceLayout { id: string; name: string; oneBar: boolean; tabs: BarTab[] }
+// `layout` is the ID of the layout of this member. `given` is false when the Mac gave no layouts (a Mac of before
+// them): then there is one layout, made from what the Mac gave, and no choice.
+export interface SpaceLayouts { layouts: SpaceLayout[]; default: string; layout: string; given: boolean }
+// The fields of the member's own file that say which layout the member has.
+export interface OwnLayout { version?: number; oneBar?: boolean; layout?: string }
+
+// A layout has at most this many tabs: the app has this many routes for page tabs (`routes nav` of app.contract), and
+// the service refuses more (MAX_TABS).
+export const MAX_TABS = 12;
+export const LAYOUT_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const PAGE_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const ONE_BAR = 'one-bar';
+const chat = (): BarTab => ({ kind: 'chat', name: 'Chat', symbol: '', key: '' });
+const filed = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+// The lines of the bar join the fields with a tab character, so a name and a symbol keep none.
+const nameOf = (value: unknown): string => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
+const symbolOf = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, '') : '');
+
+// The page tabs of a file of before the layouts: each `{name, symbol, key}`, in order. The list counts only when every
+// entry has a name and a key, so the `tabs` of a still older file (with `blocks` and no `key`) does nothing.
+export const pageTabsOf = (value: unknown): BarTab[] | undefined => {
+  const tabs = Array.isArray(value) ? value.filter(filed) : [];
+  if (!Array.isArray(value) || tabs.length !== value.length || tabs.some((t) => nameOf(t.name) === '' || typeof t.key !== 'string' || !PAGE_KEY.test(t.key))) return undefined;
+  return tabs.map((t) => ({ kind: 'page', name: nameOf(t.name), symbol: symbolOf(t.symbol), key: String(t.key) }));
+};
+
+// One tab of a layout, or undefined for an entry that is no tab. An entry without a `kind` is a page.
+const tabOf = (value: unknown): BarTab | undefined => {
+  if (!filed(value)) return undefined;
+  const kind = value.kind ?? 'page';
+  if (kind === 'chat') return 'key' in value ? undefined : { kind, name: nameOf(value.name) || 'Chat', symbol: symbolOf(value.symbol), key: '' };
+  if (kind !== 'page' || nameOf(value.name) === '' || typeof value.key !== 'string' || !PAGE_KEY.test(value.key)) return undefined;
+  return { kind, name: nameOf(value.name), symbol: symbolOf(value.symbol), key: value.key };
+};
+// The tabs of a layout: each valid entry once (a page by its key, and Chat), at most MAX_TABS. Chat is a tab like each
+// other: where the list has it, or not there. A list where no entry has a `kind` is of before the layouts, when Chat
+// was always the last tab: it gets Chat last, as the service gives it (tabs_of).
+export const barTabsOf = (value: unknown): BarTab[] => {
+  const entries = Array.isArray(value) ? value : [];
+  const seen = new Set<string>();
+  let tabs = entries.flatMap((entry) => {
+    const tab = tabOf(entry);
+    const mark = tab ? tab.key || 'kind:chat' : '';
+    if (!tab || seen.has(mark)) return [];
+    seen.add(mark);
+    return [tab];
+  });
+  if (!entries.some((entry) => filed(entry) && 'kind' in entry)) tabs = [...tabs.slice(0, MAX_TABS - 1), chat()];
+  return tabs.slice(0, MAX_TABS);
+};
+
+// The layouts of a list: each valid one once by its ID. The one bar has no tabs.
+const layoutsOf = (value: unknown): SpaceLayout[] => {
+  const seen = new Set<string>();
+  return (Array.isArray(value) ? value : []).flatMap((item) => {
+    if (!filed(item) || typeof item.id !== 'string' || !LAYOUT_ID.test(item.id) || seen.has(item.id)) return [];
+    seen.add(item.id);
+    const oneBar = item.oneBar === true;
+    const tabs = oneBar ? [] : barTabsOf(item.tabs);
+    // The service gives no tab bar without a tab. A list of a hand that has none is Chat alone.
+    return [{ id: item.id, name: nameOf(item.name) || item.id, oneBar, tabs: oneBar || tabs.length > 0 ? tabs : [chat()] }];
+  });
+};
+
+// The ID of the layout of a member with the own file `own`, as the service finds it (member_layout): the `layout` of
+// the file when it names a layout of the space; the one bar of before the layouts (`oneBar` of a file of version 2
+// with no `layout`) while the space has a layout "one-bar" with the one bar; else the default.
+export const memberLayoutOf = (layouts: SpaceLayout[], fallback: string, own: OwnLayout): string => {
+  if (typeof own.layout === 'string' && layouts.some((l) => l.id === own.layout)) return own.layout;
+  if (own.layout === undefined && own.oneBar === true && own.version === 2 && layouts.some((l) => l.id === ONE_BAR && l.oneBar)) return ONE_BAR;
+  return fallback;
+};
+
+// What `space` of the answer of GET /v1/arrangement says, for a member with the own file `own`.
+// A Mac with the layouts gives `{layouts, default, layout}`: the layout of the member is the one that the Mac names,
+// and the app finds it itself only when the answer names none (the fixture, which has no service).
+// A Mac of before the layouts gives `{tabs}` or null: one layout, with those page tabs (the starter tabs for an answer
+// without a valid list, as the app of before showed) and Chat last, and the one bar when the own file has it.
+export const spaceLayoutsOf = (space: unknown, own: OwnLayout, starter: unknown): SpaceLayouts => {
+  const s = filed(space) ? space : {};
+  const layouts = layoutsOf(s.layouts);
+  if (layouts.length === 0) {
+    const pages = (pageTabsOf(s.tabs) ?? pageTabsOf(starter) ?? []).filter((t, i, all) => all.findIndex((o) => o.key === t.key) === i);
+    const oneBar = own.version === 2 && own.oneBar === true;
+    return { layouts: [{ id: 'default', name: 'Default', oneBar, tabs: oneBar ? [] : [...pages.slice(0, MAX_TABS - 1), chat()] }], default: 'default', layout: 'default', given: false };
+  }
+  const fallback = typeof s.default === 'string' && layouts.some((l) => l.id === s.default) ? s.default : layouts[0].id;
+  const named = typeof s.layout === 'string' && layouts.some((l) => l.id === s.layout) ? s.layout : undefined;
+  return { layouts, default: fallback, layout: named ?? memberLayoutOf(layouts, fallback, own), given: true };
+};
+
+// One tab as a line of the bar (Layout.tabs of shapes.contract): name, symbol, key and kind apart by a tab.
+export const lineOf = (tab: BarTab): string => [tab.name, tab.symbol, tab.key, tab.kind].join('\t');
+// What a layout shows, in a few words, for its row in Settings.
+export const wordsOf = (layout: SpaceLayout): string => (layout.oneBar ? 'One bar' : layout.tabs.map((t) => t.name).join(', '));

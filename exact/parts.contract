@@ -1030,9 +1030,9 @@ component MacTab
   view
     button role="tab" aria-controls=panel aria-selected=on press=pick appearance="none" flex=1 min-width=0 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=8 min-height=36 border-radius=10 background-color=(on ? "light-dark(#e3e3e8, #2c2c2e)" : "transparent") testId=test
       image symbol opacity=(on ? 1 : 0.6)
-      text label font="-exact-subheadline" font-weight=600 color=(on ? ink() : quiet())
+      text label font="-exact-subheadline" font-weight=600 color=(on ? ink() : quiet()) min-width=0 line-clamp=1
       if count > 0
-        row background-color=ink() border-radius=9 padding="1px 6px" testId="badge-chats"
+        row background-color=ink() border-radius=9 padding="1px 6px" flex-shrink=0 testId="badge-chats"
           text `${count}` font="-exact-caption1" font-weight=600 font-variant-numeric="tabular-nums" color=onInk()
 
 // A round control of diameter `d` in a touch area of 44: glass under the caller's glyph (the slot). `first` has the ink

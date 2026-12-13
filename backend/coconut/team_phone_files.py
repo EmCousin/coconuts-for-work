@@ -15,9 +15,10 @@ team_turns.member_rules names, and one row in `team_phone_files`. The limits are
 - The agent sends a file into the chat with `POST /v1/gateway/files` (_phone_gateway_file), as in a team chat.
 
 The layout of the member (GET and PUT `/v1/arrangement`, arrangement.py) is `<data>/members/<member>/layout.json`, with
-the same safe read and write (_phone_layout). The answer of a GET also has `space`: the space's file `layout.json` in the
-folder of the space (the folder of the agent that only this space has, _phone_space_folder) as an object, or null. Its
-`tabs` count for a member whose own file has no `tabs`. Only an agent or a person writes that file; no route does.
+the same safe read and write (_phone_layout). The answer of a GET also has `space`: the layouts of the space and the
+layout of the member (space_settings.py), from the space's file `layout.json` in the folder of the space (the folder
+of the agent that only this space has, _space_layout_folder). `coconuts space settings` writes the layouts of that
+file; an agent or a person can edit it too.
 
 A direct chat of a member of the log takes no file, as before. The space of a phone has `direct_files: true`, so the app
 offers files only here.
@@ -116,26 +117,36 @@ class TeamPhoneFiles:
             part.unlink(missing_ok=True)
             raise
 
+    def _space_layout_folder(self, room: str, space: dict) -> tuple[str, Path] | None:
+        """The agent whose folder holds the layout of the space, and that folder: the starter agent of the space, or an
+        agent that only this space has. A shared agent cannot supply another space's layout. The caller holds the
+        lock."""
+        agents = {agent['id']: agent for agent in self._all('bots')}
+        for bot in sorted(self.team_store.shares(room), key=lambda bot: bot != space['layout_agent']):
+            folder = agents.get(bot, {}).get('folder') or agents.get(bot, {}).get('home')
+            if (folder and not self.team_store.layout_owned_elsewhere(room, bot)
+                    and (bot == space['layout_agent'] or self.team_store.rooms_of(bot) == [room])):
+                return bot, Path(folder)
+        return None
+
     def _phone_space_layout(self, room: str) -> dict | None:
-        """Send only the tab settings from the space's own folder. A shared agent cannot supply another space's layout."""
+        """Send only the tab settings from the space's own folder: `tabs`, each with its `kind` when the file says one
+        (space_settings.py, which makes the layouts of the space from them)."""
         from .arrangement import NAME, STARTER_LAYOUT, read
         with self.lock:
             space = self.team_store.room(room)
             if space is None:
                 return None
-            agents = {agent['id']: agent for agent in self._all('bots')}
             tabs = None
-            for bot in sorted(self.team_store.shares(room), key=lambda bot: bot != space['layout_agent']):
-                folder = agents.get(bot, {}).get('folder') or agents.get(bot, {}).get('home')
-                if (folder and not self.team_store.layout_owned_elsewhere(room, bot)
-                        and (bot == space['layout_agent'] or self.team_store.rooms_of(bot) == [room])):
-                    layout = read(Path(folder) / NAME)['arrangement']
-                    tabs = layout.get('tabs') if layout else None
-                    if tabs is None and bot == space['layout_agent']:
-                        # An existing file can hold unrelated settings. Inherit the tabs without changing that file.
-                        available, missing = self._starter_tabs(bot)
-                        tabs = [tab for tab in available if tab not in missing]
-                    break
+            found = self._space_layout_folder(room, space)
+            if found:
+                bot, folder = found
+                layout = read(folder / NAME)['arrangement']
+                tabs = layout.get('tabs') if layout else None
+                if tabs is None and bot == space['layout_agent']:
+                    # An existing file can hold unrelated settings. Inherit the tabs without changing that file.
+                    available, missing = self._starter_tabs(bot)
+                    tabs = [tab for tab in available if tab not in missing]
             if tabs is None:
                 # Only legacy spaces inherit the old bar without a dedicated agent.
                 if space['layout_agent'] is not None:
@@ -143,7 +154,7 @@ class TeamPhoneFiles:
                 tabs = read(STARTER_LAYOUT)['arrangement']['tabs']
             if not isinstance(tabs, list):
                 return None
-            fields = ('name', 'symbol', 'key')
+            fields = ('kind', 'name', 'symbol', 'key')
             return {'tabs': [{k: tab[k] for k in fields if isinstance(tab.get(k), str)}
                              for tab in tabs if isinstance(tab, dict)]}
 
@@ -154,8 +165,8 @@ class TeamPhoneFiles:
         from .arrangement import NAME, checked, read
         path = self.root / 'members' / member / NAME
         if method == 'GET':
-            # The space's file: `layout.json` in the folder of the member's space, with the same checks. Its `tabs`
-            # count for a member whose own file has none. A PUT never writes it.
+            # The space's file: `layout.json` in the folder of the member's space, with the same checks.
+            # SpaceSettings._phone_layout makes the layouts of the space from it. A PUT never writes it.
             space = self._phone_space_layout(room) if room else None
             if any(folder.is_symlink() for folder in self._phone_member_folders(path)):
                 return {'arrangement': None, 'error': f'{NAME} is not a JSON object.', 'space': space}

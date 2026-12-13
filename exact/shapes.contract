@@ -449,19 +449,43 @@ shape ChatColor
   id: string
   color: string
 
+// One layout of the space, for its row in Settings: its name, whether it is the one bar, what it shows in a few words
+// (the names of its tabs, or "One bar"), and the lines of its bar (as Layout.tabs).
+shape LayoutChoice
+  id: string
+  name: string
+  oneBar: bool
+  words: string
+  tabs: string[]
+
 // The person's layout: the file as JSON, which the phone keeps, and the size of the root text that a sentence set (`text`
 // of the file): `medium` is the system's size.
 shape Layout
   json: string
   textSize: string
-  // The layout of one bar (docs/exact.md, One bar): no tab bar. Off is the tab bar.
+  // The one bar (docs/exact.md, One bar): no tab bar. The layout of the member says it; a Mac of before the layouts,
+  // the member's own file.
   oneBar: bool
   // The chats with a color, each with a name that the app knows.
   colors: ChatColor[]
-  // The page tabs of the bar, at most three, each `name`, `symbol` and `key` apart by a tab: the member's own `tabs`
-  // when the file has the field, else the `tabs` of the space's file. `read` is false when the Mac did not answer.
+  // The tabs of the bar of the member's layout, at most 12, in its order, Chat among them where the layout has it (or
+  // not there): each `name`, `symbol`, `key` and `kind` apart by a tab. `kind` is `page`, with the key of the page, or
+  // `chat`, with no key. None for the one bar. `read` is false when neither the Mac nor the fixture gave them: then the
+  // lists here are empty, and the view shows the bar that the phone kept.
   tabs: string[]
   read: bool
+  // The layouts of the space, in its order, and the IDs of the member's (`mine`) and of the default. A Mac of before the
+  // layouts gives one, which is no choice.
+  layouts: LayoutChoice[]
+  mine: string
+  defaultId: string
+
+// The settings of the space as the Mac gives them (`loadSpaceSettings`). `loaded` is false when the Mac gave none: the
+// fixture, and a read that failed. `off` are the parts of the app that the space turned off, of `ai_spend`,
+// `group_chats` and `chat_costs`.
+shape SpaceSettings
+  loaded: bool
+  off: string[]
 
 // The answer of a change of the layout: the file after it, and why it did not happen, or empty.
 shape Arranged

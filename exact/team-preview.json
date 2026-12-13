@@ -7,6 +7,29 @@
     "Leo"
   ],
   "layout": {
+    "layouts": [
+      { "id": "default", "name": "Default", "oneBar": false, "tabs": [
+        { "kind": "page", "name": "Finance", "symbol": "chart.xyaxis.line", "key": "grow" },
+        { "kind": "page", "name": "Product", "symbol": "hammer.fill", "key": "ship" },
+        { "kind": "page", "name": "Support", "symbol": "lifepreserver.fill", "key": "support" },
+        { "kind": "chat", "name": "Chat", "symbol": "" }
+      ] },
+      { "id": "support-desk", "name": "Support desk", "oneBar": false, "tabs": [
+        { "kind": "page", "name": "Support", "symbol": "lifepreserver.fill", "key": "support" },
+        { "kind": "page", "name": "Product", "symbol": "hammer.fill", "key": "ship" },
+        { "kind": "chat", "name": "Team chat", "symbol": "" },
+        { "kind": "page", "name": "Finance", "symbol": "chart.xyaxis.line", "key": "grow" },
+        { "kind": "page", "name": "Revenue", "symbol": "", "key": "revenue" },
+        { "kind": "page", "name": "Week", "symbol": "", "key": "revenue-week" }
+      ] },
+      { "id": "no-chat", "name": "No chat", "oneBar": false, "tabs": [
+        { "kind": "page", "name": "Finance", "symbol": "chart.xyaxis.line", "key": "grow" },
+        { "kind": "page", "name": "Product", "symbol": "hammer.fill", "key": "ship" },
+        { "kind": "page", "name": "Support", "symbol": "lifepreserver.fill", "key": "support" }
+      ] },
+      { "id": "one-bar", "name": "One bar", "oneBar": true, "tabs": [] }
+    ],
+    "default": "default",
     "tabs": [
       { "name": "Finance", "symbol": "chart.xyaxis.line", "key": "grow" },
       { "name": "Product", "symbol": "hammer.fill", "key": "ship" },

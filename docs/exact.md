@@ -18,20 +18,24 @@ in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: the tab bar with the page tabs of the layout and Chat, and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the detail of the AI spend, the space menu, Settings, the sign-in to GitHub, the bar and its chat, the composer and the menus |
+| `app.contract` | The root: the tab bar with the tabs of the member's layout (pages, and Chat where the layout has it), and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the detail of the AI spend, the space menu, Settings, the sign-in to GitHub, the bar and its chat, the composer and the menus |
 | `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, the rows of Home and Recent, the chart and the rows of the AI spend, and what the sheets and the screens share (below, "Shared parts") |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture of the tests |
+| `space-layouts.ts` | The layouts of a space as the app reads them from the answer of `GET /v1/arrangement` (The layouts of a space, below): which layout a member has, its tabs as lines of the bar, and the one layout of a Mac of before the layouts. It has no state and reads no other module, so a script can check it alone |
 | `layout-map.ts` | The parts of the screen that a sentence can change, for the one call of the bar (One bar), and the fixture's keyword matcher |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`, but for the bubble of the person, which is blue as in Messages (the owner, 2026-12-11; see Chat below): the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the blue of the person's bubble and the white on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS, macOS, Android and web hosts, the update channel and its signing key), the app icon, and the charts and pages of the fixture (`assets/fixture`) |
 
-The app opens on a tab bar: up to three page tabs, then Chat. The page tabs are a setting, `tabs` of the layout
-(below), not app code (the owner, 2026-12-10). The app names no tab: the routes are three slots, `slot1` to `slot3`
-(`/tab/1` to `/tab/3`), and a slot without an entry does not show. The tab bar is the default. The other layout is the one bar (below): Home at the root, no tab bar. A chat, a page, the photos,
+The app opens on the layout that the space gives the member: a tab bar of up to twelve tabs, each a page or Chat, in
+the order of the layout, or the one bar (below): Home at the root, no tab bar. The tabs are a setting of the space
+(The layouts of a space, below), not app code (the owner, 2026-12-10 and 2026-12-13). The app names no tab: the routes
+are twelve slots, `slot1` to `slot12` (`/tab/1` to `/tab/12`), and `chats`. The tab at place n of the layout shows on
+`slot<n>` when it is a page and on `chats` when it is Chat, so the slot of Chat's place, and each slot past the last
+tab, does not show. A chat, a page, the photos,
 All pages, Settings and the page of an issue open on the stack of the tab that shows (`push`). A
 swipe right goes back. The layout does not depend on the Mac: a Mac for one person and a Mac for a space show the same
 screens.
@@ -43,7 +47,9 @@ the Library's list with that key, a page of this Mac before a page of a space; e
 also finds a page that the list leaves out. The page shows in the frame of a page, under the bar of the tab: the
 person button at the left, which opens Settings, the name of the tab, and the three dots of the page's menu at the
 right. A tab whose page does not exist stays a tab and says "There is no <name> page yet", that an agent writes it as a
-page with that key, and offers Remove this tab. A list of the Library that
+page with that key, and that the space sets the tabs. It offers no way to remove the tab: the tabs are the space's
+(the owner, 2026-12-13; until then it offered Remove this tab, and AGENTS.md's design rule "A tab that names a missing
+page never breaks: it says why, and offers to remove the tab" still says so). A list of the Library that
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
 there. Only the tab that shows draws its page. The app has no tile, breach row or wait row of its own,
 and asks no route of the service for the figures of a business. The `grow` page keeps the native AI spend section when its tab moves or changes name. One section of Finance is native (the owner,
@@ -68,26 +74,87 @@ chevron of the section and of a row is the letter "›": `symbol:forward-chevron
 host. In the fixture the spend is a Thursday at 2:36 PM of a space with the agents Juno and Scout
 (`fixtureSpend` of `app.ts`), whatever the clock of a test says.
 
-Which tabs show: the member's own `tabs` when the own file has the field (also an empty list: only Chat), else the
-`tabs` of the space's file (`space` of the answer of `GET /v1/arrangement` of a phone member, Live data).
-An older space without tab settings keeps the original order from `exact/starter-layout.json`. An explicit empty list shows only Chat.
+### The layouts of a space
+
+The company sets what its people see (the owner, 2026-12-13). A space has a few **layouts** with a name; each is a whole
+arrangement of the app: the tabs of the bar in their order, or the one bar. One is the default. A member's only choice
+is which of the space's layouts to use. The operator of the Mac sets them with `coconuts space settings`
+(`backend/coconut/space_settings.py`, `skills/coconut/references/cli.md`), together with the three switches of the
+space (below). View-as, so that a manager knows what the others see, is another pull request.
+
+This amends the entries of 2026-12-09 and 2026-12-10 and pull request 740. Until 2026-12-13 a member had tabs of their
+own: up to three page tabs, added and removed with Add to tab bar and Remove from tab bar in the menu of a page (which
+said "The tab bar is full. Remove a tab first." at three) and Remove this tab on a tab with no page, in the routes
+`slot1` to `slot3`, with Chat fixed as the last tab; and the one bar was the member's switch in Settings, with Show the
+tab bar in the plus menu of the bar as the way back. All of that is gone from the app (`setTab`, `setOneBar`,
+`changeTab`, `chooseOneBar`), and the service refuses a phone that writes its own `tabs` or `oneBar` (403).
+
+The bar is n tabs, at most 12 (`MAX_TABS` of the service, the twelve slots of the app), in any order, and **Chat is a
+tab like the others**: anywhere, under another name and symbol, or not there. A tab is
+`{"kind": "page", "name", "symbol", "key"}` or `{"kind": "chat", "name", "symbol"}`; Chat with no symbol has the symbol
+of the chats. The service gives no tab bar with no tab.
+
+What the app reads: `space` of the answer of `GET /v1/arrangement` of a phone member (Live data) is
+`{layouts, default, layout, by, tabs}`. `layouts` are the layouts in the order of the space, each `{id, name, oneBar,
+tabs}`; `default` is the ID of the default; `layout` is the ID of the layout of this member, which the service finds
+(the `layout` of the member's file when it names a layout of the space; the layout `one-bar` for a file with the own
+`oneBar` of before and no `layout`; else the default). `space-layouts.ts` reads them with care (an entry that is no tab
+or no layout is not there; a page shows once; a list where no entry has a `kind` gets Chat last) and gives the view
+`Layout` (`shapes.contract`): the lines of the member's bar (`name`, `symbol`, `key` and `kind` apart by a tab), whether
+it is the one bar, and the layouts with what each shows in a few words. The app reads no own `tabs` of a member.
+
+A Mac of before the layouts answers `space` as `{tabs}` or null, with no `layouts`. Then the app has one layout and
+offers no choice: those page tabs (the starter tabs of `exact/starter-layout.json` for an answer with no valid list, an
+empty list for none) and Chat last, and the one bar when the member's own file of version 2 has `oneBar`. The member's
+own `tabs` of such a Mac are not read either. On such a Mac a member in the one bar has no way back in this app,
+because the switch is gone: the way back comes with the update of the Mac, which gives the layouts.
+
+Choosing: Settings has a section **Layout** with one row for each layout of the space: its name, a quiet line of what
+it shows ("Finance, Product, Support, Chat", or "One bar"), and a check on the member's. A space with one layout has no
+such section. A tap is one write of `layout` in the member's file (`setLayout`: the Mac's file as it is now, with the
+own `tabs` and `oneBar` of before exactly as read, because the Mac refuses a file that changes them). The check and the
+bar follow at once (`chooseLayout`, `wants`); a write that fails puts them back, and the foot of the section says why
+(the line of the bar too, for a person who left Settings). The one bar is one of the layouts, so Settings, from the
+space menu of Home, is also the way back from it.
+
 When a new space gets its own agent, setup creates Finance, Product and Support pages and adds their tabs before Chat.
 Each page uses the shared board template and a layout from `skills/coconut/references/starter-space/`. Metrics start without values and lists start empty. An existing layout takes precedence.
 Setup skips a tab when a private or expired page already uses its key.
-The phone keeps the tabs that it showed last (`tabsKept`, kept with `persist`), so a start without the Mac shows the
-same bar. A phone that kept none (the first start after this change) shows the launch ground until the first read of
-the layout ends or fails; after a read that failed, only Chat. A phone with no pairing forgets them. A label of more
+
+The phone keeps the bar that it showed last (`tabsKept`, the lines with Chat among them, `oneBarKept` and `keptAs`,
+kept with `persist`), so a start without the Mac shows the same bar; it keeps no list of the layouts, so Settings has
+the section only after a read. A phone that kept none shows the launch ground until the first read of
+the layout ends or fails; after a read that failed, only Chat. A phone that a version of before the layouts left kept
+the page tabs alone: until the first read it shows them with Chat last (`keptAs` is 0), and the one bar as its file
+says. A phone with no pairing forgets them. A label of more
 than 10 characters is cut with "…" (iOS and the Mac), because UIKit gives a long label a wider tab. The name in the file stays whole.
 
-The menu of a page with a key has Add to tab bar, or Remove from tab bar when the page is a tab (also under its tab).
-With three page tabs, the menu says "The tab bar is full. Remove a tab first." in place of Add. Both, and Remove this
-tab, write the member's own `tabs` in its file (`setTab`), starting from the space's tabs when the own file has none;
-an added page goes last, with its title as the name and no symbol. The bar changes at once; a write that fails puts it
-back, and the line of the bar says why. A removed tab that shows goes to the tab at its left, or to Chat. The space's
-file is never written by the app.
+More than five tabs: on an iPhone UIKit's tab bar shows four tabs and More, a list of the rest (the Exact host follows
+More: `NavigationTabsIOS.swift`). The app does not cap or drop tabs for that. On the web a bar with more tabs
+than its width holds scrolls sideways (`overflow-x` of the tab list), so no label lies over another: six tabs fit
+390 points, and twelve scroll. In the bar that the window of a Mac draws (`MacTab`) the tabs share the width and a
+label that has no room ends in "…". The Chat tab is written once, between the page tabs before and after it, with its
+symbol as a literal when the layout names none: the web draws it as the platform's tab item only then.
 
-In the fixture the space's file is `layout` of `team-preview.json`: Finance, Product and Support with the keys `grow`,
-`ship` and `support`. Their pages are `assets/fixture/pages/preview-grow.html`,
+A layout that changes the page of a place starts that place again at its root (`rootSlots`), but never under a person
+who reads below the root there. A tab that the layout no longer has (a page tab, or Chat) goes to the first tab of the
+layout once the person is at its root (`keepTab`, `tabGone`).
+
+A layout with no Chat tab: a chat still opens on the stack of the tab that shows (a notification, a link, a found
+chat, the toast of a chat that Send started). Settings has a row **Chats** that opens Recent, only in such a layout.
+The link of the widget opens Recent there too; a link to `/chats` goes to the first tab. The count of unread chats has
+no tab to sit on, so it shows nowhere in the bar, and the inbox of GitHub issues, which is a part of Chat, has no
+screen in such a layout.
+
+The three switches of the space (`settings.features` of `GET /v1/team/rooms/<space>/settings`, `loadSpaceSettings`;
+the phone keeps the parts that are off in `spaceOff`): `ai_spend` off shows no AI spend on Finance and reads none;
+`group_chats` off shows no New chat in the bar of Chat and no group chat in the list, in Recent or in a search;
+`chat_costs` off shows no cost under a reply and none in the bar of a chat. A Mac without the route has none off.
+
+In the fixture the space's file is `layout` of `team-preview.json`, with four layouts: Default (Finance, Product and
+Support with the keys `grow`, `ship` and `support`, then Chat), Support desk (six tabs, with Chat third under the name
+"Team chat"), No chat (the three page tabs alone) and One bar. A test chooses one with
+`stored arrangementJson "{\"layout\":\"<id>\"}"`. The pages of Finance, Product and Support are `assets/fixture/pages/preview-grow.html`,
 `preview-support.html` and `preview-ship.html`: boards of the coconut guide (`skills/coconut/references/board.html`) with
 made-up figures, which `scripts/fixture_boards.py` bakes together with Revenue by category, so that the figures of the
 four pages agree. The same script writes the three boards as the sample pages of the review Mac (`review/pages`,
@@ -95,9 +162,9 @@ four pages agree. The same script writes the three boards as the sample pages of
 has no key, so it cannot be a tab.
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
-the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge.
+the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge. Its title and its tab have the name that the layout gives Chat.
 
-Both layouts have one field, the field of the bar (`AskBar`, One bar below). With the tab bar it floats over the tab
+The tab bar and the one bar have one field, the field of the bar (`AskBar`, One bar below). With the tab bar it floats over the tab
 bar on each tab, on an open page and on All pages, and rises with the keys. It is the same field: the plus (Photo
 library, Attach file), the search, Send by the way of the bar (`barAsk`: the words start a new chat with the agent of
 the bar, and the field stays open and empty for the next chat, with the toast of the new chat over it; its Open opens
@@ -107,9 +174,9 @@ layout had Ask, a button in UIKit's tab bar accessory that opened a field with n
 (`tell-sheet`); it is gone.
 On Android, the keyboard covers the page. The field stays above the keyboard.
 
-One bar is one switch in Settings, and Show the tab bar in the plus menu of the bar is the way back; the menu shows it
-only in the one bar. Each is one write of `oneBar` (`setOneBar`), with no agent. With the tab bar, Settings has a row
-All pages.
+One bar is a layout of the space, chosen in the section Layout of Settings, where another layout is the way back (The
+layouts of a space, above). With the tab bar, Settings has a row All pages, and in a layout with no Chat tab a row
+Chats.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
 under "Pages", and then the chats under "Chats" (One bar). With no page opened, the band and both
@@ -130,7 +197,7 @@ of two people, no named chat and no notice board here.
 The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
 (`backend/coconut/arrangement.py`; while it is missing Coconuts reads the older `arrangement.json`, which it never moves
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
-name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, `oneBar` and `tabs` (above), and keeps the other fields of the Mac's file as they are: each write sends the whole file as the Mac last gave it, with the one field changed. `oneBar` counts only in a file with `"version": 2`; the switch writes both. The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). The answer of `GET /v1/arrangement` of a phone member has one more field, `space`: only the space's tab names, symbols and keys, or null (team_phone_files.py; the same checks as the member's file). `arrangement` is as before, so an older app works. A PUT changes only the member file. The phone sends the member settings it read. If another save changed them, the service returns 409. An
+name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `layout`, the ID of the layout of the space that the member chose (above), and keeps the other fields of the Mac's file as they are: each write sends the whole file as the Mac last gave it, with the one field changed. The own `tabs` and `oneBar` of before 2026-12-13 stay in the file: the app changes neither and reads no own `tabs`, and `oneBar` counts only in a file with `"version": 2` and no `layout` (for the service, which then gives the layout `one-bar`, and on a Mac of before the layouts). The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). The answer of `GET /v1/arrangement` of a phone member has one more field, `space`: the layouts of the space, the ID of the default and of this member's layout, and for an app of before the layouts the page tabs of that layout as `tabs` (team_phone_files.py, space_settings.py); a Mac of before the layouts gives only those tab names, symbols and keys, or null. `arrangement` is as before, so an older app works. A PUT changes only the member file. The phone sends the member settings it read. If another save changed them, the service returns 409. An
 older file with `opens`, `preset`, `tabs` whose entries have no `key` (the tab layout before 2026-12-04), or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
 (`arrangementJson`, kept with `persist`). The fixture, a read that fails and a space without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (the owner, 2026-12-02: "Basically app needs to be like
@@ -884,11 +951,11 @@ has no usage record, so it keeps nothing of a call. The key is in no log, answer
 
 ## One bar
 
-The one bar is the second layout of the app (the switch One bar in Settings), for one agent and one person: no tab bar, a Home, the pages, and one field at
+The one bar is the layout of the app with no tab bar (a layout of the space, chosen in the section Layout of Settings; until 2026-12-13 the member's switch One bar), for one agent and one person: no tab bar, a Home, the pages, and one field at
 the foot of every screen. It is the prototype of the branch `proto-live-layout` (the canvas "Coconut: one bar" v5,
 accepted 2026-12-03), with live data in place of the prototype's own model calls. The owner deleted the tab layout on
 2026-12-04, a tab layout came back that night, it was deleted again on 2026-12-05, and the owner asked for the tabs
-back as the default on 2026-12-09. `oneBar: true` in a `layout.json` of version 2 turns the one bar on.
+back as the default on 2026-12-09. Since 2026-12-13 a layout of the space with `oneBar: true` is the one bar, and a member has it by choosing that layout; `oneBar: true` in a member's `layout.json` of version 2, from before, puts the member on the layout `one-bar` of the space until the member chooses.
 
 The agent of the bar is the agent of the person's space: the first space agent of the Mac (`home.spaceAgents`, the space
 agents of `GET /v1/team/rooms`). A Mac with no space gives the person's main agent. No name is in the code.
@@ -1631,8 +1698,10 @@ layout on 2026-12-04, a tab layout came back as the default the same night, and 
 2026-12-09 the owner asked for the four tabs back as the default. The native Finance, Product and Support, their blockers
 and their detail pages, the Inbox stack, the Search tab, the presets and the choice of agent in Ask stay gone from
 `exact/`; the commits that deleted them have the code. A screen for one company is a page that its agent writes
-(AGENTS.md, the design rules), not app code. On 2026-12-10 the page tabs became a setting, `tabs` of the layout
-(The app opens on a tab bar, above): the app code names no tab.
+(AGENTS.md, the design rules), not app code. On 2026-12-10 the page tabs became a setting, `tabs` of the layout:
+the app code names no tab. On 2026-12-13 the owner decided that the company sets what its people see: the tabs are
+layouts of the space, n tabs with Chat as a tab like the others, and a member only chooses among them (The layouts of
+a space, above).
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.
