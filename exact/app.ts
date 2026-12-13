@@ -21,9 +21,11 @@
 // is its `zero`. So the screens hold times since 1970.
 import type { Answer, Database, NativeModule, Result, Sources, Storage, StreamEvent, StreamSocket, Store } from './app.contract.d.ts';
 import { attest, resetAttestation } from '@exact/attestation';
+import { showNotification } from '@exact/notifications';
+import { openNotification } from './push-envelope.ts';
 import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
-import { dropRoute, pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushSubscription, type RelayRoute } from './push.ts';
+import { dropRoute, pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushEnvironment, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, parseSetup, relayTicket, text, toBase64Url, utf8,
   type Box, type Keys, type Link, type Reply, type Setup, type Tunnel,
@@ -59,7 +61,7 @@ export const grants = [
   `secret.keep ${INBOX_COUNT}`, 'fs.read app:/tmp/picked', `fs.read ${UPLOADS}`, `fs.write ${UPLOADS}`, `sqlite.open ${CACHE}`,
   // A pasted picture is a `doc:` file of this launch (pastePhotos). A binary built before this grant cannot take an update that has it.
   'fs.read doc:/',
-  // Notifications through the relay (push.ts): the system prompt, the APNs token and App Attest. A binary built
+  // Notifications through the relay (push.ts): the system prompt, the provider token and app verification. A binary built
   // before these grants cannot take an update that has them.
   'device.notifications purpose.notifications', 'device.push', 'device.attestation',
   // The inbox reads and writes GitHub as the person (docs/issues.md). A binary built before these grants cannot take
@@ -3332,7 +3334,7 @@ let googleConnected: boolean | undefined;
 let notifyRead = -1;
 // The last registration of this run (registerPhonePush): a change of the work hours sends it again with them, since
 // PUT /v1/device/push needs the token, and the route of the relay when the Mac keeps one (push.py registration).
-let lastPush: { subscription: PushSubscription; config: PushConfig; environment: 'development' | 'production'; route?: RelayRoute } | null = null;
+let lastPush: { subscription: PushSubscription; config: PushConfig; environment: PushEnvironment; route?: RelayRoute } | null = null;
 // The fixture's settings, changed in memory.
 const fixtureNotify: NotifySettings = { paused_until: null, people: 'all', agents: 'all', github: 'mentions', mail: 'important' };
 const fixtureSchedule: Schedule = { enabled: true, start: '09:00', end: '18:00', timezone: '', weekdays: [1, 2, 3, 4, 5, 6, 7], outside: 'urgent' };
@@ -3397,16 +3399,20 @@ const readOr = async <T>(path: string, fallback: T): Promise<T> => {
 
 // One try of the relay route and, when the route or the token changed, one registration with the Mac. `force` asks the
 // relay again after an earlier failure (relayOrDirect).
-const pushNow = async (subscription: PushSubscription, environment: 'development' | 'production', deviceId: string,
+const pushNow = async (subscription: PushSubscription, environment: PushEnvironment, deviceId: string,
   appId: string, store: Store, force: boolean): Promise<void> => {
-  const token = subscription.apple?.deviceToken ?? '';
+  const token = subscription.android?.token ?? subscription.apple?.deviceToken ?? '';
   const config = (await write('GET', '/v1/push/config', new Uint8Array())) as PushConfig;
   const route = await relayOrDirect({
     relay: RELAY, appId, fetch, attest, resetAttestation, keys: () => newKeys(), random,
-    get: () => store.get(PUSH), set: (value) => store.set(PUSH, value),
-  }, deviceId, token, environment, config, force, launchAt);
+    get: () => store.get(PUSH), set: (value) => {
+      if (loadPairing(store)?.deviceId === deviceId) store.set(PUSH, value);
+    },
+  }, deviceId, token, environment, config, force || (environment === 'fcm' && token !== lastPush?.subscription.android?.token), launchAt);
+  if (loadPairing(store)?.deviceId !== deviceId) return;
   const signed = [deviceId, token, environment, route?.route_id ?? '', route?.send_token ?? ''].join(':');
   lastPush = { subscription, config, environment, route };
+  if (environment === 'fcm' && !route) return;
   if (signed === pushedAs) return;
   await registerPush(write, subscription, config, environment, route);
   pushedAs = signed;
@@ -3714,22 +3720,27 @@ const sources: Sources = {
     return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '', fixture: FIXTURE === '1' };
   },
 
-  // The APNs token of @exact/push to the Mac, with a route of the relay when the Mac has the relay and the relay takes
-  // this build (PushRegistration.sync), else with no route (relayOrDirect). It runs again when the
-  // token changes and when the connection opens; a token the Mac has already got from this run of the app is not sent
-  // again. The environment is App Attest's, which comes from the same provisioning profile as aps-environment: a
-  // development profile (a build installed by cable) gives development. The app id is the bundle id of the installed
-  // binary (com.gumroad.coconut from TestFlight, else the id of app.json or of scripts/exact-own-id.sh): the relay
-  // checks App Attest against it and uses it as the APNs topic.
+  // A wake can finish after the person unpaired. Check the pairing again before posting.
+  openPush: async ([data, now], store) => {
+    const device = loadPairing(store)?.deviceId;
+    if (!device) return false;
+    const alert = await openNotification(data, store.get(PUSH), device, now, pause);
+    if (!alert || loadPairing(store)?.deviceId !== device) return false;
+    await showNotification(alert);
+    return true;
+  },
+
+  // Register the installed app on connection and token changes. APNs takes its environment from the
+  // provisioning profile via App Attest. Android uses FCM and always requires a verified route.
   registerPhonePush: async ([subscription, status, force], store) => {
-    const apple = (subscription as PushSubscription | null)?.apple;
-    const token = apple?.deviceToken ?? '';
+    const phone = subscription as PushSubscription | null;
     const saved = loadPairing(store);
-    if (!apple || !token || !saved) return { ok: false };
-    const environment = (status as { apple?: { environment?: string } | null })?.apple?.environment === 'development' ? 'development' : 'production';
+    const appId = phone?.android?.appId ?? phone?.apple?.appId;
+    if (!saved || !phone || !appId || !(phone.android?.token ?? phone.apple?.deviceToken)) return { ok: false };
+    const environment = phone.android ? 'fcm' : status?.apple?.environment === 'development' ? 'development' : 'production';
     // `force` (the Notifications screen opens, Try again) asks again only for a phone that has no route after a failure.
-    if (force && (!lastPush || lastPush.route || !pushFault())) return { ok: false };
-    await pushNow(subscription as PushSubscription, environment, saved.deviceId, apple.appId, store, force as boolean);
+    if (force && !phone.android && (!lastPush || lastPush.route || !pushFault())) return { ok: false };
+    await pushNow(phone, environment, saved.deviceId, appId, store, force);
     return { ok: true };
   },
 
@@ -3759,8 +3770,9 @@ const sources: Sources = {
       // No path that the app knows of: the phone has no route, the relay route failed (the reason), and the Mac does not
       // say that it sends direct. A Mac that says `route` and `direct` false is sure (noRouteSure); an older Mac says nothing.
       why = pushFault();
-      cut = lastPush !== null && !lastPush.route && why !== '' && lastPush.config.route !== true && lastPush.config.direct !== true;
-      sure = cut && lastPush?.config.direct === false;
+      cut = lastPush !== null && !lastPush.route && why !== '' &&
+        (lastPush.environment === 'fcm' || (lastPush.config.route !== true && lastPush.config.direct !== true));
+      sure = cut && (lastPush?.environment === 'fcm' || lastPush?.config.direct === false);
       settings = macNotify ? withPending(macNotify, notifyPending) : macNotify;
       if (settings === undefined) error = lastError || 'Your Mac is not connected.';
       schedule = withPending(hoursOf(zone), schedulePending);

@@ -1,16 +1,19 @@
 """The group chats of the phone members of a space (backend/coconut/team_groups.py)."""
+import base64
 import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
 
 from coconut.service import Service  # noqa: E402
 from coconut.service_base import ServiceError  # noqa: E402
 from coconut.team_groups import PUSH_MARK  # noqa: E402
+from coconut.team_phone_push import Place  # noqa: E402
 from coconut.team_turns import chat_id, parse_chat  # noqa: E402
 
 ROOM, MAC, SHARE = 'a' * 64, 'b' * 64, 'c' * 32
@@ -122,6 +125,39 @@ class TeamGroups(unittest.TestCase):
             alert = item(BEN, entries[0])
         self.assertEqual((alert['alert']['title'], alert['alert']['body'], alert['chat']),
                          ('DevOps', 'Ann: Two.', f'dm-g-{ROOM}-{group}'))
+
+    def test_group_message_uses_the_android_phones_sealed_route(self):
+        relay = self.service._push_relay = Mock(configured=True)
+        relay.configuration.return_value = {'configured': True}
+        relay.send.return_value = (410, 'Unregistered')
+        route = dict(route_id='a' * 64, send_token='b' * 64, public_key=base64.b64encode(bytes(32)).decode())
+        token = 'aB-_' * 12 + ':XYZ'
+        phone = Place((ROOM, BEN))
+        phone.device = 'android'
+        with self.service.transaction():
+            self.service.db.execute("INSERT INTO devices(id,name,token_hash,created_at,member) VALUES (?,?,?,'',?)",
+                                    (phone.device, 'Phone', 'test', BEN))
+        self.assertTrue(self.service.phone_request('GET', '/v1/push/config', {}, phone)['fcm'])
+        data = dict(token=token, environment='fcm', enabled=True, relay=route)
+        for bad in [dict(data, relay=None), dict(data, token=token + '\n'), dict(data, environment='production')]:
+            with self.assertRaises(ServiceError):
+                self.service.phone_request('PUT', '/v1/device/push', bad, phone)
+        self.service.phone_request('PUT', '/v1/device/push', data, phone)
+        other = dict(route, route_id='c' * 64, send_token='d' * 64)
+        self.service._push_register('other', dict(data, token=token.lower(), relay=other))
+        self.service._push_register('apple', dict(token='AB' * 32, environment='production', enabled=True))
+        tokens = dict(self.service.db.execute('SELECT device_id, token FROM push_devices'))
+        self.assertEqual(tokens, {'android': token, 'other': token.lower(), 'apple': 'ab' * 32})
+        group = self.make(agent=None)['id']
+        sent = self.ask(ANN, 'POST', f'/{group}/messages', {'text': 'Ready.'})['message']
+        self.service._push_send(ROOM, BEN, PUSH_MARK + group, sent['id'], None, 0)
+        key, payload, _, _ = relay.seal.call_args.args
+        self.assertEqual(key, route['public_key'])
+        self.assertEqual(payload['coconut']['device_id'], phone.device)
+        self.assertIn('Ready.', payload['aps']['alert']['body'])
+        self.assertEqual(relay.send.call_args.args[:2], (route, relay.seal.return_value))
+        self.assertEqual(self.service._push_path(phone.device), {})
+        self.assertTrue(self.service._push_path('other')['route'])
 
     def test_a_message_with_an_agent_starts_one_turn_in_the_session_of_the_group(self):
         group = self.make()['id']

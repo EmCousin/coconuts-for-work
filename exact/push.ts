@@ -1,12 +1,11 @@
-// Notifications of the Exact app: the registration of its APNs token with the Mac (PUT /v1/device/push), in the body
-// that the app sends, with a route of the relay (relayRoute) when
-// the Mac has the relay. The token comes from @exact/push (`subscribePush()`), App Attest from @exact/attestation;
-// app.ts passes them in (registerPhonePush), so this file imports neither.
+// Register this phone's APNs or FCM token with the Mac. app.ts supplies @exact/push and @exact/attestation.
 
-export type PushSubscription = { apple?: { deviceToken: string; appId: string } | null };
+export type PushSubscription = { apple?: { deviceToken: string; appId: string } | null;
+  android?: { token: string; appId: string } | null };
+export type PushEnvironment = 'development' | 'production' | 'fcm';
 // GET /v1/push/config: whether the Mac seals notifications for the relay (backend/coconut/push_relay.py).
 // `route` and `direct` are what this Mac can use to reach this phone (a team Mac only; an older Mac sends neither).
-export type PushConfig = { configured: boolean; relay_url?: string; sender_public_key?: string; route?: boolean; direct?: boolean };
+export type PushConfig = { configured: boolean; relay_url?: string; sender_public_key?: string; route?: boolean; direct?: boolean; fcm?: boolean };
 export type RelayRoute = { route_id: string; send_token: string; public_key: string };
 type Write = (method: string, path: string, body: unknown) => Promise<unknown>;
 
@@ -14,14 +13,16 @@ type Write = (method: string, path: string, body: unknown) => Promise<unknown>;
 // over what it kept; a registration without them keeps them as they are (push.py registration).
 // `environment` is the one of the build's profile: @exact/push does not say it, and a token of the other one fails.
 export const registerPush = async (write: Write, subscription: PushSubscription, config: PushConfig,
-  environment: 'development' | 'production', relay?: RelayRoute, extra: Record<string, unknown> = {}): Promise<{ registered: boolean; configured: boolean }> => {
-  const token = subscription.apple?.deviceToken ?? '';
-  if (!/^[0-9a-fA-F]{32,512}$/.test(token) || token.length % 2) throw new Error('This iPhone has no notification token.');
+  environment: PushEnvironment, relay?: RelayRoute, extra: Record<string, unknown> = {}): Promise<{ registered: boolean; configured: boolean }> => {
+  const token = environment === 'fcm' ? subscription.android?.token ?? '' : subscription.apple?.deviceToken.toLowerCase() ?? '';
+  if (environment === 'fcm') {
+    if (!config.fcm || !config.configured || !relay || !/^[!-~]{32,4096}$/.test(token)) throw new Error('This phone has no notification route.');
+  } else if (!/^[0-9a-f]{32,512}$/.test(token) || token.length % 2) throw new Error('This iPhone has no notification token.');
   // A Mac without the relay refuses a route (push.py registration), so the route goes only to a Mac that has it.
   const route = relay && config.configured ? { relay } : {};
   // The preferences of the first launch: each question for the person notifies, a finished turn and a reply do not. A phone that
   // sends none is an app from before them for the Mac (push.py allows), and gets a notification for each finished turn.
-  return (await write('PUT', '/v1/device/push', { token: token.toLowerCase(), environment, enabled: true,
+  return (await write('PUT', '/v1/device/push', { token, environment, enabled: true,
     preferences: { level: 'every', messages: false }, ...route, ...extra })) as
     { registered: boolean; configured: boolean };
 };
@@ -44,7 +45,7 @@ export type RelayDeps = {
   appId: string;
   fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
   // @exact/attestation: one attestation of a key, then assertions; `account` names the key.
-  attest: (options: { clientData: string; account: string }) => Promise<Proof>;
+  attest: (options: { clientData: string; account: string; android?: { cloudProjectNumber: string; request: 'standard' } }) => Promise<Proof>;
   resetAttestation: (options: { account: string }) => Promise<unknown>;
   get: () => string | null | undefined;
   set: (value: string) => void;
@@ -85,56 +86,75 @@ const post = async (deps: RelayDeps, path: string, body: unknown): Promise<Recor
 
 const RENEW = 30 * 86400000;
 
-// The relay's route for this phone: challenge, App Attest over the payload, register. The payload carries `app_id`,
+// The relay's route for this phone: challenge, app proof over the payload, register. The payload carries `app_id`,
 // so the relay sends with this app's topic; `attest_key_id` names Exact's App Attest key, which is not
 // the routing key. A route the relay gave for the same device, token, environment and Mac is used again.
 // `now` is the time since 1970 in ms, 0 when the app does not know it yet (a data module reads no clock).
-export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
+export const relayRoute = async (deps: RelayDeps, deviceId: string, token: string, environment: PushEnvironment,
   config: PushConfig, now = 0): Promise<RelayRoute | undefined> => {
+  const android = environment === 'fcm';
+  if (android && !config.fcm) throw fault('This Mac does not support Android notifications', { name: 'UpdateRequired' });
   if (!config.configured || !config.sender_public_key) throw fault('This Mac gave no relay setup', { name: 'NoRelayConfig' });
   if (config.relay_url !== deps.relay) throw fault('This Mac names another relay', { name: 'OtherRelay' });
   const keep = (value: Kept): void => deps.set(JSON.stringify({ ...value, deviceId, sender: config.sender_public_key }));
   let kept = read(deps) ?? (await fresh(deps));
   keep(kept);
-  const signature = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
+  const address = android ? token : token.toLowerCase();
+  const signature = () => [deviceId, address, environment, kept.keyId, config.sender_public_key].join(':');
   // The relay erases a route that sent nothing for 180 days (relay/src/device.js, RETENTION), so a route older than
   // RENEW is asked for again: a phone that runs keeps its route, one that is gone loses it.
-  if (kept.signature === signature && kept.route && (!now || now - (kept.route.at ?? 0) < RENEW)) {
+  if (kept.signature === signature() && kept.route && (!now || now - (kept.route.at ?? 0) < RENEW)) {
     return { route_id: kept.route.route_id, send_token: kept.route.send_token, public_key: kept.publicKey };
   }
   for (let attempt = 0; ; attempt++) {
     const account = kept.keyId;
-    const { challenge, registered } = await post(deps, 'challenge', { key_id: kept.keyId }).catch((error) => {
+    const { challenge, registered, project_number } = await post(deps, 'challenge', { key_id: kept.keyId, ...(android ? { environment } : {}) }).catch((error) => {
       throw fault('The relay refused the challenge', error);
     });
     // Sorted keys, as JSONSerialization's .sortedKeys; the relay reads the payload from these bytes.
     const payload = JSON.stringify({ app_id: deps.appId, challenge, device_id: deviceId, encryption_key: kept.publicKey,
-      environment, token: token.toLowerCase() });
-    const proof = await deps.attest({ clientData: payload, account }).catch((error) => {
-      throw fault('App Attest is not available', error);
-    });
-    const asserted = proof.format === 'apple-appattest-assertion';
-    // A key that Exact attested before but the relay does not know (or the reverse) cannot register: Exact forgets the
-    // key, the phone takes a new routing key, and it tries once more.
-    if (asserted !== Boolean(registered) || !proof.token) {
-      if (attempt > 0) throw fault('App Attest and the relay disagree about this phone', { name: 'KeyMismatch' });
-      await deps.resetAttestation({ account });
-      kept = await fresh(deps);
-      keep(kept);
-      continue;
-    }
+      environment, token: address });
     const body: Record<string, string> = { key_id: kept.keyId, payload: b64(new TextEncoder().encode(payload)) };
-    if (asserted) body.assertion = std(proof.token);
-    else {
-      body.attestation = std(proof.token);
-      if (proof.keyId) body.attest_key_id = proof.keyId;
+    if (android) {
+      if (typeof project_number !== 'string' || !/^[1-9][0-9]{0,18}$/.test(project_number)) {
+        throw fault('This relay does not support Android notifications', { name: 'NoProject' });
+      }
+      // An interrupted first registration can leave a route whose answer never reached the phone.
+      if (registered && !kept.route && attempt === 0) {
+        kept = await fresh(deps);
+        keep(kept);
+        continue;
+      }
+      const proof = await deps.attest({ clientData: payload, account, android: { cloudProjectNumber: project_number, request: 'standard' } })
+        .catch((error) => { throw fault('Play Integrity is not available', error); });
+      if (proof.format !== 'play-integrity' || !proof.token) throw fault('This app could not be verified', { name: 'NoProof' });
+      body.integrity_token = proof.token;
+      if (registered && kept.route) body.manage_token = kept.route.manage_token;
+    } else {
+      const proof = await deps.attest({ clientData: payload, account }).catch((error) => {
+        throw fault('App Attest is not available', error);
+      });
+      const asserted = proof.format === 'apple-appattest-assertion';
+      // If the app and the relay remember different keys, retry once with a fresh key.
+      if (asserted !== Boolean(registered) || !proof.token) {
+        if (attempt > 0) throw fault('App Attest and the relay disagree about this phone', { name: 'KeyMismatch' });
+        await deps.resetAttestation({ account });
+        kept = await fresh(deps);
+        keep(kept);
+        continue;
+      }
+      if (asserted) body.assertion = std(proof.token);
+      else {
+        body.attestation = std(proof.token);
+        if (proof.keyId) body.attest_key_id = proof.keyId;
+      }
     }
     let route: Record<string, unknown>;
     try {
       route = await post(deps, 'register', body);
     } catch (error) {
       // The relay refuses the proof (an App Attest key it never saw): the same way out, once.
-      if ((error as Error).message !== 'App verification failed' || attempt > 0) throw fault('The relay refused the registration', error);
+      if (android || (error as Error).message !== 'App verification failed' || attempt > 0) throw fault('The relay refused the registration', error);
       await deps.resetAttestation({ account });
       kept = await fresh(deps);
       keep(kept);
@@ -143,8 +163,7 @@ export const relayRoute = async (deps: RelayDeps, deviceId: string, token: strin
     const hex = (v: unknown): string => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : '');
     const [route_id, send_token, manage_token] = [hex(route.route_id), hex(route.send_token), hex(route.manage_token)];
     if (!route_id || !send_token || !manage_token) throw fault('The relay gave a bad route', { name: 'BadRoute' });
-    const signed = [deviceId, token.toLowerCase(), environment, kept.keyId, config.sender_public_key].join(':');
-    kept = { ...kept, signature: signed, route: { route_id, send_token, manage_token, public_key: kept.publicKey, ...(now ? { at: now } : {}) } };
+    kept = { ...kept, signature: signature(), route: { route_id, send_token, manage_token, public_key: kept.publicKey, ...(now ? { at: now } : {}) } };
     keep(kept);
     return { route_id, send_token, public_key: kept.publicKey };
   }
@@ -174,7 +193,7 @@ let failed = false;
 let reason = '';
 let aborted = 0;
 export const pushFault = (): string => reason;
-export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: 'development' | 'production',
+export const relayOrDirect = async (deps: RelayDeps, deviceId: string, token: string, environment: PushEnvironment,
   config: PushConfig, force = false, now = 0): Promise<RelayRoute | undefined> => {
   if (failed && !force) return undefined;
   try {

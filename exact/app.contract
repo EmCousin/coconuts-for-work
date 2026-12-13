@@ -17,7 +17,7 @@ use Ack, Arranged, Change, FrameHeight, Pasted, Decided, PageWords, Chat, Delive
 use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, barTint, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
-use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
+use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus, push as messagePush, PushEvent from "@exact/push"
 use attestationStatus, AttestationStatus from "@exact/attestation"
 use getUserMedia, stopTrack, cameraStatus, MediaStream, MediaStreamTrack, CameraStatus, MediaTrackConstraints from "@exact/media-capture"
 use getSupportedFormats, detectedBarcodes, BarcodeFormats, BarcodeScan from "@exact/barcode-detection"
@@ -207,7 +207,7 @@ component Coconut
   state shareKept = "" persist
   // The name in the space button at the top of Home: the name that the space gives (`space_name`), else the name of the paired Mac.
   derive spaceName = home.spaceName != "" ? home.spaceName : (home.mac != "" ? home.mac : "Your Mac")
-  // Notifications have no settings in the app: iOS manages them (the owner, 2026-12-09). Settings has only iOS's
+  // Notifications have no settings in the app: the OS manages them (the owner, 2026-12-09). Settings has only the
   // permission and the line that says when notifications do not reach this phone. Each opening of Settings reads that
   // again (`notifyRound`).
   state notifyRound = 0
@@ -355,16 +355,21 @@ component Coconut
   resource sock = socket(ticket) when ticket != "" and ticket == connectKey as shape Sock else empty()
   resource pump = deliver(sock.n) when sock.n > 0 as shape number else empty()
   resource live = sync(connectKey, sock.status == "open" and sock.key == connectKey, refresh) when connectKey != "" as shape Live else empty()
-  // Notifications (push.ts): the APNs token once the person allowed them, App Attest's environment, and the token sent
+  // Notifications (push.ts): the APNs or FCM token once the person allowed them, the app proof, and the token sent
   // to the Mac with a route of the relay, again after a rotation and on each connection.
   resource pushToken = pushSubscription() as shape option<PushSubscription>
   resource attestState = attestationStatus() as shape AttestationStatus
   resource notifyState = pushPermissionState() as shape PushPermissionStatus
   mutation subscribed as shape PushSubscription
+  // FCM data messages wake this handler even with no activity. Keep the work in one queued send.
+  mutation receivedAlert as shape bool queue
+  action receiveAlert(e: PushEvent)
+    if android
+      send receivedAlert = openPush(e.data, time.epochAtZero + performanceNow())
   // The route work is a queued send, not a resource: a resource lets its native calls go (App Attest, Apple's server)
   // when a new answer replaces it, and a socket that opens and closes replaced it in the middle of `attest`.
   mutation phonePushed as shape Ack queue then afterPush
-  derive pushKey = match pushToken { case some(p) => match p.apple { case some(a) => a.deviceToken, case none => "" }, case none => "" }
+  derive pushKey = match pushToken { case some(p) => match p.android { case some(d) => d.token, case none => match p.apple { case some(a) => a.deviceToken, case none => "" } }, case none => "" }
   task pushing when mode == "live" and pushKey != "" and sock.status == "open" and sock.key == connectKey key=pushKey
     change(pushRegister)
   action pushRegister
@@ -770,7 +775,7 @@ component Coconut
       reconnectedAt = performanceNow()
       round = round + 1
 
-  // "Turn on notifications": iOS's own prompt, the one time it can ask; the token then comes as `pushToken`.
+  // "Turn on notifications" asks the system for permission. The token then comes as `pushToken`.
   action turnOnNotifications
     send subscribed = subscribePush()
 
@@ -1194,7 +1199,7 @@ component Coconut
   // Try again (no route to this phone): asks the relay once more.
   action retryNotify
     send phonePushed = registerPhonePush(pushToken, attestState, true)
-  // Notifications that the person refused at iOS's prompt come back only in Settings, on the page of this app.
+  // A person can enable notifications again on this app's page in system settings.
   action openPhoneSettings
     openURL("app-settings:")
   action pickMain(id: string)
@@ -1933,7 +1938,7 @@ component Coconut
   view
     // Keep a tab's WebView at its full height behind Ask. Resizing it during the Android keyboard animation
     // clears its tiles. The sheet follows the keys using keyboardHeight and the chat still resizes normally.
-    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=goTo interactive-widget=(android and mode != "pair" and not barHidden and (tellOpen or pageId != "") ? "overlays-content" : "resizes-content") accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column" position="relative"
+    main messagePush=receiveAlert navigationKey=`${top(nav).id}` navigationBack="back" navigate=goTo interactive-widget=(android and mode != "pair" and not barHidden and (tellOpen or pageId != "") ? "overlays-content" : "resizes-content") accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column" position="relative"
       // Press and hold a message, as Messages: the screen dims, the message shows lifted on its side, the reactions sit
       // above it in one glass control (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one flat menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
@@ -2699,23 +2704,22 @@ component Coconut
                         text "GitHub" flex=1
                         text (github.signedIn ? (github.login != "" ? github.login : "Signed in") : github.answered ? "Sign in" : "") color="-exact-secondary-label" line-clamp=1 testId="settings-github-state"
                         image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                    // Notifications: iOS's permission, its prompt while it can still ask, else iOS Settings when the person
-                    // said no. Everything else of notifications is in iOS Settings.
-                    if not android and mode == "live" and notifyState.available and notifyState.state == "prompt"
+                    // On Android the system can already allow notifications before FCM has a subscription.
+                    if mode == "live" and notifyState.available and (notifyState.state == "prompt" or (android and notifyState.state == "granted" and pushKey == ""))
                       section
-                        button press=turnOnNotifications testId="notify-turn-on"
-                          text "Turn on notifications" flex=1
-                    if not android and mode == "live" and notifyState.available and notifyState.state == "denied"
+                        button press=turnOnNotifications disabled=(android and pending(subscribed)) testId="notify-turn-on"
+                          text (android and pending(subscribed) ? "Turning on notifications…" : android and failed(subscribed) ? "Retry notification setup" : "Turn on notifications") flex=1
+                    if mode == "live" and notifyState.available and notifyState.state == "denied"
                       section
                         button press=openPhoneSettings testId="notify-enable"
                           text "Enable notifications" flex=1
                           image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
-                    if notify.noRoute
+                    if (not android and notify.noRoute) or (android and pushKey != "" and (notify.noRoute or failed(phonePushed)))
                       section
                         row
                           column gap=8 align-items="flex-start" padding="4px 0px" flex=1
                             text (notify.noRouteSure ? "Notifications do not reach this phone." : "Notifications may not reach this phone.") testId="notify-no-route"
-                            text notify.noRouteReason font="-exact-subheadline" color="-exact-secondary-label" testId="notify-no-route-reason"
+                            text (android and failed(phonePushed) ? "Could not register this phone with your Mac." : notify.noRouteReason) font="-exact-subheadline" color="-exact-secondary-label" testId="notify-no-route-reason"
                             Control(first=false, small=true, still=still, disabled=false, pick=retryNotify, slop="4px 0px", label="Try again", test="notify-retry")
                               text "Try again" font="-exact-subheadline" font-weight=600 color=ink()
                     // The one bar: Home and one field to ask one agent, and no tab bar. Off is the default, the tab bar

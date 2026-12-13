@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@exact/attestation": "file:.exact/checkout/packages/attestation",
+    "@exact/notifications": "file:.exact/checkout/packages/notifications",
     "@exact/push": "file:.exact/checkout/packages/push",
     "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
     "@exact/barcode-detection": "file:.exact/checkout/packages/barcode-detection",

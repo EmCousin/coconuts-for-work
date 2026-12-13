@@ -882,6 +882,20 @@ test "Settings has no Notifications screen"
   expect tree missing "settings-notifications"
   expect tree missing "notify-pause"
 
+test "Android follows notification permission and FCM token rotation" on android
+  stored fixture true
+  prefer permission.notifications granted
+  prefer extension push.pushSubscription={"android":{"installationId":"test","token":"Mixed-Case:One","appId":"com.example.phone"}}
+  clock data
+  clock settle
+  expect state pushKey == "Mixed-Case:One"
+  prefer extension push.pushSubscription={"android":{"installationId":"test","token":"Mixed-Case:Two","appId":"com.example.phone"}}
+  clock data
+  expect state pushKey == "Mixed-Case:Two"
+  prefer permission.notifications denied
+  clock data
+  expect state pushKey == ""
+
 // Reply in the menu of a message quotes it in the composer, the x drops the quote, and a message sent with it shows the
 // quote in its bubble. A drag to the right on a message does nothing, so that it goes back with the swipe back.
 test "Reply on a message quotes it, and the reply carries the quote"

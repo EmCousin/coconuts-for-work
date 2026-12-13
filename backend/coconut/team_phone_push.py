@@ -1,8 +1,8 @@
 """Notifications for the phones of the members of this Mac (docs/team-log.md, "Phones of a Mac with no person").
 
-With the setting `team-phones`, a phone of a member registers its APNs token as the Exact app does with a person's Mac:
-`GET /v1/push/config`, `PUT` and `DELETE /v1/device/push`, with the same bodies and answers as push.py. The rows go into
-`push_devices` and `push_routes`, with the columns of push.py.
+With the setting `team-phones`, a phone of a member registers its APNs or FCM token through `GET /v1/push/config`
+and `PUT /v1/device/push`. The environment of an Android phone is `fcm`. Both use the same sealed route, so the Mac
+needs no provider credentials. `DELETE /v1/device/push` forgets the registration.
 
 When an agent writes into the chat of a member (`_phone_write` with another writer), the message waits 2 seconds, as
 the level `every` of push_schedule waits. Then each enabled device of that member gets one notification, unless the
@@ -112,7 +112,7 @@ class TeamPhonePush:
 
     def phone_request(self, method: str, path: str, data: dict, place: tuple[str, str], repeat: str = '') -> dict:
         if (method, path) == ('GET', '/v1/push/config'):
-            return {**self._push_relay.configuration(), **self._push_path(place.device)}
+            return {**self._push_relay.configuration(), **self._push_path(place.device), 'fcm': True}
         if (method, path) == ('PUT', '/v1/device/push'):
             return self._phone_replay(place[1], repeat, method, path, data,
                                       lambda: self._push_register(place.device, data))
@@ -200,10 +200,17 @@ class TeamPhonePush:
         (`schedule`, `outside_work_hours`) are kept for the device. The preferences are not: the settings of the member
         decide (_push_settings)."""
         token, environment, enabled = data.get('token'), data.get('environment'), data.get('enabled')
-        if (not isinstance(token, str) or not re.fullmatch(r'[0-9a-fA-F]{32,512}', token)
-                or len(token) % 2 or environment not in ('development', 'production') or type(enabled) is not bool):
-            raise ServiceError(400, 'Supply an APNs token, environment, and notification preference.')
-        token, route = token.lower(), data.get('relay')
+        route = data.get('relay')
+        if environment == 'fcm':
+            # FCM tokens are opaque and case sensitive. Only the relay can deliver to them.
+            if (not isinstance(token, str) or not re.fullmatch(r'[!-~]{32,4096}', token)
+                    or route is None or type(enabled) is not bool):
+                raise ServiceError(400, 'Supply an FCM token, route and notification preference.')
+        else:
+            if (not isinstance(token, str) or not re.fullmatch(r'[0-9a-fA-F]{32,512}', token)
+                    or len(token) % 2 or environment not in ('development', 'production') or type(enabled) is not bool):
+                raise ServiceError(400, 'Supply an APNs token, environment, and notification preference.')
+            token = token.lower()
         with self.transaction():
             schedule = registered(of_device(self.db, device), data)
             if schedule is not None:
@@ -211,7 +218,8 @@ class TeamPhonePush:
                                 'data=excluded.data', (device, json.dumps(schedule)))
             if route is not None:
                 if not validate_route(route) or not self._push_relay.configured:
-                    raise ServiceError(400, 'Register this iPhone with Coconuts notifications first.')
+                    phone = 'phone' if environment == 'fcm' else 'iPhone'
+                    raise ServiceError(400, f'Register this {phone} with Coconuts notifications first.')
                 self.db.execute('INSERT INTO push_routes VALUES (?,?) ON CONFLICT(device_id) DO UPDATE SET '
                                 'data=excluded.data', (device, json.dumps(route)))
             elif self.db.execute('SELECT 1 FROM push_routes WHERE device_id=?', (device,)).fetchone():
@@ -369,7 +377,7 @@ class TeamPhonePush:
             status, reason = self._push_relay.send(route, sent['envelope'], notification, collapse, sent['expires'])
             if status == 410 or (status == 400 and reason in ('BadDeviceToken', 'DeviceTokenNotForTopic')) or (
                     route and status == 401):
-                # Apple or the relay no longer knows the phone. A registration that changed meanwhile stays.
+                # The provider or relay no longer knows the phone. A registration that changed meanwhile stays.
                 with self.transaction():
                     if self.db.execute('DELETE FROM push_devices WHERE device_id=? AND updated=?',
                                        (device_id, updated)).rowcount:

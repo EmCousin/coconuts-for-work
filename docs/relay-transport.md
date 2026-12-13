@@ -226,7 +226,7 @@ The relay sees only the box ID and the ciphertext, so it cannot read the setup o
 - The phone sends a text `ping` after 20 silent seconds, and ends a socket that stays silent for 45 seconds.
 - The phone asks for gzip and removes it itself, because URLSession is not in the path.
 - A failed socket fails its streams. The next request opens a new socket with a new handshake.
-- In the background, read streams end at once. The socket closes after the writes in flight finish. Notifications stay on APNs.
+- In the background, read streams end at once. The socket closes after the writes in flight finish. The relay delivers encrypted notifications through APNs or FCM.
 
 The app shows these connection states:
 

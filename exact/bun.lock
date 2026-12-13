@@ -9,6 +9,7 @@
         "@exact/barcode-detection": "file:.exact/checkout/packages/barcode-detection",
         "@exact/camera": "file:.exact/checkout/packages/camera",
         "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
+        "@exact/notifications": "file:.exact/checkout/packages/notifications",
         "@exact/push": "file:.exact/checkout/packages/push",
       },
     },
@@ -21,6 +22,8 @@
     "@exact/camera": ["@exact/camera@file:.exact/checkout/packages/camera", { "peerDependencies": { "@exact/media-capture": "1.0.0" }, "optionalPeers": ["@exact/media-capture"] }],
 
     "@exact/media-capture": ["@exact/media-capture@file:.exact/checkout/packages/media-capture", {}],
+
+    "@exact/notifications": ["@exact/notifications@file:.exact/checkout/packages/notifications", {}],
 
     "@exact/push": ["@exact/push@file:.exact/checkout/packages/push", {}],
   }
