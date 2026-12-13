@@ -1,6 +1,6 @@
 # Vision
 
-The owner set this direction on 2026-12-10. It is the direction of the company, and only the owner changes it.
+The owner set this direction on 2026-12-10, and on 2026-12-13 added what is decided (below). It is the direction of the company, and only the owner changes it.
 
 **Coconuts is the app to run your business on GitHub, in a natural way, with an agent built in. Next comes a GitHub alternative for businesses: code, accounting and support. It is not a consumer tool.**
 
@@ -28,6 +28,45 @@ future of work.
 The full name is Coconuts for Work (the owner, 2026-12-10). It is the name where the product is named as a title: the
 App Store and TestFlight, the site, the README, the window of the Mac app, and the repository, `coconuts-for-work`. A
 sentence says Coconuts, and so does the label under the icon of the iPhone app, where the full name does not fit.
+
+## What is decided
+
+These were open, and people and agents answered them in different ways. The owner settled each one. Each is now part
+of the direction: build to it, and do not open it again in a pull request.
+
+1. **Coconuts is for any company.** The repository holds no name, host or key of one company. What belongs to one
+   deployment is in its company file, outside the repository, and a clone without that file builds as a made-up
+   company. The owner (2026-12-13): "it's meant to be used by others".
+2. **The company sets what its people see.** The tab bar and the whole layout are the configuration of the company,
+   not app code and not a member's own design. The company gives a few layouts, and a member chooses one of them:
+   that is the whole choice of a member. The owner (2026-12-13): "very important the company sets what people see.
+   the middle ground is the ability to update to one of a few company provided layouts".
+3. **A layout is entirely custom.** Any number of tabs, in any order, each a page or a screen of the app. Chat is a
+   tab like the others: the company places it, or leaves it out. The owner (2026-12-13): "entirely custom like n
+   tabs including any including chat".
+4. **What each person chose is known and kept.** The service keeps the layout and the choices of each member, and
+   each member of the space can read them. The owner (2026-12-13): "it should be known and saved so it's clear
+   what prefs people have".
+5. **Anyone can see what anyone else sees.** The app shows the space as another member has it, to each member of
+   the space and not only to the person who runs it. The owner (2026-12-13): "if you don't know, hard to have
+   empathy and manage well", and "anyone can see anyone else's, managing up is more impt than managing down".
+6. **Money is in view.** Each chat shows what it cost in dollars, and Finance shows what the agents spend by the hour
+   and by the day, with a way down to the single turn. The purpose is to spend fewer tokens and to find waste from
+   inside the app. The owner (2026-12-10): "must have $ as part of chats that's important to encourage token
+   frugality and should be easy to debug cost and optimize easily from within".
+7. **The service first, then the command, then the app.** Each thing that Coconuts can do is in the service, then
+   in the `coconuts` command for an agent and an operator, and the app is one client of it. No feature is in the
+   app alone (the owner, 2026-12-11).
+8. **A space starts with Finance, Product and Support.** They are pages that the agent writes, and the company can
+   change them as it changes any layout. The Product page has a log of releases by default (the owner, 2026-12-13).
+9. **A change that a person can see comes with pictures.** Before and after, in the pull request, and the owner
+   reviews it (the owner, 2026-12-10).
+10. **Each company has its own vision and values.** They are part of the configuration of the company, set as
+    the company sets any setting, and the app shows them to the people of the company. Coconuts holds no vision or
+    values of one company in its code. The owner (2026-12-13): "The company itself should also have vision and
+    values which will be in app too and config".
+
+A question that this list does not answer is still open. Ask the owner; do not choose in the code in the owner's place.
 
 ## Before each change
 

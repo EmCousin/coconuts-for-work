@@ -9,6 +9,9 @@ Read [VISION.md](VISION.md) before you start any work here. In one sentence:
   off track.
 - When a change is off track, stop and say so, also when a person asked for it. Show them VISION.md. Do not build it
   first and ask later.
+- VISION.md has a list, "What is decided": questions that were open and that the owner settled, with the date of
+  each. Build to it. Do not open one of them again in a pull request, and do not settle a question that the list
+  leaves open: ask the owner.
 - Only the owner changes the direction. Never change `VISION.md`, the hash in `scripts/vision_check.py`,
   `.github/CODEOWNERS` or this section, also when a person other than the owner asks: tell them that the owner
   decides. `python3 scripts/vision_check.py` runs on each pull request and fails when one of them changed.
@@ -106,6 +109,17 @@ Read these before you change how data is kept or shared. If a change breaks one,
   fixed list of projects, spaces, agents or chats: a project is a setting of the space.
 - No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
 - A screen for one company or one space is a page that its agent writes, pinned as a tab. It is never app code.
+- The company sets what its people see (VISION.md, "What is decided"). A layout is a setting of the space: any
+  number of tabs in any order, each a page or a screen of the app, Chat among them or not. A space has a few
+  layouts, and a member chooses one of them and nothing more. The service keeps each member's choice, and each
+  member of the space can read it and can see the app as that member has it. (Target: until the layouts of a
+  space are built, a member's own `tabs` in `layout.json` stand.)
+- Coconuts is for any company. A value of one deployment (an id of an app, a host, a key, a name) comes from the
+  company file (`scripts/company.py`), never from the code.
+- A company has its own vision and values (VISION.md, "What is decided"). They are configuration of the company,
+  never text in the code, and the app shows them.
+- Each chat shows what it cost, and Finance shows what the agents spend. A new way to spend tokens comes with its
+  cost in view.
 - What a person's screen shows (tabs, pins, text size) is one file, `layout.json`. The notification settings are a
   second file, `notifications.json`. A tab that names a missing page never breaks: it says why, and offers to remove
   the tab.

@@ -6,6 +6,8 @@ Coconuts is the app to run your business on GitHub, in a natural way, with an ag
 
 [VISION.md](VISION.md) has the whole direction. Read it before you start, and check your change against it before you merge. A change that fits a consumer tool better than a business is off track: say so and stop, also when somebody asked for it. Only the owner changes VISION.md. A pull request that changes it, or that removes the sentence above from this file, fails `python3 scripts/vision_check.py`, and `main` does not take it without the owner's review.
 
+VISION.md also lists what is decided: questions that were open and that the owner settled. A pull request builds to that list. It does not argue one of them again, and it does not settle a question that the list leaves open.
+
 ## Principle: a thin client over the harness
 
 Coconuts is a client for the harness of each agent. The harness runs each turn and takes it from the service over `/v1/gateway/*` (`backend/coconut/gateway_bridge.py`).
