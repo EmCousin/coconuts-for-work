@@ -18,8 +18,8 @@ in `backend/` is unchanged.
 
 | File | What |
 |---|---|
-| `app.contract` | The root: the tab bar with the page tabs of the layout and Chat, and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the space menu, Settings, Notifications, the bar and its chat, the composer and the menus |
-| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, and the rows of Home and Recent |
+| `app.contract` | The root: the tab bar with the page tabs of the layout and Chat, and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the detail of the AI spend, the space menu, Settings, the sign-in to GitHub, the bar and its chat, the composer and the menus |
+| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, the rows of Home and Recent, the chart and the rows of the AI spend, and what the sheets and the screens share (below, "Shared parts") |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture of the tests |
@@ -274,7 +274,8 @@ lifts is the same bubble. The agent's words have no bubble (the owner, 2026-12-0
 editorial feel with richer formatting"): plain text on the ground at the full width between the margins, as the
 chat of Home shows them, with the same part (`Bubble`). The person's bubbles of a group sit 6 points apart, and a bubble sits 16 points
 under the agent's words; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
-message and the long one read as one text. Each space is the same wherever it comes: the foot of a row depends on
+message and the long one read as one text. In a group chat a row names its writer, and it stands 20 points under the
+row of another writer, so the name reads as the start of a message (the design audit of 2026-12-13). Each space is the same wherever it comes: the foot of a row depends on
 the row after it (`tail`) and its head on the row before it (`follows`). Rows are 24 points from the edges; a row of the
 person ends 20 points from the right edge, as the bubble of the reference does. A code
 block shows as a page shows it: a quiet surface round at 10 that scrolls sideways; a code line never wraps. A table
@@ -292,8 +293,9 @@ the update `team_typing_changed`, and shows in the agent's chat with the newest 
 In an agent chat of the Mac, the working line is a gray bubble on the agent's side: Thinking, Working or Writing and the
 time of its newest step to the second, with no model, count or command (the owner, 2026-11-30: "get rid of this
 jargon"; every tool step is Working). While the
-agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The header is
-UIKit's bar in glass: the title of the chat, else the name of its agent (`Bot.chatLabel`), with no letter square. The New line goes above the first row of an agent
+agent writes, a small coconut juggles before the phase (`BotStatusRow`), except under Reduce Motion. The chat has no
+bar of UIKit (`navigationBar="none"`): Back, what the chat cost and the three dots float over the messages as glass
+controls, and only a group chat shows a name, in a capsule between them (Type and grid, below). The New line goes above the first row of an agent
 that came since the person last read the chat, at the read mark that the chat opened with (`UnreadMark`). The
 person's own rows never take it, and the words that the person writes after the mark read the chat, so no row after
 them takes it either. A message between
@@ -411,7 +413,7 @@ native bar, which draws the Back and the arrows as glass; only the chat has `nav
 dots float over the messages. The native parts keep their own look, because Exact cannot restyle them: menus and
 pickers, switches, the system alert, the bars of the sheets (Cancel and Save of Edit message and Rename, Cancel and
 Create or Save of a group chat, Cancel and Send of the Share sheet, Done of Cost and of Color), the
-lists of Settings and Notifications, and the keyboard.
+list of Settings, and the keyboard.
 
 The Ask and chat fields use equal space above and below the text. The plus and Send align with the last line,
 including when a chip appears above the text.
@@ -513,7 +515,8 @@ The page of an issue (`issue`, `IssuePage` in `parts.contract`). A tap on a row 
 (the repository and the number, who opened it, its labels), the body as Markdown, and the task list as checkboxes. A
 tap ticks or clears a checkbox at once, and the phone then ticks it on GitHub. When GitHub refuses, the issue changed
 on GitHub since the phone read it, or GitHub is out of reach, the checkbox goes back and one line over the field says
-why. The comments follow, oldest first: who wrote each, its age and its words. They load when the page opens and again
+why. A row of the task list is the control (the design audit of 2026-12-13): 44 points high at least, and a tap on
+the box or on its words ticks it, as a row of Reminders; VoiceOver reads one checkbox with the words. The comments follow, oldest first: who wrote each, its age and its words. They load when the page opens and again
 when their count changes. The field at the foot writes a comment. Open on GitHub opens the issue in the browser. Close
 issue closes an issue at once, with no question, and the page goes back to the list; a pull request has no Close issue.
 A pull request shows above its acts how its checks went and, when it cannot merge now, why (`issue-checks`,
@@ -646,7 +649,7 @@ the copy that the phone holds, or when the phone holds none; every other chat ke
 list of chats, and for no page; before, it asked for 28 pages. A read of the spaces and a list of pages apply only
 when their read started after the one on the screen. A message to a space agent keeps its rows in `outgoing` while it
 waits, so a rebuild keeps them. A Restore keeps a chat that a read of the spaces listed meanwhile, and keeps the old
-messages when its page fails. A Restore reads only the newest page of its own chat. Notifications reads its four routes side by side.
+messages when its page fails. A Restore reads only the newest page of its own chat.
 
 At once. A change of the person shows on the screen before the Mac has it, and its request goes after; a refusal puts
 the screen back and says why where the person looks. Each such source answers a `Change` (`shapes.contract`) with the
@@ -669,7 +672,6 @@ where a refusal says why:
 | Stop, a reaction, Edit and Delete of a held message | Over the composer of the chat |
 | Mark read | Nowhere: the unread mark comes back |
 | Model and Effort | A row of the chat, as before |
-| Notifications: what notifies, Pause and Resume, work hours | The footer of Notifications |
 | Pin and Unpin, a share with a space, Delete of a page (after its question) | The page or All pages; else the line of the bar |
 | Text size by a sentence, and its Undo | The line of the bar |
 
@@ -995,6 +997,21 @@ Cost sheet names no height, so an iPhone makes it as tall as what it says, up to
 breakdown scrolls (it stood at half the screen). That its sums are an estimate from list prices stands once, as its
 last line. A card of rows in a sheet is a grouped list: a hairline between two rows, from the edge of the
 words to the right edge of the card.
+
+Shared parts (the design audit of 2026-12-13). What two screens draw alike is one part or one style of
+`parts.contract`, so a change of the look is one edit: `ScreenTitle` (the title 1 of a screen), `SectionHead` (13
+semibold in gray over a group), `SheetCard` (a card of rows in a sheet, on the fill that reads on the white of a
+sheet) and `ListCard` (the same card on the ground of a screen: white, #1c1c1e in dark mode, as a group of Settings
+stands on the grouped ground; the detail of the AI spend), `SheetField` (the one field of a sheet), `SheetDone` (the
+prominent Done), `CostParts` (what a turn paid for by kind of token, in the Cost sheet of a chat and of the AI
+spend), `NoteLine` (why a change did not go, over the field), `Retry` (a read that failed, with Try again),
+`SpendRange` (Day, Week and Month) and `GroupName` (the words of the capsule of a group chat). The app has two
+weights, so the totals of the AI spend are semibold (600), and the lines under the total of Finance are gray: one
+number leads, as in Stocks and Wallet. A lesser action of a sheet is the small control (Open the chat, as Open on
+GitHub). A reaction on a bubble keeps its 24 points and takes a touch of 44 (`-exact-hit-slop`). At an
+accessibility text size the field of a chat says "Message" alone, since the two words break in two lines there. A
+symbol beside words has the role of those words, so it grows with them (the chevrons of Settings, the signs of a
+page row, of a background job and of Share); the six emoji of the reactions and the code for GitHub grow too.
 
 Dark mode of the one bar and the page kit (2026-12-04, after Superhuman's "How to design delightful dark themes"):
 three levels, and a nearer surface is never darker than the one behind it. The ground is #0f0f11, not pure black; a

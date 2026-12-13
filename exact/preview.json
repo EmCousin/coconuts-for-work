@@ -362,7 +362,6 @@
     }
   ],
   "model": "preview-standard",
-  "model_configured": true,
   "provider": "preview",
   "server_time": "2026-09-08T12:00:00Z",
   "tasks": [
@@ -438,29 +437,5 @@
     ],
     "model_source": "Explicit preview fixture",
     "default_source": "Explicit preview fixture"
-  },
-  "approvals": {
-    "default": "off",
-    "modes": [
-      {
-        "id": "off",
-        "label": "Full access",
-        "description": "The agent skips approval prompts."
-      },
-      {
-        "id": "smart",
-        "label": "Auto",
-        "description": "The agent reviews flagged actions."
-      },
-      {
-        "id": "manual",
-        "label": "Ask for flagged actions",
-        "description": "The agent asks before flagged actions."
-      }
-    ]
-  },
-  "queues": {
-    "00000000-0000-4000-8000-000000000001": {"running": 1, "waiting": 2, "needs_you": 1, "done_today": 3},
-    "00000000-0000-4000-8000-000000000002": {"running": 1, "waiting": 0, "needs_you": 0, "done_today": 5}
   }
 }

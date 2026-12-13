@@ -14,7 +14,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull from "./shapes.contract"
-use AskBar, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, fieldFill, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
+use AskBar, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus, push as messagePush, PushEvent from "@exact/push"
@@ -1832,6 +1832,10 @@ component Coconut
     showModal("spend-turn-sheet")
   action spendTurnClosed
     spendTurn = ""
+  // Open the chat of the Cost sheet of a turn: the sheet closes and the chat opens.
+  action openSpendChat(id: string)
+    close("spend-turn-sheet")
+    openChat(id)
   action renameClosed
     renameDraft = ""
   action holdMessage(id: string, key: string)
@@ -2072,7 +2076,7 @@ component Coconut
               row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-reactions"
                 for e in reactionChoices key=e
                   button press=holdReact(e) appearance="none" -exact-press-haptic="impact-soft" position="relative" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
-                    text e font-size=28
+                    text e font="-exact-title1" font-size="min(-exact-title1, 32px)"
             // It opens where and as large as the pressed bubble stood (1.048 from its middle, the press scale) and grows to
             // Messages' lift, 1.095 of its size from its outer edge, in one 240 ms curve with no step between. The outer edge
             // stays put by a move of half the growth (4.75% of its width) with the origin in the middle, so Core Animation
@@ -2247,18 +2251,13 @@ component Coconut
       dialog id="cost-sheet" close=costClosed class=(android ? AndroidSheet : SystemSheet) testId="cost-sheet"
         // Its head is the head of every sheet: the name in the middle, and Done where the other sheets have Save.
         // Done is the prominent item of the bar (the owner, 2026-12-11: the action that confirms a sheet is the
-        // prominent button). It can be, since it only closes the sheet, which UIKit does itself. Save, Create and Send
-        // cannot yet: the prominent style is a native button's, a native button takes no link, and a bar button of the
-        // release binary follows only a link (`goTo`). Its fill is an accent of its own: the ink in light mode and a
-        // gray in dark mode, since UIKit and AppKit write the words of a filled button in white, which the near white
-        // ink of dark mode would hide (white on #636366 is 6.0:1).
+        // prominent button; SheetDone). It can be, since it only closes the sheet, which UIKit does itself. Save,
+        // Create and Send cannot yet: the prominent style is a native button's, a native button takes no link, and a
+        // bar button of the release binary follows only a link (`goTo`).
         header class=SheetHead justify-content="flex-end"
           text "Cost" role="heading" font-weight=600 aria-level=2 class=SheetName testId="cost-heading"
-          button commandfor="cost-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="cost-done"
-            text "Done"
-        // The sums are in the app's strong weight (600), and each kind of token is a row of a grouped list, as a row of
-        // Settings: its name, then its tokens in gray and what they paid in one column at the right, with a hairline
-        // between two rows. At a large text size a row breaks in two: the name, and the numbers under it at the right.
+          SheetDone(sheet="cost-sheet", test="cost-done")
+        // The sums are in the app's strong weight (600), and the kinds of token are one card of rows (CostParts).
         column padding="8px 16px 24px" gap=24
           for c in chat.costs.filter(c => c.id == costId) key=c.id
             column gap=12 testId="cost-reply"
@@ -2266,14 +2265,7 @@ component Coconut
               row justify-content="space-between" align-items="baseline" flex-wrap="wrap" gap="2px 12px"
                 text c.cost font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" testId="cost-reply-total"
                 text (c.model != "" ? `${c.model} · ${c.time}` : c.time) font="-exact-subheadline" color="-exact-secondary-label" testId="cost-reply-model"
-              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=16
-                for p, i in c.parts key=p.name
-                  row justify-content="flex-end" align-items="baseline" flex-wrap="wrap" gap="2px 8px" padding="12px 16px 12px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-                    text p.name font="-exact-subheadline" flex-grow=1 max-width="100%"
-                    row align-items="baseline" justify-content="flex-end" flex-wrap="wrap" gap="2px 8px" max-width="100%"
-                      text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                      if p.cost != ""
-                        text p.cost font="-exact-subheadline" min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums"
+              CostParts(parts=c.parts)
               if c.hint != ""
                 text c.hint font="-exact-subheadline" testId="cost-hint"
           column gap=4 testId="cost-chat"
@@ -2293,30 +2285,25 @@ component Coconut
       dialog id="spend-turn-sheet" close=spendTurnClosed class=(android ? AndroidSheet : SystemSheet) testId="spend-turn-sheet"
         header class=SheetHead justify-content="flex-end"
           text "Cost" role="heading" font-weight=600 aria-level=2 class=SheetName testId="spend-turn-heading"
-          button commandfor="spend-turn-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="spend-turn-done"
-            text "Done"
-        column padding="8px 16px 24px" gap=20
+          SheetDone(sheet="spend-turn-sheet", test="spend-turn-done")
+        column padding="8px 16px 24px" gap=24
           for t in spend.turns.filter(t => t.key == spendTurn) key=t.key
             column gap=10 testId="spend-turn"
               text t.name font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId="spend-turn-name"
               row justify-content="space-between" align-items="baseline" flex-wrap="wrap" gap="2px 12px"
                 text t.cost font="-exact-title3" font-weight=600 font-variant-numeric="tabular-nums" testId="spend-turn-total"
                 text t.detail font="-exact-subheadline" color="-exact-secondary-label" testId="spend-turn-model"
-              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
-                for p, i in t.parts key=p.name
-                  row justify-content="flex-end" align-items="baseline" flex-wrap="wrap" gap="2px 8px" padding="10px 14px 10px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-                    text p.name font="-exact-subheadline" flex-grow=1 max-width="100%"
-                    row align-items="baseline" justify-content="flex-end" flex-wrap="wrap" gap="2px 8px" max-width="100%"
-                      text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
-                      if p.cost != ""
-                        text p.cost font="-exact-subheadline" min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums"
+              CostParts(parts=t.parts)
               if t.hint != ""
                 text t.hint font="-exact-subheadline" testId="spend-turn-hint"
               if t.estimated
                 text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label" testId="spend-turn-estimate"
               if t.chat != ""
-                button press=openChat(t.chat) commandfor="spend-turn-sheet" command="close" appearance="none" backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 20px" border-radius=22 align-self="flex-start" testId="spend-turn-chat"
-                  text "Open the chat" font="-exact-body" font-weight=600 color=ink()
+                // Open the chat is the small control of the app, as Open on GitHub of an issue: a lesser action
+                // of the sheet, on its text edge.
+                row
+                  Control(first=false, small=true, still=still, disabled=false, pick=openSpendChat(t.chat), slop="4px 0px", label="Open the chat", test="spend-turn-chat")
+                    text "Open the chat" font="-exact-subheadline" font-weight=600 color=ink()
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
       dialog id="rename-sheet" navigationDetent="medium" close=renameClosed class=(android ? AndroidSheet : SystemSheet) testId="rename-sheet"
         header class=SheetHead
@@ -2325,20 +2312,19 @@ component Coconut
           text "Rename" role="heading" font-weight=600 aria-level=2 class=(android ? AndroidSheetName : SheetName)
           SheetButton(android=android, run=saveName, link="/do/save-name", label="Save", disabled=(renameDraft.trim() == ""), test="rename-save")
         column padding="8px 16px 16px"
-          input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 16px" width="100%" box-sizing="border-box" testId="rename-field"
+          input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" class=SheetField testId="rename-field"
       // Color of the open chat: the colors in one card, the one of the chat checked, and under it the way back to no
       // color: "Remove color" while the chat has one, else "None", checked. Done closes the sheet with no change, and
       // is the prominent item with its own accent, as Done of Cost is (the owner, 2026-12-11: one form for every sheet).
       dialog id="color-sheet" navigationDetent="medium" close=colorClosed class=(android ? AndroidSheet : SystemSheet) testId="color-sheet"
         header class=SheetHead justify-content="flex-end"
           text "Color" role="heading" font-weight=600 aria-level=2 class=SheetName testId="color-heading"
-          button commandfor="color-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="color-done"
-            text "Done"
+          SheetDone(sheet="color-sheet", test="color-done")
         column padding="8px 16px 24px" gap=24
-          column role="radiogroup" aria-label="Color" border-radius=12 background-color="-exact-tertiary-fill" padding-left=16
+          column role="radiogroup" aria-label="Color" class=SheetCard
             for c, i in colorNames() key=c
               ColorChoice(color=c, name=colorLabel(c), on=(chatColor == c), first=(i == 0), pick=chooseColor(c), sheet="color-sheet", test=`color-${c}`)
-          column border-radius=12 background-color="-exact-tertiary-fill" padding-left=16
+          column class=SheetCard
             ColorChoice(color="", name=(chatColor != "" ? "Remove color" : "None"), on=(chatColor == ""), first=true, pick=chooseColor(""), sheet="color-sheet", test="color-none")
       // New group chat, and Members of a group chat: the name, the agent or no agent (only of a new chat), and the
       // members of the space, each with a check while it is chosen. It opens at half height on the glass of the other
@@ -2350,11 +2336,11 @@ component Coconut
           text (groupEditing ? "Members" : "New chat") role="heading" font-weight=600 aria-level=2 class=(android ? AndroidSheetName : SheetName) testId="group-heading"
           SheetButton(android=android, run=saveGroup, link="/do/save-group", label=(groupEditing ? "Save" : "Create"), disabled=(not groupReady), test="group-save")
         column padding="8px 16px 24px" gap=24
-          input id="group-name" autofocus=android value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder="Name (optional)" aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 16px" width="100%" box-sizing="border-box" testId="group-name"
+          input id="group-name" autofocus=android value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder="Name (optional)" aria-label="Name" class=SheetField testId="group-name"
           if not groupEditing
             column gap=6
               text "Agent" font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px"
-              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=16
+              column class=SheetCard
                 for a, i in home.spaceAgents key=a.id
                   GroupChoice(name=a.name, on=(groupAgent == a.id), first=(i == 0), pick=pickGroupAgent(a.id), test=`group-agent-${a.id}`)
                 GroupChoice(name="No agent", on=(groupAgent == ""), first=(home.spaceAgents.length == 0), pick=pickGroupAgent(""), test="group-agent-none")
@@ -2364,7 +2350,7 @@ component Coconut
             if home.groupPeople.length == 0
               text "No other member of this space has a phone paired with this Mac yet." font="-exact-subheadline" color="-exact-secondary-label" padding="0px 16px" testId="group-nobody"
             else
-              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=16
+              column class=SheetCard
                 for p, i in home.groupPeople key=p.id
                   GroupChoice(name=p.name, on=groupPicked.includes(p.id), first=(i == 0), pick=toggleGroupMember(p.id), test=`group-member-${p.id}`)
           if groupLine != ""
@@ -2501,8 +2487,7 @@ component Coconut
                       // over it.
                       column flex-shrink=0 padding=(mac ? "8px 16px 12px" : android or viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
                         if issueNote != ""
-                          row padding="12px 16px" margin-bottom=8 border-radius=14 background-color=ink() testId="issue-note"
-                            text issueNote font="-exact-subheadline" font-weight=600 color=onInk() line-clamp=3 flex=1 min-width=0
+                          NoteLine(words=issueNote, test="issue-note")
                         row
                           Composer(solid=android, attachment=false, field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
                     case none
@@ -2525,16 +2510,12 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="spend-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="spend-detail"
                   scroll id="spend-scroll" display="flex" flex-direction="column" flex=1 min-height=0
                     column gap=20 padding="8px 16px 40px"
-                      text "AI spend" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 8px" testId="spend-title"
-                      row role="radiogroup" aria-label="Range of the AI spend" overflow="hidden" testId="spend-detail-range"
-                        for r in ["day", "week", "month"] key=r
-                          button role="radio" aria-checked=(spendRange == r) press=pickSpend(r) testId=`spend-detail-range-${r}` flex=1 min-width=0
-                            text (r == "day" ? "Day" : r == "week" ? "Week" : "Month") font-size="min(-exact-subheadline, 22px)"
+                      text "AI spend" role="heading" aria-level=1 class=ScreenTitle padding="0px 8px" testId="spend-title"
+                      // The choice is as wide as the cards under it, as the segmented control of Stocks and Health.
+                      row role="radiogroup" aria-label="Range of the AI spend" width="100%" overflow="hidden" testId="spend-detail-range"
+                        SpendRange(range=spendRange, pick=pickSpend, test="spend-detail-range")
                       if spend.state == "error" and not pending(spend)
-                        column align-items="center" gap=12 padding=24 testId="spend-detail-error"
-                          text spend.error font="-exact-body" color="-exact-secondary-label" text-align="center"
-                          Control(first=true, small=false, still=still, disabled=false, pick=reloadSpend, slop="0px", label="Try again", test="spend-detail-retry")
-                            text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                        Retry(words=spend.error, again=reloadSpend, still=still, test="spend-detail-error", againTest="spend-detail-retry")
                       else if spend.state == "off"
                         EmptyState(symbol="symbol:chart", title="Update Coconuts on your Mac to see the AI spend", message="The Coconuts on your Mac is older than this app.")
                       else if not spendReady
@@ -2542,8 +2523,8 @@ component Coconut
                           CoconutLoader(coconut=12, still=still, label="Loading the AI spend")
                       else
                         column gap=2 padding="0px 8px"
-                          text (spendRange == "day" ? "Today" : spendRange == "week" ? "The last 7 days" : "The last 30 days") font="-exact-footnote" font-weight=600 color=quiet() testId="spend-detail-when"
-                          text spend.total font="-exact-large-title" font-size="min(-exact-large-title, 60px)" font-weight=700 font-variant-numeric="tabular-nums" testId="spend-detail-total"
+                          text (spendRange == "day" ? "Today" : spendRange == "week" ? "The last 7 days" : "The last 30 days") class=SectionHead testId="spend-detail-when"
+                          text spend.total font="-exact-large-title" font-size="min(-exact-large-title, 60px)" font-weight=600 font-variant-numeric="tabular-nums" testId="spend-detail-total"
                           if spend.change != ""
                             text spend.change font="-exact-subheadline" color="-exact-secondary-label" class=Breaks testId="spend-detail-change"
                           if spend.pace != ""
@@ -2567,36 +2548,36 @@ component Coconut
                         else
                           if spend.lines.length > 0
                             column gap=8 testId="spend-drives"
-                              text "What drives it" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
-                              column border-radius=12 background-color="-exact-tertiary-fill" padding="4px 14px"
+                              text "What drives it" role="heading" aria-level=2 class=SectionHead padding="0px 8px"
+                              column class=ListCard padding="4px 14px"
                                 for l, i in spend.lines key=l
                                   text l font="-exact-subheadline" padding="8px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair() class=Breaks testId=`spend-drive-${i}`
                           column gap=8 testId="spend-agents"
-                            text "Agents" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
-                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                            text "Agents" role="heading" aria-level=2 class=SectionHead padding="0px 8px"
+                            column class=ListCard
                               for r, i in spend.agents key=r.key
                                 SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=false, open=back, label="", test=`spend-agent-${i}`)
                           column gap=8 testId="spend-chats"
-                            text "Chats and work" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
-                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                            text "Chats and work" role="heading" aria-level=2 class=SectionHead padding="0px 8px"
+                            column class=ListCard
                               for r, i in spend.chats key=r.key
                                 SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=(r.chat != ""), open=openChat(r.chat), label=`${r.name}, ${r.cost}, ${r.detail}. Open the chat.`, test=`spend-chat-${i}`)
                             if spend.moreChats != ""
                               text spend.moreChats font="-exact-footnote" color="-exact-secondary-label" padding="0px 8px" testId="spend-more-chats"
                           column gap=8 testId="spend-models"
-                            text "Models" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
-                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                            text "Models" role="heading" aria-level=2 class=SectionHead padding="0px 8px"
+                            column class=ListCard
                               for r, i in spend.models key=r.key
                                 SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=false, open=back, label="", test=`spend-model-${i}`)
                           column gap=8 testId="spend-kinds"
-                            text "Kinds of token" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
-                            column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                            text "Kinds of token" role="heading" aria-level=2 class=SectionHead padding="0px 8px"
+                            column class=ListCard
                               for r, i in spend.kinds key=r.key
                                 SpendLine(name=r.name, detail=r.detail, cost=r.cost, share=r.share, fraction=r.fraction, first=(i == 0), opens=false, open=back, label="", test=`spend-kind-${i}`)
                           if spend.turns.length > 0
                             column gap=8 testId="spend-turns"
-                              text "Dearest turns" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 color=quiet() padding="0px 8px"
-                              column border-radius=12 background-color="-exact-tertiary-fill" padding-left=14
+                              text "Dearest turns" role="heading" aria-level=2 class=SectionHead padding="0px 8px"
+                              column class=ListCard
                                 for t, i in spend.turns key=t.key
                                   SpendLine(name=t.name, detail=t.detail, cost=t.cost, share="", fraction=0, first=(i == 0), opens=true, open=openSpendTurn(t.key), label=`${t.name}, ${t.cost}, ${t.detail}. Show what it paid for.`, test=`spend-turn-${i}`)
                         column gap=4 padding="0px 8px" testId="spend-notes"
@@ -2619,7 +2600,7 @@ component Coconut
                             text "Sign out" font="-exact-subheadline" font-weight=600 color=ink()
                       else if githubUserCode != ""
                         text "Enter this code on GitHub. This screen closes by itself when GitHub has it." font="-exact-body" color=quiet() class=Breaks testId="github-how"
-                        text githubUserCode font-size=40 font-weight=600 font-family="monospace" line-height=(48 / 40) text-align="center" white-space="nowrap" -exact-fit="shrink" padding="16px 0px" aria-label=`The code ${githubUserCode}` testId="github-code"
+                        text githubUserCode font-size="2.5rem" font-weight=600 font-family="monospace" line-height=1.2 text-align="center" white-space="nowrap" -exact-fit="shrink" padding="16px 0px" aria-label=`The code ${githubUserCode}` testId="github-code"
                         Control(first=true, small=false, still=still, disabled=false, pick=openGithubSite, slop="0px", label="Open GitHub, opens in the browser", test="github-open")
                           text "Open GitHub" font="-exact-body" font-weight=600 color=onInk() text-align="center"
                         Control(first=false, small=false, still=still, disabled=false, pick=copyGithubCode, slop="0px", label="Copy the code", test="github-copy")
@@ -2650,10 +2631,10 @@ component Coconut
                   scroll id="recent-scroll" display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 margin-bottom=(android ? 0 - viewport.keyboardHeight : 0) testId="recent-list"
                     column gap=24 padding="8px 0px 88px"
                       if not android
-                        text "Recent" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
+                        text "Recent" role="heading" aria-level=1 class=ScreenTitle padding="0px 24px" testId="recent-title"
                       if openedPages.length > 0
                         column testId="recent-pages"
-                          text "Pages" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px" testId="recent-section-pages"
+                          text "Pages" role="heading" aria-level=2 class=SectionHead line-height=(16 / 13) padding="0px 24px 8px" testId="recent-section-pages"
                           scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" padding="0px 24px"
                             row gap=12
                               for p in openedPages key=p.id
@@ -2666,7 +2647,7 @@ component Coconut
                       if recentChats.length > 0
                         column
                           if openedPages.length > 0
-                            text "Chats" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px" testId="recent-section-conversations"
+                            text "Chats" role="heading" aria-level=2 class=SectionHead line-height=(16 / 13) padding="0px 24px 8px" testId="recent-section-conversations"
                           column
                             for c, i in recentChats key=c.id
                               SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
@@ -2705,14 +2686,10 @@ component Coconut
                       button press=openMembers appearance="none" pointer-events="auto" display="flex" flex-direction="column" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" text-align="start" padding="4px 16px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true -exact-press-haptic="impact-soft" aria-label=`${chat.title}, members` testId="group-capsule"
                         :active
                           -exact-press-scale = (still ? 1 : 0.97)
-                        if not chat.namedByPeople
-                          text chat.title font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 line-height=(20 / 15) color=ink() line-clamp=1 testId="group-title"
-                        text chat.membersLine font="-exact-footnote" font-size="min(-exact-footnote, 16px)" line-height=(16 / 13) color=quiet() line-clamp=1 testId="group-people"
+                        GroupName(title=chat.title, people=chat.membersLine, named=(not chat.namedByPeople))
                     else if chat.group
                       column pointer-events="auto" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" padding="4px 16px" border-radius=22 background-color=ground() testId="group-label"
-                        if not chat.namedByPeople
-                          text chat.title font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 line-height=(20 / 15) color=ink() line-clamp=1 testId="group-title"
-                        text chat.membersLine font="-exact-footnote" font-size="min(-exact-footnote, 16px)" line-height=(16 / 13) color=quiet() line-clamp=1 testId="group-people"
+                        GroupName(title=chat.title, people=chat.membersLine, named=(not chat.namedByPeople))
                     row flex=1 flex-shrink=0 justify-content="flex-end" align-items="center" gap=8
                       // What the chat cost so far, so a person sees a long chat grow dear: the sum in gray on the small glass
                       // control, beside the three dots. A tap opens the sheet.
@@ -2738,7 +2715,9 @@ component Coconut
                       // the words of the agent. An agent's rows read as one text: a paragraph space of 12 points after
                       // its own row, 20 after the person's. Rows are 24 points from the edges of the screen; a row of the
                       // person stands 20 points from the right edge, as the bubble of the owner's reference (2026-12-11).
-                      column padding="0px 24px" padding-right=(m.mine ? 20 : 24) padding-top=(m.mine ? (m.follows ? 3 : 8) : (m.follows ? 6 : 10)) padding-bottom=(m.mine ? (m.tail ? 10 : 3) : (m.tail ? 8 : 6)) testId=`row-${m.id}`
+                      // A row that names its writer (a group chat) stands 20 points under the row of another writer, as
+                      // under a bubble of the person, so the name reads as the start of a message and not as its end.
+                      column padding="0px 24px" padding-right=(m.mine ? 20 : 24) padding-top=(m.mine ? (m.follows ? 3 : 8) : m.follows ? (m.author != "" and not oneVoice ? 14 : 6) : 10) padding-bottom=(m.mine ? (m.tail ? 10 : 3) : (m.tail ? 8 : 6)) testId=`row-${m.id}`
                         if m.stamped
                           DayPill(at=m.at, now=now, offset=time.utcOffset, day=m.startsDay)
                         if m.newLine
@@ -2749,12 +2728,13 @@ component Coconut
                         column position="relative" translate=`${0 - timeTravel * (m.mine ? 1.107143 : 1)}px 0px` opacity=(android and holdId == m.id ? 0 : 1) transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1)")
                           if m.kind == "text"
                             // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
-                            // Messages: a small capsule with a line around it. A tap on one removes it.
-                            Bubble(m=m, hold=holdMessage(m.id), still=still, plain=false, sharp=sharp, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
+                            // Messages: a small capsule with a line around it. A tap on one removes it; its touch reaches
+                            // 44 points past the 24 of its sign (`-exact-hit-slop`).
+                            Bubble(m=m, hold=holdMessage(m.id), still=still, sharp=sharp, titled=oneVoice, resend=sendChat, source=goQuote(m.quoteRow), about=openPage(m.aboutKey))
                               if m.reactions.length > 0
                                 row position="absolute" top=-14 left=(m.mine ? -10 : "auto") right=(m.mine ? "auto" : -10) gap=2 padding="2px 6px" border-radius=14 background-color=raised() border-width=0.5 border-style="solid" border-color=hair() testId=`reactions-${m.id}`
                                   for r in m.reactions key=r
-                                    button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r}` min-width=24 min-height=24 display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r}`
+                                    button press=react(m.id, r, false) appearance="none" aria-label=`Remove ${r}` min-width=24 min-height=24 -exact-hit-slop="10px" display="flex" align-items="center" justify-content="center" testId=`reaction-${m.id}-${r}`
                                       text r font="-exact-footnote"
                           else if m.kind == "photos"
                             // One photo stands on its side of the chat; more scroll sideways (PhotoTileRow). A long
@@ -2844,17 +2824,16 @@ component Coconut
                   column flex-shrink=0 margin-top=-72 padding=(mac ? "24px 16px 12px" : android or viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="composer-bar"
                     // Why the Mac did not take the color of the chat, for 6 seconds.
                     if colorLine != ""
-                      row padding="12px 16px" margin-bottom=8 border-radius=14 background-color=ink() testId="color-line"
-                        text colorLine font="-exact-subheadline" font-weight=600 color=onInk() line-clamp=3 flex=1 min-width=0
+                      NoteLine(words=colorLine, test="color-line")
                     // Why the Mac kept the old name of the chat, for 6 seconds.
                     if renameLine != ""
-                      row padding="12px 16px" margin-bottom=8 border-radius=14 background-color=ink() testId="rename-line"
-                        text renameLine font="-exact-subheadline" font-weight=600 color=onInk() line-clamp=3 flex=1 min-width=0
+                      NoteLine(words=renameLine, test="rename-line")
                     // Send stays disabled while a paste copies its files.
                     row
                       // The field names who gets the message while the name fits its one line; a longer name (a group chat
                       // takes 80 letters) would stand in three lines in an empty field, so the field then says Message alone.
-                      Composer(solid=android, attachment=true, field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 ? "Message" : `Message ${chat.agent}`), canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                      // So it does at an accessibility text size, where the two words break in two lines.
+                      Composer(solid=android, attachment=true, field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 or viewport.accessibilityTextSize ? "Message" : `Message ${chat.agent}`), canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                         if replying
                           ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still)
                         if attached.length > 0
@@ -2910,8 +2889,9 @@ component Coconut
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=(actUrl != "" ? 1 : 2) class=Breaks
                     AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
-              // Settings: only what works for the Mac of this phone. The Mac with its connection, Notifications, the main
-              // agent in the fixture, and the deleted chats (Restore has no other place). The build line at the foot.
+              // Settings: only what works for the Mac of this phone. The Mac with its connection, GitHub, the permission
+              // of notifications, One bar, Streaming, All pages, the main agent in the fixture, the deleted chats
+              // (Restore has no other place) and Unpair. The build line at the foot.
               if e.name == "settings"
                 column navigationKey=`${e.id}` navigationScroll="settings-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="settings-sheet"
                   header display="flex" align-items="center" gap=8 padding="8px 16px"
@@ -2926,7 +2906,7 @@ component Coconut
                       button press=openGithub testId="settings-github"
                         text "GitHub" flex=1
                         text (github.signedIn ? (github.login != "" ? github.login : "Signed in") : github.answered ? "Sign in" : "") color="-exact-secondary-label" line-clamp=1 testId="settings-github-state"
-                        image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                        image "symbol:forward-chevron" font="-exact-caption1" font-weight=600 color="-exact-tertiary-label" aria-hidden=true
                     // On Android the system can already allow notifications before FCM has a subscription.
                     if mode == "live" and notifyState.available and (notifyState.state == "prompt" or (android and notifyState.state == "granted" and pushKey == ""))
                       section
@@ -2936,7 +2916,7 @@ component Coconut
                       section
                         button press=openPhoneSettings testId="notify-enable"
                           text "Enable notifications" flex=1
-                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                          image "symbol:forward-chevron" font="-exact-caption1" font-weight=600 color="-exact-tertiary-label" aria-hidden=true
                     if (not android and notify.noRoute) or (android and pushKey != "" and (notify.noRoute or failed(phonePushed)))
                       section
                         row
@@ -2965,7 +2945,7 @@ component Coconut
                       section
                         button press=openLibrary testId="settings-library"
                           text "All pages" flex=1
-                          image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+                          image "symbol:forward-chevron" font="-exact-caption1" font-weight=600 color="-exact-tertiary-label" aria-hidden=true
                     if home.mainAgent and home.agents.length > 1
                       section
                         row
@@ -3005,7 +2985,7 @@ component Coconut
                   if android
                     AndroidHeader(title="All pages", test="pages-title", exitTest="pages-back", back=back, still=still, menu="")
                   else
-                    text "All pages" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="8px 24px 16px" testId="pages-title"
+                    text "All pages" role="heading" aria-level=1 class=ScreenTitle padding="8px 24px 16px" testId="pages-title"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="pages-note"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
@@ -3154,12 +3134,10 @@ component Coconut
                       row align-items="center" justify-content="space-between" flex-wrap="wrap" gap="4px 12px"
                         text "AI spend" role="heading" aria-level=3 font="-exact-footnote" font-size="min(-exact-footnote, 20px)" font-weight=600 color=quiet() testId="spend-heading"
                         row role="radiogroup" aria-label="Range of the AI spend" flex-basis="13.5rem" flex-grow=0 max-width="100%" overflow="hidden" testId="spend-range"
-                          for r in ["day", "week", "month"] key=r
-                            button role="radio" aria-checked=(spendRange == r) press=pickSpend(r) testId=`spend-range-${r}` flex=1 min-width=0
-                              text (r == "day" ? "Day" : r == "week" ? "Week" : "Month") font-size="min(-exact-subheadline, 22px)"
+                          SpendRange(range=spendRange, pick=pickSpend, test="spend-range")
                       if spend.state == "error" and not pending(spend)
                         row align-items="center" gap=12 min-height=44 testId="spend-error"
-                          text spend.error font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" flex=1 min-width=0 class=Breaks
+                          text spend.error font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" flex=1 min-width=0 class=Breaks testId="spend-error-words"
                           Control(first=false, small=true, still=still, disabled=false, pick=reloadSpend, slop="4px 0px", label="Try again", test="spend-retry")
                             text "Try again" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=ink()
                       else if not spendReady
@@ -3169,7 +3147,7 @@ component Coconut
                         button press=openSpend appearance="none" aria-label=spend.summary display="flex" flex-direction="column" gap=6 width="100%" text-align="start" color="inherit" testId="spend-open"
                           row align-items="center" gap=12 min-height=44 width="100%"
                             column flex=1 min-width=0 gap=1
-                              text spend.total font="-exact-title1" font-size="min(-exact-title1, 40px)" font-weight=700 font-variant-numeric="tabular-nums" testId="spend-total"
+                              text spend.total font="-exact-title1" font-size="min(-exact-title1, 40px)" font-weight=600 font-variant-numeric="tabular-nums" testId="spend-total"
                               text (spend.empty ? (spendRange == "day" ? "No turns yet today" : "No turns in this time") : spend.change != "" ? spend.change : (spendRange == "day" ? "Today" : spendRange == "week" ? "The last 7 days" : "The last 30 days")) font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" class=Breaks testId="spend-change"
                             view width=108 flex-shrink=0
                               SpendBars(bars=spend.bars, tall=40, ghost=false, said=false, test="spend-bars")
@@ -3178,15 +3156,12 @@ component Coconut
                           if spend.lines.length > 0
                             column gap=2 width="100%" testId="spend-lines"
                               for l, i in spend.lines key=l
-                                text l font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color=primary() class=Breaks testId=`spend-line-${i}`
+                                text l font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" class=Breaks testId=`spend-line-${i}`
                   // A WebView under Settings can still take its scroll gestures on Android.
                   if nav.tab != e.name or (android and top(nav).id != e.id)
                     view flex=1 aria-hidden=true
                   else if tabPageId == "" and libraryFailed and not pending(library)
-                    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="tab-page-error"
-                      text (library.error != "" ? library.error : "The pages did not load.") font="-exact-body" color="-exact-secondary-label" text-align="center"
-                      Control(first=true, small=false, still=still, disabled=false, pick=reloadPages, slop="0px", label="Try again", test="tab-page-reload")
-                        text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                    Retry(words=(library.error != "" ? library.error : "The pages did not load."), again=reloadPages, still=still, test="tab-page-error", againTest="tab-page-reload")
                   else if tabPageId == "" and library.loaded and not libraryFailed
                     column flex=1 min-height=0 testId="tab-page-missing"
                       EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`An agent writes it: a page of the Library with the key “${tabKey}”. Ask for it in the field below.`)
@@ -3203,10 +3178,7 @@ component Coconut
                   else if pageFile.id == tabPageId and pageFile.old
                     EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == tabPageId and pageFile.error != ""
-                    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="tab-page-error"
-                      text pageFile.error font="-exact-body" color="-exact-secondary-label" text-align="center"
-                      Control(first=true, small=false, still=still, disabled=false, pick=retryPage, slop="0px", label="Try again", test="tab-page-retry")
-                        text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                    Retry(words=pageFile.error, again=retryPage, still=still, test="tab-page-error", againTest="tab-page-retry")
                   else
                     if android
                       iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) message=pageAsked(tabPageId) title=slotName(tabLines, e.name) flex=1 min-height=0 width="100%" border="none" margin-bottom=(pagesFooted.includes(tabPageId) ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="tab-page-frame"
@@ -3310,7 +3282,7 @@ component Coconut
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
             column padding=(android ? `${viewport.height < 700 ? 24 : 64}px ${pairInset}px 24px` : viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
-              text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28)
+              text "Pair with your Mac" role="heading" aria-level=1 class=ScreenTitle
               column gap=24 margin-top=32
                 PairRow(title="Open Coconuts on your Mac")
                   text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
@@ -3336,7 +3308,7 @@ component Coconut
                     row gap=8 align-items="center" margin-top=4 testId="pair-prompt-row"
                       Control(first=false, small=true, still=still, disabled=false, pick=shareCode, slop="8px", label="Share the sentence", test="pair-share")
                         row gap=4 align-items="center"
-                          image "symbol:share" width=14 height=14 color=ink() aria-hidden=true
+                          image "symbol:share" font="-exact-footnote" font-weight=600 color=ink() aria-hidden=true
                           text "Share" font="-exact-subheadline" font-weight=600 color=ink()
                       text "Copy and Share give the whole sentence, with the code in it." font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
                 // The other way round, for a person who cannot send the command: the Mac makes a link

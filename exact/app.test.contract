@@ -618,6 +618,108 @@ test "the top of a group chat stays one bar at the largest text size" on web
   prefer root-font-size "16"
   clock settle
 
+// The design audit of 2026-12-13. A row of the task list of an issue is the control: 44 points high at least, and a
+// tap on it ticks the box. The detail of the AI spend stands on cards as wide as its choice of Day, Week and Month,
+// and Open the chat of the Cost sheet of a turn is the small control of the app (36 high), as Open on GitHub.
+test "a row of the task list is 44 points high, and the AI spend has one width and the small control" on web
+  stored fixture true
+  clock data
+  clock settle
+  clock data
+  clock settle
+  tap "spend-open"
+  clock settle
+  clock data
+  clock settle
+  expect layout "spend-detail-range" width == layout "spend-agents" width within 1
+  expect layout "spend-detail-range" left == layout "spend-agents" left within 1
+  tap "spend-turn-0"
+  clock settle
+  expect layout "spend-turn-chat" height == 36
+  expect layout "spend-turn-chat" left == layout "spend-turn-name" left within 1
+  tap "spend-turn-done"
+  clock settle
+  back
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "issue-example--shop--412"
+  clock settle
+  clock data
+  clock settle
+  expect layout "issue-task-0" height >= 44
+  expect layout "issue-task-1" height >= 44
+  expect layout "issue-task-1" left == layout "issue-title" left within 1
+  expect layout "issue-task-1" right == layout "issue-title" right within 1
+  expect state issues.items.0.tasks.1.checked == false
+  tap "issue-task-1"
+  clock data
+  clock settle
+  expect state issues.items.0.tasks.1.checked == true
+  tap "issue-task-1"
+  clock data
+  clock settle
+  expect state issues.items.0.tasks.1.checked == false
+
+// In a group chat a message names its writer, and it stands 20 points under the message of another writer (14 over
+// its row and 6 under the row before), so the name reads as the start of a message.
+test "a message of a group chat stands 20 points under the message of another writer" on web
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  expect layout "author-dm-g-acme-launch-3" top >= layout "message-dm-g-acme-launch-2" bottom
+  expect layout "author-dm-g-acme-launch-3" top == layout "message-dm-g-acme-launch-2" bottom within 20.5
+  expect layout "row-dm-g-acme-launch-3" top == layout "row-dm-g-acme-launch-2" bottom within 0.5
+  expect layout "author-dm-g-acme-launch-3" top == layout "row-dm-g-acme-launch-3" top within 14.5
+  expect layout "author-dm-g-acme-launch-4" top == layout "row-dm-g-acme-launch-4" top within 14.5
+
+// The AI spend with no turn and with a read that failed (the design audit of 2026-12-13: these two states had no
+// test). The section of Finance says so in the line under its total; a read that failed says why, with Try again. These three tests answer a source, so `contract verify` runs them (a
+// paired phone with no fixture), and a host skips them.
+test "the AI spend with no turn says so on Finance"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadSpend with {"state": "ready", "range": "day", "error": "", "empty": true, "total": "$0.00", "summary": "AI spend today: $0.00", "change": "", "pace": "", "estimate": "", "noPrice": "", "zone": "A day starts at midnight, UTC.", "lines": [], "bars": [], "axis": [], "agents": [], "chats": [], "moreChats": "", "models": [], "kinds": [], "turns": []}
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect text "spend-total" == "$0.00"
+  expect text "spend-change" == "No turns yet today"
+  expect tree missing "spend-lines"
+  expect tree missing "spend-error"
+
+test "an AI spend that did not load says why, with Try again"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadSpend with {"state": "error", "range": "day", "error": "Your Mac is not connected.", "empty": false, "total": "", "summary": "", "change": "", "pace": "", "estimate": "", "noPrice": "", "zone": "", "lines": [], "bars": [], "axis": [], "agents": [], "chats": [], "moreChats": "", "models": [], "kinds": [], "turns": []}
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect text "spend-error-words" == "Your Mac is not connected."
+  expect tree has "spend-retry"
+  expect tree missing "spend-open"
+
+// The inbox when a read of GitHub failed: one quiet line says why over the last list (docs/exact.md, Inbox).
+test "the inbox says why a read of GitHub failed"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadGithub with {"answered": true, "signedIn": true, "login": "juno"}
+  answer source loadIssues with {"signedIn": true, "items": [], "fault": "GitHub did not answer.", "loaded": true}
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  clock data
+  clock settle
+  expect text "issues-fault" == "GitHub did not answer."
+  expect tree missing "issues-sign-in"
+
+
 // The field over a tab that shows its page has the chip of the page: the chat shows it under the words.
 test "the field over a page tab shows in the chat what the words are about"
   stored fixture true

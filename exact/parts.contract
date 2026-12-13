@@ -1,8 +1,8 @@
-// The parts of Coconuts' screens: a face, the rows of a chat (a message, a photo, a file, a page
+// The parts of Coconuts' screens: the rows of a chat (a message, a photo, a file, a page
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use ChatColor, ChatRow, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para, SpendBar from "./shapes.contract"
+use ChatColor, ChatRow, CostPart, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para, SpendBar from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -198,8 +198,6 @@ component Bubble
     m: Message
     hold: action
     still: bool
-    // The one bar (canvas v5 "Plain talk"): the person's lines are quiet gray capsules, not the ink bubble.
-    plain: bool
     // Increase Contrast is on: the bubble of the person is the deeper blue.
     sharp: bool
     // No author line: one agent writes, so its name is implied (the one bar's chats). A message of the person's
@@ -234,17 +232,17 @@ component Bubble
       // points at the default size); at most 79% of the width between the margins, which is 283 points of a 402 point
       // screen, as the long message of the picture is. Bubbles of one message sit 2 points apart. An agent's blocks (`bubbles`) are paragraphs 10 points
       // apart at the full width, in the line height of the body role. Each block is pressed and held on its own.
-      column gap=(m.mine ? 2 : 10) align-items=(m.mine ? "flex-end" : "stretch") align-self=(m.mine ? "auto" : "stretch") max-width=(not m.mine ? "100%" : (plain ? "87%" : "79%")) position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
+      column gap=(m.mine ? 2 : 10) align-items=(m.mine ? "flex-end" : "stretch") align-self=(m.mine ? "auto" : "stretch") max-width=(m.mine ? "79%" : "100%") position="relative" id=`bubble-${m.id}` testId=`message-${m.id}`
         for g, i in m.bubbles key=g.key
           // Messages (iOS 26, measured frame by frame: exact-look/metrics.md) grows a held bubble about 5 percent while
           // the finger holds it; the host eases it there on its press curve. Reduce Motion keeps it still.
-          column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(not m.mine ? "0px" : plain ? "7px 12px" : "10px 15px") border-radius=20 box-sizing="border-box" background-color=(not m.mine ? "transparent" : plain ? "light-dark(#e5e5ea, #2c2c2e)" : bubbleFill(sharp)) color=(m.mine and not plain ? onBubble() : primary()) accent-color=(m.mine and not plain ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
+          column contextmenu=holdAt(g.key) press=touch id=`bubble-${m.id}-${g.key}` gap=4 padding=(m.mine ? "10px 15px" : "0px") border-radius=20 box-sizing="border-box" background-color=(m.mine ? bubbleFill(sharp) : "transparent") color=(m.mine ? onBubble() : primary()) accent-color=(m.mine ? onBubble() : ink()) testId=`message-${m.id}-${g.key}`
             :active
               -exact-press-scale = (still ? 1 : 1.048)
             // The line height of the blue bubble is on a box of its own with a fixed value, and the agent's words say
             // none: a line height that the data decides ("normal" for the agent) stops the web build, whose first
             // run has no `CSS.supports` to read a word with.
-            if m.mine and not plain
+            if m.mine
               column line-height=1.5
                 BubbleWords(m=m, g=g, first=(i == 0), source=source, blue=true)
             else
@@ -298,7 +296,7 @@ component PhotoTile
           image photo.src width=w height=h object-fit="contain" aria-hidden=true testId="photo-image"
         else if photo.state == "failed"
           column align-items="center" gap=6 padding=12
-            image "symbol:photo" width=22 height=22 color="-exact-secondary-label" aria-hidden=true
+            image "symbol:photo" font="-exact-title3" color="-exact-secondary-label" aria-hidden=true
             text "Could not load. Tap to try again." font="-exact-footnote" color="-exact-secondary-label" text-align="center"
         else
           CoconutLoader(coconut=9.65, still=still, label="Loading the photo")
@@ -639,6 +637,117 @@ style SheetName
   font-size="min(-exact-headline, 17px)"
   -exact-fit="shrink"
 
+// A card of rows in a sheet, as a group of an inset grouped list: round at 12, the rows 16 points in, on the fill
+// that reads on the white of a sheet. A row draws its own hairline from the edge of its words to the right edge.
+style SheetCard
+  border-radius=12
+  background-color="-exact-tertiary-fill"
+  padding-left=16
+// The same card on the ground of a screen (the detail of the AI spend): white, #1c1c1e in dark mode (`cardFill`), as
+// a group of Settings or Wallet stands on the grouped ground. The fill of a sheet's card is gray on gray there.
+style ListCard
+  border-radius=12
+  background-color="light-dark(#ffffff, #1c1c1e)"
+  padding-left=14
+// The one field of a sheet (the name of a chat): the fill and the corner of the cards under it.
+style SheetField
+  font="-exact-body"
+  border="none"
+  background-color="-exact-tertiary-fill"
+  border-radius=12
+  padding="12px 16px"
+  width="100%"
+  box-sizing="border-box"
+// The title of a screen in its content: the title 1 role, 28 semibold at the default text size on lines of 32, which
+// grows with the text size to UIKit's own largest (58).
+style ScreenTitle
+  font="-exact-title1"
+  font-size="min(-exact-title1, 58px)"
+  font-weight=600
+  line-height=1.142857
+// The title over a group of rows: 13 semibold in gray.
+style SectionHead
+  font="-exact-footnote"
+  font-weight=600
+  color="light-dark(rgba(0,0,0,0.6), rgba(255,255,255,0.65))"
+
+// Done of a sheet that only closes (Cost, Color): the prominent button of its head (`SheetGo`). Its fill is an accent
+// of its own, the ink in light mode and a gray in dark mode: UIKit and AppKit write the words of a filled button in
+// white, which the near white ink of dark mode would hide (white on #636366 is 6.0:1).
+component SheetDone
+  props
+    sheet: string
+    test: string
+  view
+    button commandfor=sheet command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId=test
+      text "Done"
+
+// What a turn paid for, by kind of token, as the Cost sheet of a chat and of the AI spend list it: each kind is a row
+// of a grouped list, its name, then its tokens in gray and what they paid in one column at the right, with a hairline
+// between two rows. At a large text size a row breaks in two: the name, and the numbers under it at the right.
+component CostParts
+  props
+    parts: CostPart[]
+  view
+    column class=SheetCard
+      for p, i in parts key=p.name
+        row justify-content="flex-end" align-items="baseline" flex-wrap="wrap" gap="2px 8px" padding="12px 16px 12px 0px" border-top-width=(i == 0 ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
+          text p.name font="-exact-subheadline" flex-grow=1 max-width="100%"
+          row align-items="baseline" justify-content="flex-end" flex-wrap="wrap" gap="2px 8px" max-width="100%"
+            text `${p.tokens} tokens` font="-exact-subheadline" color="-exact-secondary-label" font-variant-numeric="tabular-nums"
+            if p.cost != ""
+              text p.cost font="-exact-subheadline" min-width="3.5rem" text-align="right" font-variant-numeric="tabular-nums"
+
+// Why the Mac or GitHub did not take a change (a color, a name, an act on an issue), over the field for 6 seconds:
+// the words on the ink, round at 14.
+component NoteLine
+  props
+    words: string
+    test: string
+  view
+    row padding="12px 16px" margin-bottom=8 border-radius=14 background-color=ink() testId=test
+      text words font="-exact-subheadline" font-weight=600 color=onInk() line-clamp=3 flex=1 min-width=0
+
+// A read that failed, in the place of what it would show: why, in gray in the middle, and Try again as the first
+// action of the place.
+component Retry
+  props
+    words: string
+    again: action
+    still: bool
+    test: string
+    againTest: string
+  view
+    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId=test
+      text words font="-exact-body" color="-exact-secondary-label" text-align="center" class=Breaks
+      Control(first=true, small=false, still=still, disabled=false, pick=again, slop="0px", label="Try again", test=againTest)
+        text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+
+// The choice of Day, Week and Month of the AI spend: the system's segmented control. Its words stop growing at 22
+// points, so the three stay on one line.
+component SpendRange
+  props
+    range: string
+    pick: action
+    test: string
+  view
+    for r in ["day", "week", "month"] key=r
+      button role="radio" aria-checked=(range == r) press=pick(r) testId=`${test}-${r}` flex=1 min-width=0
+        text (r == "day" ? "Day" : r == "week" ? "Week" : "Month") font-size="min(-exact-subheadline, 22px)"
+
+// The name of a group chat over who is in it, the words of the capsule at the top of the chat. They stop growing a
+// little above their size, as the title of a UIKit bar does. A chat that is named by its people (`named` false) shows
+// them alone.
+component GroupName
+  props
+    title: string
+    people: string
+    named: bool
+  view
+    if named
+      text title font="-exact-subheadline" font-size="min(-exact-subheadline, 18px)" font-weight=600 line-height=(20 / 15) color=ink() line-clamp=1 testId="group-title"
+    text people font="-exact-footnote" font-size="min(-exact-footnote, 16px)" line-height=(16 / 13) color=quiet() line-clamp=1 testId="group-people"
+
 // One row of the sheet of a group chat: an agent or a member of the space, with a check while it is chosen. It is a row
 // of a grouped list, as a row of Settings: a hairline is over it from the edge of its words to the right edge of the
 // card, but not over the first row (`first`).
@@ -734,7 +843,7 @@ component PageCard
     open: action
   view
     button press=open appearance="none" display="flex" flex-direction="row" text-align="start" gap=8 align-items="center" min-height=44 padding="12px 0px" border-top-width=0.5 border-top-style="solid" border-top-color=hair() width="100%" box-sizing="border-box" aria-label=`Page ${m.title}` testId=`document-${m.id}`
-      image "symbol:document" width=20 height=20 flex-shrink=0 color="-exact-secondary-label" aria-hidden=true
+      image "symbol:document" font="-exact-body" flex-shrink=0 color="-exact-secondary-label" aria-hidden=true
       text m.title font="-exact-subheadline" font-weight=600 line-clamp=2 flex=1 min-width=0
 
 // A background process of the harness that ended (ProcessNoticeRow): a check or a red cross, the words A background job
@@ -752,12 +861,12 @@ component ProcessRow
     row width="100%" box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`process-${m.id}`
       column flex=1 min-width=0 gap=8 padding="4px 0px"
         button press=toggle disabled=(m.failed or m.detail == "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 padding=0 width="100%" text-align="start" aria-label=(m.failed ? "A background job failed" : "A background job finished") aria-expanded=shows testId=`process-toggle-${m.id}`
-          image (m.failed ? "symbol:icon.x-circle-fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
+          image (m.failed ? "symbol:icon.x-circle-fill" : "symbol:select-fill") font="-exact-body" color=tint aria-hidden=true
           column flex=1 min-width=0 gap=1
             text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=600 line-clamp=1
             text m.body font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
           if not m.failed and m.detail != ""
-            image (open ? "symbol:icon.chevron-down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            image (open ? "symbol:icon.chevron-down" : "symbol:forward-chevron") font="-exact-caption1" font-weight=600 color="-exact-tertiary-label" aria-hidden=true
         if shows
           text m.detail font="-exact-footnote" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 
@@ -860,16 +969,22 @@ component IssuePage
   view
     column gap=24 padding="32px 24px 0px" testId=`issue-page-${item.key}`
       column gap=8
+        // The title of a screen (ScreenTitle), written out: a node takes one style, and this one breaks a long word.
         text item.title role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) color=primary() class=Breaks testId="issue-title"
         text `${item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.author != "" ? ` · ${item.author}` : ""}${item.labels.length > 0 ? ` · ${item.labels.join(", ")}` : ""}` font="-exact-footnote" line-height=(16 / 13) color=quiet() class=Breaks testId="issue-meta"
       if item.body.length > 0
         column line-height=(24 / 17) testId="issue-body"
           Paras(paras=item.body, blue=false)
       if item.tasks.length > 0
-        column gap=12 testId="issue-tasks"
+        // A row of the task list is the control, 44 points high at least, as a row of Reminders: a tap on the box or
+        // on its words ticks or clears it (before, only the box did, about 20 points of it). The box is drawn, the ink
+        // with a check while it is ticked, and grows with the text size. VoiceOver reads one checkbox with the words.
+        column testId="issue-tasks"
           for t in item.tasks key=`${t.index}`
-            row align-items="flex-start" gap=12
-              input type="checkbox" checked=t.checked change=tick(item.id, t.index, t.text) aria-label=t.label margin-top=2 flex-shrink=0 testId=`issue-task-${t.index}`
+            button press=tick(item.id, t.index, t.text, not t.checked) appearance="none" role="checkbox" aria-checked=t.checked aria-label=t.label display="flex" flex-direction="row" align-items="flex-start" gap=12 min-height=44 width="100%" padding="10px 0px" box-sizing="border-box" text-align="start" color="inherit" testId=`issue-task-${t.index}`
+              column width="1.375rem" height="1.375rem" margin-top="0.0625rem" flex-shrink=0 box-sizing="border-box" border-radius=6 border-width=(t.checked ? 0 : 1.5) border-style="solid" border-color="-exact-secondary-label" background-color=(t.checked ? ink() : "transparent") align-items="center" justify-content="center" aria-hidden=true
+                if t.checked
+                  image "symbol:checkmark" font="-exact-footnote" font-weight=600 color=onInk()
               text t.label font="-exact-body" line-height=(24 / 17) flex=1 min-width=0 class=Breaks
       for c in talk key=c.key
         column gap=4 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`issue-comment-${c.key}`
@@ -974,7 +1089,7 @@ component HomeSection
   props
     title: string
   view
-    text title role="heading" aria-level=2 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 24px 8px" testId=`home-section-${title.toLowerCase()}`
+    text title role="heading" aria-level=2 class=ScreenTitle padding="0px 24px 8px" testId=`home-section-${title.toLowerCase()}`
 
 // A row of one line: the title, and a gray status at the right. A hairline is above it. The title stops growing at 28
 // points and the status at 20, as the rows of Chat.
