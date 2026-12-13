@@ -23,7 +23,7 @@ in `backend/` is unchanged.
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture of the tests |
-| `space-layouts.ts` | The layouts of a space as the app reads them from the answer of `GET /v1/arrangement` (The layouts of a space, below): which layout a member has, its tabs as lines of the bar, and the one layout of a Mac of before the layouts. It has no state and reads no other module, so a script can check it alone |
+| `space-layouts.ts` | The layouts of a space as the app reads them from the answer of `GET /v1/arrangement` (The layouts of a space, below): which layout a member has, its tabs as lines of the bar, and the one layout of a Mac of before the layouts; and the members of a space and the view of one of them as the app reads them (What another member sees, below). It has no state and reads no other module, so a script can check it alone |
 | `layout-map.ts` | The parts of the screen that a sentence can change, for the one call of the bar (One bar), and the fixture's keyword matcher |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
@@ -168,6 +168,60 @@ four pages agree. The Product page of the fixture has the log of releases of a r
 `acme/shop`. The same script writes the three boards as the sample pages of the review Mac (`review/pages`,
 [review-instance.md](review-instance.md)), so App Review sees the pages of the screenshots. The fixture's Weekly summary
 has no key, so it cannot be a tab.
+
+### What another member sees
+
+Each member of a space can see what another member of it sees (the owner, 2026-12-13: "being able to see what others see
+to know. since if you don't know, hard to have empathy and manage well", and "anyone can see anyone else's, managing up
+is more impt than managing down"). It is a view: it reads and writes nothing.
+
+Where the eye is. Settings has a section **People** under Layout (`settings-members`; it is no row to the page People
+and agents, which stays a page of All pages), with one row for each other member of the space: the
+name, a quiet line with the layout of the member ("Support desk · chosen", "Default · the default of the space", or
+the name alone for the one bar of before the layouts), and an eye at the right (`symbol:icon.eye`, the eye of Recent on
+Home, which Settings does not show). The row and its eye open the view. The foot of the section says who looked at the
+view of the person last ("Leo looked at your view 2 hr ago") and that each member can see what another sees. The list
+is `GET /v1/team/rooms/<space>/prefs` and the line of the foot the first entry of `GET /v1/team/rooms/<space>/view-as`
+(`loadPeople`). The Mac lists the reader too: the app leaves out the member whose ID the rooms of the Mac name as the
+reader's (`member`), or whose name they do (`member_name`) where a Mac names no ID. A Mac from before these routes
+refuses them, and so does a read that fails: then Settings has no such section. A space with no other member has none.
+
+The screen (route `view`, `/view/<member ID>`, on the stack over Settings). A tap on the eye sends the start (`POST
+/v1/team/rooms/<space>/view-as` with the member), which the Mac writes as one line of its log, then reads the view
+(`GET /v1/team/rooms/<space>/view-as/<member>`): both in `viewMember`, one answer for each tap. At the top, always, is
+the banner **Viewing as \<name\>** with **Done**, which goes back to Settings. Under it:
+
+- quiet lines: the layout and where it comes from ("Layout: Support desk, chosen by Maya", "the default of the space",
+  "from before the layouts"), the text size when it is not normal, and the pinned pages of the member;
+- what the tab that shows has. A page tab shows its page as the app shows a page (`openPage`, in a file of its own,
+  `viewFile`, so the page of the person's own tab stays as it is): a page of a space is the same for each member. The
+  Chat tab, and Home of a member on the one bar, list the chats of the member, the newest first: a group chat that
+  the viewer is in too by its name, and each other chat as a row "Private chat" with a lock and its time. Home also
+  lists the pinned pages of the member first;
+- at the foot the bar of the member, drawn by this screen: the tabs of the layout in their order with their names and
+  symbols, or "Home · One bar" for a member on the one bar. A tap on a tab shows it here. The tab bar of the person
+  is hidden under the view (`barHidden`), so the screen never shows two bars.
+
+What a view never shows: the name, the agent, the members or a word of a private chat (`space-layouts.ts` drops the
+name of a chat that the Mac marks `private`, whatever the answer has), the messages of any chat, the notifications
+and the colors of the member. What it never does: the frame of the page takes no message (`message` is not set), so a
+link of the page that asks or acts sends nothing; no row of a chat opens, also not the shared one; the screen has no
+field of the bar, no composer and no menu. The app does not become the other member: the layout, the tabs and the
+chats of the person stay as they are under the view.
+
+When the Mac refuses the start or the view (403 from another space, 404 for a member that left, 409 for a view with no
+start in the last hour), the screen says why in one line, in the Mac's words, with Done. A view on the stack after a
+relaunch has no answer: "This view has ended. Open it again from Settings."
+
+The log. Each start is one line of `<data>/spaces/<space ID>/view-as.log` of the Mac (the time, the viewer and the
+member; `backend/coconut/view_as.py`), which the operator reads with `coconuts member views` and the member in the foot
+of People. The app keeps no log of its own.
+
+In the fixture (`members` and `views` of `team-preview.json`): Maya chose Support desk, with the bigger text and
+Revenue by category pinned, and has the group chat "Launch week" (the person is in it) and two private chats; Leo has
+the default; Ines has the one bar, Revenue this week pinned and two private chats; Leo looked at the view of the person
+two hours before the launch. Not built: an eye on a layout in the Layout list (a preview of a layout with the
+person's own pages and chats).
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
 the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge. Its title and its tab have the name that the layout gives Chat.

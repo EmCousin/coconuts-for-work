@@ -1,0 +1,108 @@
+"""What each member of a space chose (backend/coconut/member_prefs.py)."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
+
+from coconut.service import Service  # noqa: E402
+from coconut.service_base import ServiceError  # noqa: E402
+
+ROOM, MAC, ANN, BEN, CAT = 'a' * 64, 'b' * 64, '1' * 64, '2' * 64, '3' * 64
+BASE = f'/v1/team/rooms/{ROOM}'
+QUEUE = {'kind': 'page', 'name': 'Queue', 'symbol': '', 'key': 'support'}
+DESK = {'id': 'desk', 'name': 'Support desk', 'oneBar': False, 'tabs': [QUEUE, {'kind': 'chat', 'name': 'Chat', 'symbol': ''}]}
+BAR = {'id': 'one-bar', 'name': 'One bar', 'oneBar': True, 'tabs': []}
+
+
+class Prefs(unittest.TestCase):
+    def setUp(self):
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        (Path(self.root) / 'team-phones').write_text('')
+        self.service = Service(self.root, phones=True)
+        self.addCleanup(self.service.close)
+        with self.service.transaction():
+            self.service.db.execute('''INSERT INTO team_rooms (room, relay, name, member, admin, state, epoch, profile,
+                created_at) VALUES (?, '', 'Acme', ?, ?, 'active', 0, '{}', '2026-12-10T00:00:00Z')''', (ROOM, MAC, MAC))
+            for member, name in ((BEN, 'Ben'), (ANN, 'Ann'), (CAT, 'Cat')):
+                self.service.db.execute("INSERT INTO team_phones (room, member, name, created_at) VALUES (?, ?, ?, '')",
+                                        (ROOM, member, name))
+            self.service.db.execute('INSERT INTO bots (id, data) VALUES (?, ?)', ('agent1', json.dumps(
+                {'id': 'agent1', 'name': 'Juno', 'folder': self.root + '/agent-folder', 'created_at': '', 'rank': 1})))
+            self.service.db.execute('INSERT INTO team_shares (room, bot, entry) VALUES (?, ?, ?)',
+                                    (ROOM, 'agent1', 'e' * 64))
+        self.service.team_request('PUT', BASE + '/settings', {'layouts': [DESK, BAR, dict(DESK, id='other', name='Other')]})
+
+    def own(self, member, value):
+        path = Path(self.root) / 'members' / member / 'layout.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value))
+
+    def prefs(self, **query):
+        return self.service.team_request('GET', BASE + '/prefs', query)
+
+    def test_each_member_with_the_layout_and_whether_it_is_a_choice(self):
+        self.own(ANN, {'layout': 'other', 'text': 'bigger', 'colors': {'chat-1': 'blue', 'chat-2': 'red'},
+                       'pins': ['plan', 7], 'tabs': [{'name': 'Mine', 'symbol': '', 'key': 'mine'}]})
+        self.own(BEN, {'version': 2, 'oneBar': True})
+        self.service.phone_request('PUT', '/v1/settings/notifications', {'agents': 'urgent'}, (ROOM, BEN))
+        got = self.prefs()
+        self.assertEqual((got['room'], got['default'], [layout['id'] for layout in got['layouts']]),
+                         (ROOM, 'desk', ['desk', 'one-bar', 'other']))
+        ann, ben, cat = got['members']
+        self.assertEqual([member['name'] for member in got['members']], ['Ann', 'Ben', 'Cat'])
+        self.assertEqual(ann, {'member': ANN, 'name': 'Ann', 'layout': {'id': 'other', 'name': 'Other', 'by': 'choice'},
+                               'text': {'value': 'bigger', 'by': 'choice'}, 'colors': 1, 'pins': ['plan'],
+                               'notifications': {'paused_until': None, 'agents': 'all', 'by': 'default'},
+                               'unread': ['tabs']})
+        # The one bar of before the layouts decides the layout of Ben, so it is not unread.
+        self.assertEqual((ben['layout'], ben['unread']), ({'id': 'one-bar', 'name': 'One bar', 'by': 'one_bar'}, []))
+        self.assertEqual(ben['notifications'], {'paused_until': None, 'agents': 'urgent', 'by': 'choice'})
+        # Cat chose nothing.
+        self.assertEqual((cat['layout'], cat['text'], cat['colors'], cat['pins'], cat['unread']),
+                         ({'id': 'desk', 'name': 'Support desk', 'by': 'default'},
+                          {'value': 'normal', 'by': 'default'}, 0, [], []))
+        # Nothing of a chat is in the answer: only preferences.
+        self.assertNotIn('chat-1', json.dumps(got))
+
+    def test_a_layout_that_the_space_removed_is_no_choice(self):
+        self.own(ANN, {'layout': 'other', 'version': 2, 'oneBar': True})
+        self.service.team_request('PUT', BASE + '/settings', {'layouts': [DESK, BAR]})
+        ann = self.prefs(member='Ann')['members'][0]
+        self.assertEqual((ann['layout'], ann['unread']), ({'id': 'desk', 'name': 'Support desk', 'by': 'default'}, ['oneBar']))
+
+    def test_one_member_by_name_or_id_and_no_other_value(self):
+        self.assertEqual([member['member'] for member in self.prefs(member='Ben')['members']], [BEN])
+        self.assertEqual([member['name'] for member in self.prefs(member=CAT)['members']], ['Cat'])
+        with self.assertRaises(ServiceError) as refused:
+            self.prefs(member='Nobody')
+        self.assertEqual(refused.exception.status, 409)
+        with self.assertRaises(ServiceError) as refused:
+            self.service.team_request('GET', f'/v1/team/rooms/{"c" * 64}/prefs', {})
+        self.assertEqual(refused.exception.status, 404)
+
+    def test_each_member_of_the_space_reads_it_and_a_read_writes_nothing(self):
+        self.own(BEN, {'layout': 'other'})
+        got = self.service.phone_request('GET', BASE + '/prefs', {'member': 'Cat'}, (ROOM, ANN))
+        self.assertEqual([sorted(member) for member in got['members']], [['layout', 'member', 'name', 'text']] * 3)
+        self.assertEqual([member['layout'] for member in got['members']],
+                         [member['layout'] for member in self.prefs()['members']])
+        self.assertEqual(got['layouts'], self.prefs()['layouts'])
+        before = sorted(str(path) for path in Path(self.root).rglob('*.json'))
+        self.prefs()
+        self.assertEqual(sorted(str(path) for path in Path(self.root).rglob('*.json')), before)
+        # A phone of another space reads nothing of this one, and a phone writes nothing here.
+        with self.assertRaises(ServiceError) as refused:
+            self.service.phone_request('GET', BASE + '/prefs', {}, ('c' * 64, 'd' * 64))
+        self.assertEqual(refused.exception.status, 403)
+        for method in ('PUT', 'POST', 'DELETE'):
+            with self.assertRaises(ServiceError) as refused:
+                self.service.phone_request(method, BASE + '/prefs', {}, (ROOM, ANN))
+            self.assertGreaterEqual(refused.exception.status, 400, method)
+
+
+if __name__ == '__main__':
+    unittest.main()

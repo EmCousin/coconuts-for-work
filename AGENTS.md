@@ -112,8 +112,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - The company sets what its people see (VISION.md, "What is decided"). A layout is a setting of the space: any
   number of tabs in any order, each a page or a screen of the app, Chat among them or not. A space has a few
   layouts, and a member chooses one of them and nothing more. The service keeps each member's choice, and each
-  member of the space can read it and can see the app as that member has it. (Target: until the layouts of a
-  space are built, a member's own `tabs` in `layout.json` stand.)
+  member of the space can read it and can see the app as that member has it.
 - Coconuts is for any company. A value of one deployment (an id of an app, a host, a key, a name) comes from the
   company file (`scripts/company.py`), never from the code.
 - A company has its own vision and values (VISION.md, "What is decided"). They are configuration of the company,

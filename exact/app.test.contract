@@ -282,6 +282,141 @@ test "a space with one layout shows its bar and no choice in Settings"
   expect tree missing "settings-layouts"
   expect tree missing "settings-layout-default"
 
+// People of Settings (the owner, 2026-12-13: each member of a space can see what another member sees): each other
+// member of the space with the layout that the member has, and who looked at the view of the person last. The fixture
+// has Maya, who chose Support desk, Leo on the default and Ines on the one bar (team-preview.json).
+test "Settings lists the people of the space with their layouts"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "settings-members"
+  expect text "settings-person-maya-name" == "Maya"
+  expect text "settings-person-maya-layout" == "Support desk · chosen"
+  expect text "settings-person-leo-layout" == "Default · the default of the space"
+  expect text "settings-person-ines-layout" == "One bar"
+  expect tree has "settings-person-maya-eye"
+  expect tree missing "settings-person-sam"
+  expect text "settings-members-note" == "Leo looked at your view 2 hr ago. Each member of Acme can see what another member sees."
+
+// The eye opens the view of a member: the banner, the bar of the member in its order (Maya has Support desk: Support,
+// Product, Team chat, Finance, Revenue, Week), and the page of its first tab. The view has no field, no composer and
+// no tab bar of the person, and Done goes back to Settings.
+test "the eye opens the view of a member with the banner and the bar of the member"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  tap "settings-person-maya"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect tree has "view-screen"
+  expect text "view-title" == "Viewing as Maya"
+  expect text "view-tab-1-name" == "Support"
+  expect text "view-tab-2-name" == "Product"
+  expect text "view-tab-3-name" == "Team chat"
+  expect text "view-tab-4-name" == "Finance"
+  expect text "view-tab-5-name" == "Revenue"
+  expect text "view-tab-6-name" == "Week"
+  expect tree missing "view-tab-7"
+  expect text "view-line-0" == "Layout: Support desk, chosen by Maya"
+  expect text "view-line-1" == "Text size: bigger"
+  expect text "view-line-2" == "Pinned: Revenue by category"
+  expect tree has "view-page-frame"
+  expect layout "view-tab-1" right <= layout "view-tab-2" left
+  expect layout "view-tab-5" right <= layout "view-tab-6" left
+  // The view covers the screen under it with its field, and the tab bar of the person is hidden: the view has no
+  // field and no composer of its own.
+  expect layout "view-screen" height == layout "app" height within 1
+  expect layout "view-screen" width == layout "app" width within 1
+  expect layout "tabs" width == 0
+  expect tree missing "chat-input"
+  expect tree missing "composer-box"
+  expect tree missing "view-chats"
+  expect state layoutWanting == false
+  tap "view-done"
+  clock settle
+  expect tree missing "view-screen"
+  expect tree has "settings-members"
+  expect text "tab-slot1" == "Finance"
+
+// The Chat tab of the view lists the chats of the member: a group chat that the viewer is in too by its name, each
+// other chat as a row "Private chat", which opens nothing.
+test "the Chat tab of a view names a shared chat and keeps a private chat closed"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  tap "settings-person-maya-eye"
+  clock data
+  clock settle
+  tap "view-tab-3"
+  clock settle
+  expect tree has "view-chats"
+  expect tree missing "view-page-frame"
+  expect text "view-chat-0-name" == "Launch week"
+  expect text "view-chat-1-name" == "Private chat"
+  expect text "view-chat-2-name" == "Private chat"
+  expect tree missing "view-chat-3"
+  tap "view-chat-1"
+  clock settle
+  clock data
+  expect tree has "view-screen"
+  expect tree missing "chat-screen"
+  expect text "view-title" == "Viewing as Maya"
+  tap "view-chat-0"
+  clock settle
+  expect tree has "view-screen"
+  expect tree missing "chat-screen"
+  expect tree missing "chat-input"
+  expect tree missing "composer-box"
+  expect layout "view-screen" height == layout "app" height within 1
+
+// A member on the one bar has no tabs: the view says so, with Home, the pinned pages and the chats of the member.
+test "the view of a member on the one bar shows Home"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  tap "settings-person-ines"
+  clock data
+  clock settle
+  expect text "view-title" == "Viewing as Ines"
+  expect text "view-tab-home-name" == "Home · One bar"
+  expect tree missing "view-tab-1"
+  expect text "view-line-0" == "Layout: One bar, from before the layouts"
+  expect tree has "view-pin-revenue-week"
+  expect text "view-chat-0-name" == "Private chat"
+  expect tree missing "composer-box"
+  expect layout "tabs" width == 0
+
+// A Mac from before the routes of a view gives no list: Settings has no section People.
+test "a Mac that gives no list of the members shows no People in Settings"
+  stored fixture true
+  answer source loadPeople with {"given": false, "members": [], "lookedBy": "", "lookedAt": 0}
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "settings-library"
+  expect tree missing "settings-members"
+
 // The menu of a page has no line of the tab bar: the space sets the tabs.
 test "the menu of a page has no line of the tab bar"
   stored fixture true

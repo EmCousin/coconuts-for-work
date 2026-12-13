@@ -101,3 +101,60 @@ export const spaceLayoutsOf = (space: unknown, own: OwnLayout, starter: unknown)
 export const lineOf = (tab: BarTab): string => [tab.name, tab.symbol, tab.key, tab.kind].join('\t');
 // What a layout shows, in a few words, for its row in Settings.
 export const wordsOf = (layout: SpaceLayout): string => (layout.oneBar ? 'One bar' : layout.tabs.map((t) => t.name).join(', '));
+
+// MARK: What another member sees (backend/coconut/member_prefs.py and view_as.py)
+
+// A member of the space, for the row of People in Settings: `layout` is the quiet line of the row.
+export interface SpacePerson { id: string; name: string; layout: string }
+// A chat of the viewed member: a private one has no name, and `at` is the time of its last change (ms of the epoch).
+export interface ViewChat { name: string; private: boolean; at: number }
+export interface ViewPage { id: string; key: string; title: string; pinned: boolean }
+// What a member sees: the bar as lines (`lineOf`; none for the one bar), for each line the page that its tab shows
+// (the ID of the page with that key, else the key, '' for Chat), the quiet lines on the layout, the text size and the
+// pins, the pages with the pinned ones first, and the chats, the newest first. `error` says why there is no view.
+export interface MemberView { id: string; name: string; error: string; oneBar: boolean; tabs: string[]; pageIds: string[]; lines: string[]; pages: ViewPage[]; chats: ViewChat[] }
+
+const wordOf = (value: unknown): string => (typeof value === 'string' ? value : '');
+// The layout of a member in a few words, for the row of People: "Support desk · chosen", "Default · the default of the
+// space", or the name alone for the one bar of before the layouts.
+const layoutWords = (layout: unknown): string => {
+  const l = filed(layout) ? layout : {};
+  const name = nameOf(l.name) || wordOf(l.id) || 'Default';
+  return l.by === 'choice' ? `${name} · chosen` : l.by === 'default' ? `${name} · the default of the space` : name;
+};
+
+// The other members of the answer of GET /v1/team/rooms/<space>/prefs, in its order: each with an ID and a name, and
+// not the reader, whom the answer lists too (`me` is the reader's member ID, or `myName` the name where the Mac gave no ID).
+export const peopleOf = (answer: unknown, me: string, myName: string): SpacePerson[] => {
+  const members = filed(answer) && Array.isArray(answer.members) ? answer.members.filter(filed) : [];
+  return members.flatMap((m) => {
+    const id = wordOf(m.member), name = nameOf(m.name);
+    if (id === '' || name === '' || (me !== '' ? id === me : name === myName)) return [];
+    return [{ id, name, layout: layoutWords(m.layout) }];
+  });
+};
+
+// No view, and why.
+export const noView = (id: string, name: string, error: string): MemberView => ({ id, name, error, oneBar: false, tabs: [], pageIds: [], lines: [], pages: [], chats: [] });
+
+// The answer of GET /v1/team/rooms/<space>/view-as/<member> as the screen draws it. `timeOf` gives the time of a chat
+// in ms. A private chat keeps no name here, whatever the answer has.
+export const viewOf = (answer: unknown, id: string, timeOf: (at: unknown) => number): MemberView => {
+  const a = filed(answer) ? answer : {};
+  const name = nameOf(a.name);
+  const layout = filed(a.layout) ? a.layout : {};
+  const oneBar = layout.oneBar === true;
+  const bar = oneBar ? [] : barTabsOf(layout.tabs);
+  const listed = (Array.isArray(a.pages) ? a.pages.filter(filed) : []).flatMap((p): ViewPage[] => (wordOf(p.id) === '' ? [] : [{ id: wordOf(p.id), key: wordOf(p.key), title: nameOf(p.title) || wordOf(p.key) || 'Page', pinned: p.pinned === true }]));
+  const pages = [...listed.filter((p) => p.pinned), ...listed.filter((p) => !p.pinned)];
+  const chats = (Array.isArray(a.chats) ? a.chats.filter(filed) : []).map((c): ViewChat => {
+    const open = c.private === false && nameOf(c.name) !== '';
+    return { name: open ? nameOf(c.name) : '', private: !open, at: timeOf(c.at) };
+  });
+  const text = filed(a.text) ? wordOf(a.text.value) : '';
+  const layoutName = nameOf(layout.name) || wordOf(layout.id) || 'Default';
+  const by = layout.by === 'choice' ? `chosen by ${name}` : layout.by === 'default' ? 'the default of the space' : 'from before the layouts';
+  const pinned = pages.filter((p) => p.pinned).map((p) => p.title);
+  const lines = [`Layout: ${layoutName}, ${by}`, ...(text !== '' && text !== 'normal' ? [`Text size: ${text}`] : []), ...(pinned.length > 0 ? [`Pinned: ${pinned.join(', ')}`] : [])];
+  return { id, name, error: '', oneBar, tabs: bar.map(lineOf), pageIds: bar.map((t) => (t.kind === 'chat' ? '' : pages.find((p) => p.key === t.key)?.id ?? t.key)), lines, pages, chats: chats.sort((x, y) => y.at - x.at) };
+};

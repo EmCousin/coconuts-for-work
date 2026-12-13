@@ -15,7 +15,7 @@
 // values written out where none does, because the SDK snapshot that Exact Build compiles with (2026-11-14) refuses a
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
-use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull from "./shapes.contract"
+use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull, People, MemberView from "./shapes.contract"
 use AskBar, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
@@ -37,6 +37,8 @@ routes nav
     page "/page/:id"
     file "/file/:id"
     settings "/settings"
+    // What another member of the space sees (`id` is the member ID): a view, under the banner "Viewing as <name>".
+    view "/view/:id"
     library "/library"
     // The recent chats.
     recent "/recent"
@@ -84,6 +86,8 @@ fn rerooted(old: string[], keys: string[], i: number, tab: string, at: string): 
 
 // Android can keep Home mounted under Recent or a page. A tap in the field's padding
 // must focus the native editor on that screen, even when several bars are mounted.
+// When a member looked at the view of the person, for the line under People: "2 hr ago", "just now", "on Nov 3".
+fn lookedWhen(at: number, now: number, offset: number): string = now - at < 60000 ? "just now" : now - at < 86400000 ? `${compactAge(at, now, offset)} ago` : `on ${compactAge(at, now, offset)}`
 fn barField(android: bool, id: number): string = android ? `bar-field-${id}` : "bar-field"
 
 // The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
@@ -486,6 +490,19 @@ component Coconut
   // The Mac's answer replaces them for each round of the connection; a Mac without the route answers none off, and
   // the fixture and a read that fails keep what the phone has. The layouts are no part of this: see `layout`.
   resource space = loadSpaceSettings(mode == "live", round) when mode != "pair" as shape SpaceSettings else empty()
+  // The other members of the space, for People of Settings, and the view of one of them (the owner, 2026-12-13: each
+  // member can see what another member sees). The view is one answer of the Mac for each tap on an eye (`viewGot`):
+  // the Mac writes each start in its log. `viewId` is the member of the view on the stack, `viewSeen` its answer, and
+  // `viewTab` the tab of that member's bar that shows. The page of that tab is a file of its own (`viewFile`), so the
+  // page of the person's own tab stays as it is.
+  resource people = loadPeople(mode == "live", round) with time.epochAtZero when settingsShown and mode != "pair" as shape People else empty()
+  mutation viewGot as shape MemberView
+  state viewTab = 0
+  derive viewId = match stack(nav).filter(e => e.name == "view").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive viewSeen = (match viewGot { case some(v) => [v], case none => [] }).filter(v => v.id == viewId)
+  derive viewName = match people.members.filter(p => p.id == viewId).at(0) { case some(p) => p.name, case none => (match viewSeen.at(0) { case some(v) => v.name, case none => "" }) }
+  derive viewPageId = match viewSeen.at(0) { case some(v) => (match v.pageIds.at(viewTab) { case some(p) => p, case none => "" }), case none => "" }
+  resource viewFile = openPage(viewPageId, mode == "live", 0, live.pages) when viewPageId != "" and mode != "pair" as shape PageFile else empty()
   // The layout: the Mac's layout.json (arrangement.json before), read again for each round of the connection, or the phone's copy.
   resource layout = loadArrangement(mode == "live", round, arrangementJson) when mode != "pair" as shape Layout else empty()
   mutation arrangedNow as shape Arranged queue then afterArrange
@@ -604,7 +621,7 @@ component Coconut
   // under the sign-in to GitHub.
   // The Android host draws its bars above a dialog. Give New group chat the full screen, even in landscape.
   derive groupCoversBars = android and creatingGroup
-  derive barHidden = oneBar or groupCoversBars or ["chat", "photo", "file", "issue", "share", "github", "recent", "home"].includes(top(nav).name)
+  derive barHidden = oneBar or groupCoversBars or ["chat", "photo", "file", "issue", "share", "github", "recent", "home", "view"].includes(top(nav).name)
   derive unreadChats = home.chats.filter(c => c.unread > 0).length
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
@@ -1318,6 +1335,13 @@ component Coconut
     send phonePushed = registerPhonePush(pushToken, attestState, true)
     if top(nav).name != "settings"
       nav = push(nav, "/settings")
+  // The eye of a member in People: the start of a view, which the Mac logs, and its screen. The view only reads.
+  action openView(id: string)
+    viewTab = 0
+    send viewGot = viewMember(id, mode == "live", time.epochAtZero)
+    nav = push(nav, path("view", id))
+  action pickViewTab(i: number)
+    viewTab = i
   // Unpair this iPhone, once the dialog asked: the phone keeps nothing of the Mac (`unpair`), Settings closes, and the
   // pairing screen shows a new code.
   action askUnpair
@@ -2987,6 +3011,22 @@ component Coconut
                               image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true testId=`settings-layout-${l.id}-on`
                         footer
                           text (layoutNote != "" ? layoutNote : `${home.spaceName != "" ? home.spaceName : "Your space"} sets these layouts.`) testId="settings-layout-note"
+                    // People: each other member of the space with the layout that the member has, and an eye that
+                    // opens what the member sees (the owner, 2026-12-13: anyone can see anyone else's). The foot says
+                    // who looked at the view of the person last. No section when the Mac gave no list (a Mac from
+                    // before the route) or the space has no other member.
+                    if people.given and people.members.length > 0
+                      section testId="settings-members"
+                        header
+                          text "People"
+                        for p in people.members key=p.id
+                          button press=openView(p.id) aria-label=`See what ${p.name} sees. ${p.layout}` testId=`settings-person-${p.id}`
+                            column flex=1 min-width=0 gap=2 align-items="flex-start"
+                              text p.name line-clamp=1 testId=`settings-person-${p.id}-name`
+                              text p.layout font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 text-align="start" testId=`settings-person-${p.id}-layout`
+                            image "symbol:icon.eye" font="-exact-body" font-weight=600 color=ink() aria-hidden=true testId=`settings-person-${p.id}-eye`
+                        footer
+                          text (people.lookedBy != "" ? `${people.lookedBy} looked at your view ${lookedWhen(people.lookedAt, now, time.utcOffset)}. Each member of ${home.spaceName != "" ? home.spaceName : "your space"} can see what another member sees.` : `Each member of ${home.spaceName != "" ? home.spaceName : "your space"} can see what another member sees.`) testId="settings-members-note"
                     // Streaming: an agent's reply shows while the agent writes it. This app keeps its own choice.
                     section
                       row
@@ -3037,6 +3077,77 @@ component Coconut
                     section
                       footer
                         text buildLine line-clamp=1 testId="settings-build"
+              // What another member of the space sees (the owner, 2026-12-13): a view, under the banner "Viewing as
+              // <name>" with Done, which stays at the top. The screen draws the bar of that member itself (the tabs in
+              // their order, or Home for the one bar), and over it what the tab shows: a page of the space, which is the
+              // same for each member, or the chats of the member, where a group chat that the viewer is in too has its
+              // name and each other chat is a row "Private chat" with its time. Nothing here writes: the frame of the
+              // page takes no message, so a link of the page asks and acts nothing, no row of a chat opens, and the
+              // screen has no field, no composer and no menu. The tab bar of the person hides under it (`barHidden`).
+              if e.name == "view"
+                column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="view-screen"
+                  row align-items="center" gap=10 padding="calc(var(--exact-safe-area-inset-top) + 8px) 8px 8px 16px" background-color=ink() flex-shrink=0 testId="view-banner"
+                    image "symbol:icon.eye" font="-exact-body" font-weight=600 color=onInk() aria-hidden=true
+                    text `Viewing as ${viewName != "" ? viewName : "a member"}` role="heading" aria-level=2 font="-exact-body" font-size="min(-exact-body, 24px)" font-weight=600 color=onInk() line-clamp=1 flex=1 min-width=0 testId="view-title"
+                    button press=back appearance="none" min-height=36 padding="0px 16px" border-radius=18 background-color=onInk() testId="view-done"
+                      text "Done" font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=ink()
+                  if pending(viewGot) and viewSeen.length == 0
+                    column flex=1 align-items="center" justify-content="center" testId="view-loading"
+                      CoconutLoader(coconut=12, still=still, label="Loading the view")
+                  else if viewSeen.length == 0
+                    column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="view-ended"
+                      text "This view has ended. Open it again from Settings." font="-exact-body" color="-exact-secondary-label" text-align="center" testId="view-note"
+                      Control(first=true, small=false, still=still, disabled=false, pick=back, slop="0px", label="Done", test="view-note-done")
+                        text "Done" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                  for v in viewSeen key=v.id
+                    if v.error != ""
+                      column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="view-refused"
+                        text v.error font="-exact-body" color="-exact-secondary-label" text-align="center" class=Breaks testId="view-note"
+                        Control(first=true, small=false, still=still, disabled=false, pick=back, slop="0px", label="Done", test="view-note-done")
+                          text "Done" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+                    else
+                      column gap=2 padding="8px 16px" flex-shrink=0 testId="view-lines"
+                        for l, i in v.lines key=l
+                          text l font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" class=Breaks testId=`view-line-${i}`
+                      // The page of the tab that shows, as the app shows a page, without its links.
+                      if viewPageId != ""
+                        if viewFile.id != viewPageId or (pending(viewFile) and viewFile.path == "")
+                          column flex=1 align-items="center" justify-content="center" testId="view-page-loading"
+                            CoconutLoader(coconut=12, still=still, label="Loading the page")
+                        else if viewFile.error != "" or viewFile.gone or viewFile.old
+                          column flex=1 align-items="center" justify-content="center" padding=24 testId="view-page-missing"
+                            text (viewFile.error != "" ? viewFile.error : viewFile.old ? "Update Coconuts on your Mac to open pages here." : "No page has the key of this tab yet.") font="-exact-body" color="-exact-secondary-label" text-align="center" class=Breaks
+                        else if android
+                          iframe viewFile.path id="view-page-frame" title=viewFile.title flex=1 min-height=0 width="100%" border="none" testId="view-page-frame"
+                        else
+                          iframe viewFile.path id="view-page-frame" sandbox="allow-scripts" title=viewFile.title flex=1 min-height=0 width="100%" border="none" testId="view-page-frame"
+                      else
+                        // Chat, or Home of the one bar: the chats of the member, and on Home the pinned pages first.
+                        scroll flex=1 min-height=0 testId="view-chats"
+                          column padding="0px 16px 16px" gap=0
+                            if v.oneBar
+                              for p in v.pages.filter(p => p.pinned) key=p.id
+                                row align-items="center" gap=10 min-height=44 border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() testId=`view-pin-${p.key}`
+                                  image "symbol:pin" font="-exact-footnote" color="-exact-secondary-label" aria-hidden=true
+                                  text p.title font="-exact-body" line-clamp=1 flex=1 min-width=0
+                            for c, i in v.chats key=`${i}`
+                              row align-items="center" gap=10 min-height=44 border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() testId=`view-chat-${i}`
+                                if c.private
+                                  image "symbol:lock" font="-exact-footnote" color="-exact-secondary-label" aria-hidden=true
+                                text (c.private ? "Private chat" : c.name) font="-exact-body" font-weight=(c.private ? 400 : 600) color=(c.private ? "-exact-secondary-label" : primary()) line-clamp=1 flex=1 min-width=0 testId=`view-chat-${i}-name`
+                                text compactAge(c.at, now, time.utcOffset) font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-variant-numeric="tabular-nums" color="-exact-secondary-label" flex-shrink=0
+                            if v.chats.length == 0
+                              text `${v.name} has no chats yet.` font="-exact-body" color="-exact-secondary-label" padding="24px 0px" text-align="center" testId="view-no-chats"
+                      // The bar of the member: a part of this screen, drawn as the tab bar, in the order of the layout.
+                      row role="radiogroup" aria-label=`The bar of ${v.name}` flex-shrink=0 padding="6px 8px calc(var(--exact-safe-area-inset-bottom) + 6px)" border-top-width=0.5 border-top-style="solid" border-top-color=hair() overflow-x="auto" scrollbar-width="none" testId="view-bar"
+                        if v.oneBar
+                          column flex=1 align-items="center" gap=2 min-height=44 justify-content="center" testId="view-tab-home"
+                            image "symbol:icon.tray" aria-hidden=true
+                            text "Home · One bar" font="-exact-caption1" font-weight=600 testId="view-tab-home-name"
+                        for t, i in v.tabs key=t
+                          button press=pickViewTab(i) role="radio" aria-checked=(i == viewTab) appearance="none" flex=1 min-width=56 display="flex" flex-direction="column" align-items="center" justify-content="center" gap=2 min-height=44 opacity=(i == viewTab ? 1 : 0.5) testId=`view-tab-${i + 1}`
+                            image barSymbol(t, android or page.platform == "web") aria-hidden=true
+                            text tabLabel(tabPart(t, 0)) font="-exact-caption1" font-weight=600 color=primary() line-clamp=1 testId=`view-tab-${i + 1}-name`
               // All pages (LibraryView, canvas v5): every page of the Library, the pinned ones first, then the newest. A row
               // opens its page.
               if e.name == "library"

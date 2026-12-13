@@ -6,6 +6,24 @@
     "Maya",
     "Leo"
   ],
+  "members": [
+    { "member": "maya", "name": "Maya", "layout": "support-desk", "by": "choice", "text": "bigger", "pins": ["revenue"], "chats": [
+      { "kind": "group", "name": "Launch week", "ago": 12 },
+      { "kind": "direct", "ago": 95 },
+      { "kind": "group", "ago": 1500 }
+    ] },
+    { "member": "leo", "name": "Leo", "layout": "default", "by": "default", "text": "normal", "pins": [], "chats": [
+      { "kind": "group", "name": "Launch week", "ago": 12 },
+      { "kind": "direct", "ago": 300 }
+    ] },
+    { "member": "ines", "name": "Ines", "layout": "one-bar", "by": "one_bar", "text": "normal", "pins": ["revenue-week"], "chats": [
+      { "kind": "direct", "ago": 40 },
+      { "kind": "direct", "ago": 2000 }
+    ] }
+  ],
+  "views": [
+    { "viewer": "leo", "viewer_name": "Leo", "ago": 120 }
+  ],
   "layout": {
     "layouts": [
       { "id": "default", "name": "Default", "oneBar": false, "tabs": [

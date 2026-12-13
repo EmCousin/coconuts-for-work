@@ -487,6 +487,49 @@ shape SpaceSettings
   loaded: bool
   off: string[]
 
+// Another member of the space, for the row of People in Settings (`loadPeople`): `layout` says the layout of the member
+// in a few words ("Support desk · chosen", "Default · the default of the space", "One bar").
+shape Person
+  id: string
+  name: string
+  layout: string
+
+// The other members of the space. `given` is false when the Mac gave no list (a Mac from before the route, a read that
+// failed): then Settings has no section People. `lookedBy` is the member who started a view of this member last, at
+// `lookedAt`, or empty.
+shape People
+  given: bool
+  members: Person[]
+  lookedBy: string
+  lookedAt: number
+
+// A chat of a viewed member. A private one (a direct chat, a group chat without the viewer) has no name: only `at`,
+// the time of its last change.
+shape ViewChat
+  name: string
+  private: bool
+  at: number
+
+shape ViewPage
+  id: string
+  key: string
+  title: string
+  pinned: bool
+
+// What another member of the space sees (`viewMember`): the bar as lines (as Layout.tabs; none for the one bar), for
+// each line the page of its tab (`pageIds`: empty for Chat), quiet lines on the layout, the text size and the pins,
+// the pages with the pinned ones first, and the chats, the newest first. `error` says why the Mac gave no view.
+shape MemberView
+  id: string
+  name: string
+  error: string
+  oneBar: bool
+  tabs: string[]
+  pageIds: string[]
+  lines: string[]
+  pages: ViewPage[]
+  chats: ViewChat[]
+
 // The answer of a change of the layout: the file after it, and why it did not happen, or empty.
 shape Arranged
   json: string

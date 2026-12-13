@@ -25,7 +25,7 @@ import { showNotification } from '@exact/notifications';
 import { openNotification } from './push-envelope.ts';
 import { noPause, random, type Pause } from './crypto.ts';
 import { elementOf, matchLocally } from './layout-map.ts';
-import { LAYOUT_ID, lineOf, pageTabsOf, spaceLayoutsOf, wordsOf, type SpaceLayouts } from './space-layouts.ts';
+import { LAYOUT_ID, lineOf, noView, pageTabsOf, peopleOf, spaceLayoutsOf, viewOf, wordsOf, type SpaceLayouts } from './space-layouts.ts';
 import { dropRoute, pushFault, registerPush, relayOrDirect, unregisterPush, type PushConfig, type PushEnvironment, type PushSubscription, type RelayRoute } from './push.ts';
 import {
   MAX_PAYLOAD, PATIENCE, clientToken, connect, fromBase64Url, newBox, newKeys, openBox, pairingPsk, parseSetup, relayTicket, text, toBase64Url, utf8,
@@ -96,6 +96,8 @@ type PageFile = Result<'openPage'>;
 type PageAsk = Result<'readPageAsk'>;
 type Layout = Result<'loadArrangement'>;
 type SpaceSettings = Result<'loadSpaceSettings'>;
+type People = Result<'loadPeople'>;
+type MemberView = Result<'viewMember'>;
 type Found = Result<'findMessages'>;
 type Pull = Result<'loadPull'>;
 type Snippet = Found['messages'][number]['runs'];
@@ -1861,6 +1863,22 @@ const write = async (method: string, path: string, body: unknown, key?: string):
 // Whether the Mac refused a route because it does not know it, as a Mac from before the route does: 404 or 405, or its
 // refusal of each unknown route of a phone (503 with the code `team_only`).
 const oldMac = (error: unknown): boolean => !cut(error) && ([404, 405].includes((error as { status?: number }).status ?? 0) || (error as { code?: string }).code === 'team_only');
+// The members of the fixture's space with what each sees, and who looked at the view of the person (team-preview.json).
+// Times are minutes before the launch (`ago`). A chat with no name is a private one.
+const fixtureMembers = fixtureSpace.members as { member: string; name: string; layout: string; by: string; text: string; pins: string[]; chats: { kind: string; name?: string; ago: number }[] }[];
+const fixtureViews = fixtureSpace.views as { viewer: string; viewer_name: string; ago: number }[];
+// A member of the fixture as the Mac lists it (GET /v1/team/rooms/<space>/prefs).
+const fixturePrefs = (m: (typeof fixtureMembers)[number]) => ({
+  member: m.member,
+  name: m.name,
+  layout: { id: m.layout, name: (fixtureSpace.layout.layouts as { id: string; name: string }[]).find((l) => l.id === m.layout)?.name ?? m.layout, by: m.by },
+  text: { value: m.text, by: m.text === 'normal' ? 'default' : 'choice' },
+});
+// The space of this phone with the member ID of its person, for the routes of a view: the active space of the Mac's list.
+const viewRoom = async (): Promise<LvRoom | undefined> => {
+  const rooms = ((await write('GET', '/v1/team/rooms', new Uint8Array())) as { rooms?: LvRoom[] }).rooms ?? [];
+  return rooms.find((r) => r.room === liveSpaces[0]?.space) ?? rooms.find((r) => r.state === 'active');
+};
 // The switches of a space (backend/coconut/space_settings.py).
 const SPACE_FEATURES = ['ai_spend', 'group_chats', 'chat_costs'];
 
@@ -5461,6 +5479,58 @@ const sources: Sources = {
       return { loaded: true, off };
     } catch (error) {
       return oldMac(error) ? { loaded: true, off: [] } : none;
+    }
+  },
+
+  // The other members of the space, for People of Settings (GET /v1/team/rooms/<space>/prefs: each member of a space
+  // can know what the others see, the owner, 2026-12-13), and who started a view of this member last (GET
+  // .../view-as). A Mac from before these routes refuses them, and a read that fails gives none: then `given` is false
+  // and Settings has no such section. The reader is in the list of the Mac too: the rooms name its member ID
+  // (`member`), or its name from a Mac that gives no ID.
+  loadPeople: async ([live, _round, zero]): Promise<People> => {
+    useLive = live;
+    const none: People = { given: false, members: [], lookedBy: '', lookedAt: 0 };
+    if (!live) {
+      const looked = fixtureViews[0];
+      return { given: true, members: peopleOf({ members: fixtureMembers.map((m) => fixturePrefs(m)) }, '', fixtureSpace.me), lookedBy: looked?.viewer_name ?? '', lookedAt: looked ? zero - looked.ago * MINUTE : 0 };
+    }
+    try {
+      const room = await viewRoom();
+      if (!room) return none;
+      const path = `/v1/team/rooms/${encodeURIComponent(room.room)}`;
+      const members = peopleOf(await write('GET', `${path}/prefs`, new Uint8Array()), room.member ?? '', room.member_name ?? '');
+      // Who looked is one quiet line: a read of it that fails leaves the line out and keeps the list.
+      const views = await write('GET', `${path}/view-as`, new Uint8Array()).then((a) => (a as { views?: { at?: string; viewer_name?: string }[] }).views ?? [], () => []);
+      const looked = views.find((v) => typeof v.viewer_name === 'string' && v.viewer_name !== '' && typeof v.at === 'string');
+      return { given: true, members, lookedBy: looked?.viewer_name ?? '', lookedAt: looked ? parse(looked.at ?? '') : 0 };
+    } catch {
+      return none;
+    }
+  },
+
+  // The view of a member (backend/coconut/view_as.py): the start, which the Mac writes in its log (POST
+  // .../view-as), then what that member sees (GET .../view-as/<member>). Both only read what the member has: no route
+  // takes the member for a write. A refusal of the Mac (403, 404, 409) is the `error` of the answer, in its words.
+  viewMember: async ([id, live, zero]): Promise<MemberView> => {
+    useLive = live;
+    if (!live) {
+      const member = fixtureMembers.find((m) => m.member === id);
+      if (!member) return noView(id, '', 'This space has no such phone member.');
+      const prefs = fixturePrefs(member);
+      const layout = (fixtureSpace.layout.layouts as { id: string; oneBar: boolean; tabs: unknown[] }[]).find((l) => l.id === member.layout);
+      const pages = fixturePages.map((d) => ({ id: d.id, key: d.key, title: d.title, pinned: d.key !== '' && member.pins.includes(d.key ?? '') }));
+      const chats = member.chats.map((c) => ({ kind: c.kind, private: !('name' in c), at: zero - c.ago * MINUTE, ...('name' in c ? { name: c.name } : {}) }));
+      return viewOf({ name: member.name, layout: { ...prefs.layout, oneBar: layout?.oneBar === true, tabs: layout?.tabs ?? [] }, text: prefs.text, pages, chats }, id, (at) => Number(at));
+    }
+    try {
+      const room = await viewRoom();
+      if (!room) return noView(id, '', 'Your Mac is in no space.');
+      const path = `/v1/team/rooms/${encodeURIComponent(room.room)}/view-as`;
+      await write('POST', path, { member: id });
+      return viewOf(await write('GET', `${path}/${encodeURIComponent(id)}`, new Uint8Array()), id, (at) => parse(typeof at === 'string' ? at : ''));
+    } catch (error) {
+      // A Mac from before the routes lists no members, so no eye leads here: its refusal reads as any other.
+      return noView(id, '', (error as { code?: string }).code === 'team_only' ? 'Update Coconuts on your Mac to see what another member sees.' : failed(error));
     }
   },
 
