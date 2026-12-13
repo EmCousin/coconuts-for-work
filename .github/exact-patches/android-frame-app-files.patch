@@ -1,0 +1,164 @@
+diff --git a/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt b/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt
+index 212287d..968b9033 100644
+--- a/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt
++++ b/host/android/canvas/src/main/java/dev/exact/canvas/Natives.kt
+@@ -54,6 +54,9 @@
+     /** The loan ends: no report follows. */
+     fun release()
+ }
++
++/** A module whose popups or virtual children need its real window coordinates. */
++interface WindowPositioned
+
+ /**
+  * The platform elements of the stream (op 28: `video`, `iframe`, a native module's view). Each is a real Android view,
+@@ -382,7 +385,9 @@
+         placing = true
+         try {
+             for (e in elements.values) {
+-                if (e.kind != 0 || e.parked || players[e.view]?.lendable != false) continue
++                if (e.parked) continue
++                if (e.kind == 2 && e.view is WindowPositioned) { position(e); continue }
++                if (e.kind != 0 || players[e.view]?.lendable != false) continue
+                 val drawn = position(e)
+                 val access = if (drawn) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                 if (e.view.importantForAccessibility != access) e.view.importantForAccessibility = access
+@@ -1243,5 +1248,7 @@ class Natives internal constructor(
+     private fun loadFrame(e: Element, src: String, silently: Boolean = false) {
+         val web = e.view as WebView
+-        val source = Sources.frame(src, assets)
++        val source = Sources.frame(src, assets) { path ->
++            try { Native.appFile(path)?.let(::File)?.takeIf { it.isFile } } catch (e: UnsatisfiedLinkError) { null }
++        }
+         val client = web.webViewClient as FrameClient
+         client.requestLoad(silently)
+@@ -1249,4 +1256,6 @@ class Natives internal constructor(
+         // A remote page or the error page reads no file; a pooled view may have shown a local one.
+         web.settings.allowFileAccess = source is Source.Local
++        // Keep the page under a transparent dialog in one layer while the keyboard moves.
++        web.setLayerType(if (source is Source.Local) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE, null)
+         when (source) {
+             is Source.Remote -> load(source.url)
+@@ -1397,6 +1406,9 @@
+     }
+
+     private fun retire(e: Element, reuse: Boolean = true) {
++        // Removing a focused module lets Android pick the first editor underneath it.
++        // Hand focus back to the reader before a native child leaves the window.
++        if (e.kind == 2 && e.view.hasFocus()) reader?.requestFocus()
+         if (e.kind == 1 || e.kind == 2) retiring?.invoke(e.view)
+         if (e === focusedFrame) frameFocused(e, false)
+         e.sizing?.retire(); e.sizing = null
+diff --git a/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt b/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt
+index 003b4ae32..c567e90fe 100644
+--- a/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt
++++ b/host/android/canvas/src/main/java/dev/exact/canvas/Sources.kt
+@@ -25,7 +25,13 @@ internal object Sources {
+     /** An `iframe`'s `src`. A protocol-relative one is `https:`, as `WebModule.browserSource` makes it. */
+-    fun frame(src: String, assets: File): Source {
++    fun frame(src: String, assets: File, appFile: (String) -> File? = { null }): Source {
+         if (src.isEmpty()) return Source.Remote("about:blank")
+         val source = if (src.startsWith("//")) "https:$src" else src
+         if (scheme(source) in frameSchemes) return Source.Remote(source)
++        // An `app:/data|cache|tmp/…` page the app wrote (Native.appFile), as Apple's frames show it.
++        if (source.startsWith("app:/")) {
++            val end = source.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) source.length else it }
++            return appFile(source.substring(0, end))?.let { Source.Local(it.canonicalFile, source.substring(end)) }
++                ?: Source.Refused("$src is not an app file")
++        }
+         return asset(source, assets)
+     }
+diff --git a/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt b/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt
+index 917a818e5..f491bf355 100644
+--- a/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt
++++ b/host/android/canvas/src/test/java/dev/exact/canvas/SourcesTest.kt
+@@ -44,6 +44,17 @@ class SourcesTest {
+         assertTrue(Sources.frame("assets/out/x.xml", app) is Source.Refused)
+     }
+
++    @Test fun aFrameSrcMayBeAnAppFile() {
++        val app = root()
++        val page = File(dir.root, "files/tmp/pages/p.html").apply { parentFile.mkdirs(); writeText("<p>page</p>") }
++        val appFile = { path: String -> if (path == "app:/tmp/pages/p.html") page else null }
++        assertEquals(Source.Local(page.canonicalFile), Sources.frame("app:/tmp/pages/p.html", app, appFile))
++        assertEquals(Source.Local(page.canonicalFile, "#top"), Sources.frame("app:/tmp/pages/p.html#top", app, appFile))
++        assertTrue(Sources.frame("app:/tmp/pages/missing.html", app, appFile) is Source.Refused)
++        // With no resolver, as before: refused.
++        assertTrue(Sources.frame("app:/tmp/pages/p.html", app) is Source.Refused)
++    }
++
+     @Test fun aFrameLoadsAWebUrlAsGiven() {
+         val app = root()
+         assertEquals(Source.Remote("https://example.com/deck"), Sources.frame("https://example.com/deck", app))
+diff --git a/host/android/canvas/src/test/java/dev/exact/canvas/NativesFocusTest.kt b/host/android/canvas/src/test/java/dev/exact/canvas/NativesFocusTest.kt
+index e1605ff8..e9ea763e 100644
+--- a/host/android/canvas/src/test/java/dev/exact/canvas/NativesFocusTest.kt
++++ b/host/android/canvas/src/test/java/dev/exact/canvas/NativesFocusTest.kt
+@@ -88,6 +88,35 @@
+         return s.activity.window.decorView.dispatchKeyEvent(down)
+     }
+
++    @Test fun aRemovedModuleReturnsItsFocusToTheReaderWithoutFocusingAnEditor() {
++        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
++        val reader = Reader(activity)
++        val editor = android.widget.EditText(activity)
++        lateinit var label: Reader
++        val module = object : NativeModule {
++            override fun create(context: android.content.Context, props: JSONObject) =
++                FrameLayout(context).apply { label = Reader(context); addView(label, 100, 50) }
++            override fun update(view: View, props: JSONObject) {}
++        }
++        val natives = Natives(activity, { File(".") }, mapOf("preview" to module))
++        natives.reader = reader
++        activity.setContentView(FrameLayout(activity).apply {
++            addView(editor, 400, 100)
++            addView(reader, 400, 400)
++            addView(natives, 400, 400)
++        })
++        val props = JSONObject().put("module", "preview").put("slot", 1).put("generation", 1).put("session", 1).toString()
++        natives.ensure(1, 2, 100, 50, props, 0)
++        shadowOf(Looper.getMainLooper()).idle()
++        assertTrue(label.requestFocus())
++        natives.unrowed(emptySet())
++        assertTrue(reader.isFocused)
++        natives.ensure(2, 2, 100, 50, props, 0)
++        assertTrue(editor.requestFocus())
++        natives.unrowed(emptySet())
++        assertTrue(editor.isFocused)
++    }
++
+     @Test fun tabOutOfTheControllerGoesToTheReader() {
+         for (meta in listOf(0, KeyEvent.META_SHIFT_ON)) {
+             val s = setup()
+diff --git a/host/android/canvas/src/test/java/dev/exact/canvas/NativeBoundsTest.kt b/host/android/canvas/src/test/java/dev/exact/canvas/NativeBoundsTest.kt
+index ba3a3982..0f7fdab0 100644
+--- a/host/android/canvas/src/test/java/dev/exact/canvas/NativeBoundsTest.kt
++++ b/host/android/canvas/src/test/java/dev/exact/canvas/NativeBoundsTest.kt
+@@ -69,6 +69,27 @@
+         decor.measure(View.MeasureSpec.makeMeasureSpec(400, exact), View.MeasureSpec.makeMeasureSpec(600, exact))
+         decor.layout(0, 0, 400, 600)
+         layer.getLocationOnScreen(at)
++    }
++
++    @Test fun aModuleWithSystemPopupsFollowsItsPaintedOrigin() {
++        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
++        val host = object : FrameLayout(activity), WindowPositioned {}
++        val module = object : NativeModule {
++            override fun create(context: Context, props: JSONObject): View = host
++            override fun update(view: View, props: JSONObject) {}
++        }
++        val natives = Natives(activity, { File(".") }, mapOf("preview" to module))
++        activity.setContentView(natives)
++        natives.origins = graph
++        natives.ensure(3, 2, 120, 70, """{"module":"preview","props":"{}"}""", 0)
++        fun place(x: Float, y: Float) {
++            graph.record(null, listOf(PaintedOrigins.Placement(natives.node(3)!!, x, y)))
++            natives.viewTreeObserver.dispatchOnPreDraw()
++            assertEquals(x, host.translationX, 0f)
++            assertEquals(y, host.translationY, 0f)
++        }
++        place(40f, 135f)
++        place(20f, 60f)
+     }
+
+     @Suppress("DEPRECATION")

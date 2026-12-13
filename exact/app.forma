@@ -43,3 +43,17 @@ icons
   icon.reply = icon(sf "arrowshape.turn.up.left.fill", svg "icons/reply.svg")
   // Won't do, as the menu of the page of a to-do (GitHubItemView.menu).
   icon.slash-circle = icon(sf "slash.circle", svg "icons/slash-circle.svg")
+  // The tab bar's. Elsewhere than Apple, Material Icons (Apache-2.0): show_chart, build, support, forum.
+  icon.tab-finance = icon(sf "chart.xyaxis.line", svg "icons/tab-finance.svg")
+  icon.tab-product = icon(sf "hammer.fill", svg "icons/tab-product.svg")
+  icon.tab-support = icon(sf "lifepreserver.fill", svg "icons/tab-support.svg")
+  icon.tab-chats = icon(sf "bubble.left.and.bubble.right.fill", svg "icons/tab-chats.svg")
+  icon.people-off = icon(sf "person.2.slash", svg "icons/people-off.svg")
+  icon.palette = icon(sf "paintpalette", svg "icons/palette.svg")
+  icon.paperclip = icon(sf "paperclip", svg "icons/paperclip.svg")
+  icon.tab-bar = icon(sf "dock.rectangle", svg "icons/tab-bar.svg")
+  icon.eye = icon(sf "eye", svg "icons/eye.svg")
+  icon.chevron-down = icon(sf "chevron.down", svg "icons/chevron-down.svg")
+  icon.grid = icon(sf "square.grid.2x2", svg "icons/grid.svg")
+  icon.clock = icon(sf "clock", svg "icons/clock.svg")
+  icon.x-circle-fill = icon(sf "xmark.circle.fill", svg "icons/x-circle-fill.svg")

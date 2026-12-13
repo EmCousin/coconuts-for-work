@@ -27,7 +27,7 @@ in `backend/` is unchanged.
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`, but for the bubble of the person, which is blue as in Messages (the owner, 2026-12-11; see Chat below): the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the blue of the person's bubble and the white on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
-| `app.json`, `assets/` | Manifest (iOS and web hosts, the update channel and its signing key), the icon of the Swift app, and the two charts and the pages of the fixture (`assets/fixture`) |
+| `app.json`, `assets/` | Manifest (iOS, macOS, Android and web hosts, the update channel and its signing key), the app icon, and the charts and pages of the fixture (`assets/fixture`) |
 
 The app opens on a tab bar with four tabs, Finance, Product, Support and Chat, in that order (the owner, 2026-12-09: "finance product support are the names"; the pages keep the keys `grow`, `ship` and `support`; and "ship
 support grow and chat tabs as the approach for now", after the one bar was the only layout from 2026-12-05). This is
@@ -79,7 +79,8 @@ words start a new chat with the agent of the bar, and the field stays open and e
 toast of the new chat over it; a sentence that opens a place closes the field. A line of the bar (a send that did not go, a
 changed layout) shows on the button. The sheet has no choice of agent: `asks` of `loadHome`, which the first tab
 layout read, is gone. The tab bar and Ask hide under a chat, the photos, a file and the page of
-an issue.
+an issue. On Android, the tab bar already reserves its height on the page. Ask sits just above that bar.
+The keyboard covers the bottom of the page while the Ask sheet follows its top edge.
 
 One bar is one switch in Settings, and Show the tab bar in the plus menu of the bar is the way back. Each is one write
 of `oneBar` (`setOneBar`), with no agent. With the tab bar, Settings has a row All pages.
@@ -323,8 +324,9 @@ All pages (`/library`, as All pages of the Swift app) lists every page of the Li
 the newest, with a loader, an empty state, Try again and pull to refresh. It reads `GET /v1/documents` each time it
 opens (`loadPages` in `app.ts`), so a Mac that cannot open a page still lists it. A page of the Library opens full
 screen (`DocumentPage`) from a pin, from All pages, from its row in a chat or from a link: the route shows Back and one
-glass "…" at the right, the page shows its own title and date, and it is an `iframe` with `sandbox="allow-scripts"`,
-which shows the coconut that waits while it loads or tries again.
+glass "…" at the right, the page shows its own title and date, and the coconut waits while the page loads or tries
+again. The page runs inside an `iframe` with `sandbox="allow-scripts"` in the HTML file. The outer frame also sets
+that sandbox on Apple and the web. Android WebView cannot set a sandbox on its top-level frame.
 The Mac's `GET /v1/documents/<id>/page` gives the page as one HTML file of `page_index.py` (the kit and the
 photos inside, no network), for pages in files or in the database. The phone keeps it as
 `app:/tmp/upload/pages/<id>-<version>-a2.html`, one file for each page, and at most 20. A Mac without that route answers
@@ -405,6 +407,15 @@ and finds them there after a launch without a download; past 400 files the first
 chat's. A photo shows the coconut that waits while it loads (`loader.contract`), undimmed as in Swift although the tile
 takes no tap yet, and "The photo did not load." when the Mac refuses the file or it is no image the phone reads; the
 next opening of the chat tries again. In the fixture the photos are the charts in `assets/fixture`.
+
+`openFile` keeps a chat attachment in `app:/tmp/upload/files`. Sound and video use the player. An HTML file or
+an agent's HTML message opens in a sandboxed frame with the policy from `safeHtml`. The copy ends in `-h.html`.
+For other files Apple and the web use a frame with an empty sandbox.
+
+Android uses `chat-file` in `modules/android/Modules.kt`. It reads the local file through Exact. A WebView with
+network, file and content access turned off holds the sandboxed HTML frame. Files larger than 8 MiB show a
+notice in place of the HTML preview. The PDF reader draws one page at a time. Plain text stays plain, even
+when it contains markup. The preview ends with a notice if it stops at 524,288 UTF-16 code units.
 
 A question to the person of an earlier version of the app. The app once showed such a question (a "decision" of the
 Mac, with options to tap) on Home and in its chat. It no longer does: the inbox of GitHub issues replaces it. The Mac
@@ -1148,6 +1159,43 @@ says takes about 4 seconds. Fix what `diagnostics` lists and build again.
 AppDrop signs each copy with the Apple ID of the person and gives it a bundle id with a suffix. A copy gets no push from
 the Coconuts server and no app extensions (share, notification service, widgets). TestFlight stays for the real app;
 AppDrop is for previews.
+
+### Android
+
+Build in `exact/` with the same Exact commit and patches as the Apple builds. Use JDK 21 for the release check
+of native modules on Android 16. Set `EXACT` to a clean copy of the pinned SDK, apply
+`.github/exact-patches/*.patch` there once, and run
+`bun "$EXACT/scripts/exact.mjs" setup --check --platform android`. The Android frame patch lets a page open from
+the app's own files. The page itself still runs in the sandbox inside that file. A hardware layer keeps
+the local page visible while the keyboard moves. The file viewer opts into window positioning so
+Android places text selection controls and accessible HTML links where the file appears. Closing a
+focused viewer returns focus to the reader and leaves the chat keyboard closed.
+
+The editor patch keeps multiline fields in the app in
+landscape and lets a tap focus an editor in the open dialog. Fields behind the dialog stay out of reach.
+A hardware key can move focus only to an editor on screen. A field scrolled out of view while typing keeps its focus.
+
+The pinned Android host draws its tab accessory under the tabs. The app lifts Ask by the 80 dp that the
+host already reserves for them. Remove this translation when the pin includes expo/exact#3860. In a chat,
+Android Back keeps unsent words with that chat in memory until the app exits or the phone is unpaired.
+
+Use the same upload key for every build of one app ID. Supply `EXACT_KEYSTORE` (a path outside the repository),
+`EXACT_KEYSTORE_PASSWORD`, `EXACT_KEY_ALIAS` and `EXACT_KEY_PASSWORD` from a secret store. Without these settings
+Exact signs an APK with a debug key and Android refuses the update. Raise `EXACT_BUILD_NUMBER` for each beta.
+
+```sh
+EXACT_UPDATE_TRUST=production bun exact.mjs android --release --no-install
+apk=target/android/app/outputs/apk/release/app-release.apk
+apksigner verify --print-certs "$apk"
+adb -s "$ANDROID_SERIAL" install -r "$apk"
+```
+
+Compare the signing certificate with the previous release before installing. An update keeps the pairing.
+Native libraries can contain absolute paths to the sources and generated JavaScript. For a shared build, use
+directories without private names for the app, the SDK and `CARGO_HOME`, then inspect the APK before sharing.
+The default APK is for arm64. The Gradle lock and verification files pin the native libraries.
+`google-services.json` is the Android Firebase client configuration. It gives the app no server credentials.
+The beta has no Android notifications yet.
 
 ### Build for your own phone
 

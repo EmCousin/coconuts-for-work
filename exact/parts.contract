@@ -357,11 +357,36 @@ style InputText
   flex=1
   min-width=0
   padding="10px 8px 10px 16px"
+// Android gives its native editor only the lines of text. Make the space on either side
+// of those lines tappable without covering the caret, the selection handles or Send.
+component EditorArea
+  props
+    solid: bool
+    keys: bool
+    field: string
+    about: bool
+    searching: bool
+  slot
+  derive space = keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)"
+  derive above = about or searching ? "3px" : space
+  derive below = searching ? (keys ? "10px" : "14px") : space
+  action begin
+    focus(field)
+  view
+    column flex=1 min-width=0 min-height=(about or searching ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(solid ? "0px" : above) padding-bottom=(solid ? "0px" : below)
+      if solid
+        view height=above flex-shrink=0 aria-hidden=true press=begin testId="editor-top"
+      children
+      if solid
+        view height=below flex-shrink=0 aria-hidden=true press=begin
+
 // The field of a chat: BarBox with the words and the control of Send or Stop. The caller's lines above the words (the About
 // line, the files) go in its slot. Send shows with words; Stop shows while the agent works and the field is empty. Both
 // stay on the bottom line.
 component Composer
   props
+    // Android: the field draws on a solid fill (see BarBox).
+    solid: bool
     field: string
     value: string
     edit: action
@@ -381,11 +406,11 @@ component Composer
     sendTest: string
   slot
   view
-    BarBox(keys=keys)
+    BarBox(keys=keys, solid=solid)
       children
       // The inner space stays still outside the words that scroll, and the field shows five whole lines.
       row align-items="flex-end" padding-right=6
-        column flex=1 min-width=0 min-height=(about ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(about ? 3 : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")) padding-bottom=(keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")
+        EditorArea(solid=solid, keys=keys, field=field, about=about, searching=false)
           textarea id=field value=value input=edit paste=paste autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 testId=inputTest
         row align-items="center" margin-bottom=-2 flex-shrink=0 min-width=44
           if canSend
@@ -404,6 +429,9 @@ component Composer
 // has no dictation, so no microphone shows.
 component AskBar
   props
+    // Android: the field draws on a solid fill (see BarBox).
+    solid: bool
+    field: string
     searching: bool
     clear: action
     value: string
@@ -424,17 +452,17 @@ component AskBar
     still: bool
   slot
   view
-    column position="relative" top=(keys ? 0 : 6) padding=(keys ? "0px 16px 8px 16px" : "0px 16px") pointer-events="none" testId="one-bar"
+    column position="relative" top=(keys or solid ? 0 : 6) padding=(keys or solid ? "0px 16px 8px 16px" : "0px 16px") pointer-events="none" testId="one-bar"
       if busy
         row align-self="center" align-items="center" min-height=40 padding="0px 16px" margin-bottom=8 border-radius=20 background-color=graySoft()
-          Working(word="Thinking")
+          Working(word="Thinking", android=solid)
       else if note != ""
         BarNote(canUndo=canUndo, undo=undo, act=act, still=still)
           text note font="-exact-subheadline" line-clamp=2 class=Breaks
       row align-items="flex-end" gap=8 pointer-events="auto"
-        ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true, tint=veil())
+        ControlMenu(menu=menu, d=(keys ? 40 : 48), label="Attach", test="bar-plus", keep=true, tint=barTint(solid))
           image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
-        BarBox(keys=keys)
+        BarBox(keys=keys, solid=solid)
           children
           // The field grows one line for each line of its words, as the field of Messages, to about five lines; then the words
           // scroll inside it. Send stays on the last line. Return starts a new line, as in Messages. The inner space
@@ -444,8 +472,8 @@ component AskBar
           // keep the room at the largest text size; and a small round x left of Send clears the field, as in Messages. The
           // plus and Send stop growing inside their circles.
           row align-items="flex-end" min-height=(keys ? 40 : 48)
-            column flex=1 min-width=0 min-height=(searching ? 0 : (keys ? 40 : 48)) box-sizing="border-box" justify-content="center" padding-top=(searching ? 3 : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)")) padding-bottom=(searching ? (keys ? 10 : 14) : (keys ? "calc((40px - 1.194rem) / 2)" : "calc((48px - 1.194rem) / 2)"))
-              textarea id="bar-field" value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 testId="bar-field"
+            EditorArea(solid=solid, keys=keys, field=field, about=false, searching=searching)
+              textarea id=field value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 testId="bar-field"
             if searching
               row margin=(keys ? "-2px 0px" : "2px 0px") flex-shrink=0
                 ControlRound(first=false, d=24, still=still, keep=true, disabled=false, pick=clear, label="Clear", test="bar-clear")
@@ -529,7 +557,7 @@ component FileChip
   view
     Control(first=false, small=true, still=still, disabled=false, pick=remove, slop="4px 0px", label=`Remove ${name}`, test=`bar-attached-${name}`)
       row align-items="center" gap=6
-        image "symbol:sf/paperclip" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
+        image "symbol:icon.paperclip" font="-exact-caption1" font-weight=600 color=ink() aria-hidden=true
         text name font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 max-width=200
         image "symbol:close" font="-exact-caption2" font-weight=600 color=ink() aria-hidden=true
 
@@ -616,9 +644,10 @@ component ColorChoice
 
 component Working
   props
+    android: bool
     word: string
   view
-    row gap=8 align-items="center" min-height=28 animation="fadeIn 150ms ease both" -exact-exit-animation="fadeOut 150ms ease-in both" testId="working"
+    row gap=8 align-items="center" min-height=28 animation="fadeIn 150ms ease both" -exact-exit-animation=(android ? "none" : "fadeOut 150ms ease-in both") testId="working"
       progress width=20 height=20 aria-label=word
       text word font="-exact-subheadline" color=quiet()
 
@@ -694,12 +723,12 @@ component ProcessRow
     row width="100%" box-sizing="border-box" border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId=`process-${m.id}`
       column flex=1 min-width=0 gap=8 padding="4px 0px"
         button press=toggle disabled=(m.failed or m.detail == "") appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 min-height=44 padding=0 width="100%" text-align="start" aria-label=(m.failed ? "A background job failed" : "A background job finished") aria-expanded=shows testId=`process-toggle-${m.id}`
-          image (m.failed ? "symbol:sf/xmark.circle.fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
+          image (m.failed ? "symbol:icon.x-circle-fill" : "symbol:select-fill") width=20 height=20 color=tint aria-hidden=true
           column flex=1 min-width=0 gap=1
             text (m.failed ? "A background job failed" : "A background job finished") font="-exact-subheadline" font-weight=600 line-clamp=1
             text m.body font="-exact-footnote" font-variant-numeric="tabular-nums" color="-exact-secondary-label" line-clamp=1
           if not m.failed and m.detail != ""
-            image (open ? "symbol:sf/chevron.down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
+            image (open ? "symbol:icon.chevron-down" : "symbol:forward-chevron") width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
         if shows
           text m.detail font="-exact-footnote" font-family="monospace" padding=8 margin-bottom=4 border-radius=8 background-color=page() overflow-wrap="anywhere" testId=`process-detail-${m.id}`
 
@@ -745,6 +774,8 @@ component WorkingLine
 // The tint of the glass that floats over text (the bar, the plus, a pin, the dots of a chat): the ground at half, so the
 // text behind blurs and stays quiet. It is a tint of the glass, not a layer.
 fn veil(): string = "light-dark(rgba(242,242,247,0.55), rgba(15,15,17,0.55))"
+// Android has no backdrop blur here. Give the field and its plus the same opaque glass.
+fn barTint(solid: bool): string = solid ? "light-dark(#ececf1, #2c2c2e)" : veil()
 fn ground(): string = "light-dark(#f2f2f7, #0f0f11)"
 // The ground of a screen that shows a grouped list or a page of the Library: black in dark mode, as the list and the page draw it.
 fn groundBlack(): string = "light-dark(#f2f2f7, #000000)"
@@ -900,9 +931,12 @@ component ControlMenu
 component BarBox
   props
     keys: bool
+    // Android draws glass as its tint and a blur, with no edge, so the veil tint left the field invisible on the
+    // ground there. It takes the solid fill of the Ask capsule.
+    solid: bool
   slot
   view
-    column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=veil() testId="one-bar-box"
+    column flex=1 min-width=0 min-height=(keys ? 40 : 48) border-radius=(keys ? 20 : 24) box-sizing="border-box" backgroundMaterial="glass" -exact-glass-tint=barTint(solid) testId="one-bar-box"
       children
 
 // The title of a section of Home: 28 semibold on the text edge (24 points), and its action as a small glass control at the
@@ -943,13 +977,14 @@ keyframes slideOut
   to opacity=0 translate="402px 0px"
 component SwipeDelete
   props
+    android: bool
     canDelete: bool
     remove: action
     test: string
     still: bool
   slot
   view
-    column overflow="hidden" -exact-layout-transition=(still ? "none" : "300ms ease") -exact-exit-animation=(still ? "none" : "slideOut 300ms ease-in both")
+    column overflow="hidden" -exact-layout-transition=(still ? "none" : "300ms ease") -exact-exit-animation=(still or android ? "none" : "slideOut 300ms ease-in both")
       if canDelete
         scroll swipeContent="row" swipeTrailing="delete" display="flex" overflow-x="scroll" overflow-y="hidden" scrollbar-width="none" scroll-snap-type="x mandatory" width="100%"
           column id="row" appearance="none" width="100%" flex-shrink=0 scroll-snap-align="start"

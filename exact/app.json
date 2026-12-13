@@ -16,8 +16,10 @@
         "width": 900,
         "height": 700
       }
-    }
+    },
+    "android": {}
   },
+  "modules": [{ "tag": "chat-file", "hosts": ["android"] }],
   "share_target": {
     "action": "/share",
     "method": "POST",

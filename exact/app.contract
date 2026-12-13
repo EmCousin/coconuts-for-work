@@ -14,7 +14,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, FrameHeight, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, Sock, Time, Viewport, Notify, Page, Spend from "./shapes.contract"
-use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
+use AskBar, AskOffer, BarFound, BarNote, Paras, Working, FileChips, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, groundBlack, veil, barTint, cardFill, primary, quiet, compactAge, AboutLine, Breaks, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetGo, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus from "@exact/push"
@@ -54,6 +54,10 @@ routes nav
 fn tabKey(tab: string): string = tab == "finance" ? "grow" : tab == "support" ? "support" : tab == "product" ? "ship" : ""
 fn tabName(tab: string): string = tab == "finance" ? "Finance" : tab == "product" ? "Product" : tab == "support" ? "Support" : "Chat"
 
+// Android can keep Home mounted under Recent or a page. A tap in the field's padding
+// must focus the native editor on that screen, even when several bars are mounted.
+fn barField(android: bool, id: number): string = android ? `bar-field-${id}` : "bar-field"
+
 // The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
 // (`pictured`). A tile draws only the picture of the theme that the screen shows.
 fn picturePath(shot: string): string = `app:/data/pictures/${shot}.png`
@@ -81,8 +85,37 @@ style FadeRoute
     animation="riseIn 200ms ease both"
   ::view-transition-old
     animation="fadeOut 150ms ease both"
+
+// Android draws these dialogs in the page only if the app supplies the surface. The other hosts
+// keep their own sheet backgrounds, heights and corners.
+style SystemSheet
+  width="100%"
+  box-sizing="border-box"
+style AndroidSheet
+  width="min(92%, 520px)"
+  max-height="90%"
+  overflow-y="auto"
+  box-sizing="border-box"
+  background-color="light-dark(#ffffff, #1c1c1e)"
+  border-radius=20
+  ::backdrop
+    background-color="light-dark(rgba(0,0,0,0.32), rgba(0,0,0,0.56))"
+
+// Android scales the action labels separately from the title. Let the title wrap between them.
+style AndroidSheetName
+  position="relative"
+  flex=1
+  min-width=0
+  text-align="center"
+  font-size="min(-exact-headline, 18px)"
+  line-clamp=2
+
+shape ChatDraft
+  id: string
+  words: string
+
 component Coconut
-  state chatDraft = ""
+  state chatDrafts: ChatDraft[] = []
   // The words of the last Send, which come back to an empty field when they did not go.
   state sentWords = ""
   // What the person saw at the last Send of the bar: the agent that it named, and its words (`barWords`). Every later
@@ -115,6 +148,7 @@ component Coconut
   // The sheet of a group chat: New group chat, or Members of the open chat (`groupEditing`). Its name, the chat of its
   // agent ("" for no agent), the member IDs that are chosen, and why the Mac did not take it.
   state groupEditing = false
+  state creatingGroup = false
   state groupName = ""
   state groupAgent = ""
   state groupPicked: string[] = []
@@ -303,7 +337,7 @@ component Coconut
   resource viewport = exactViewport() as shape Viewport
   resource page = exactPage() as shape Page
   resource saved = loadSaved(pairsRead) as shape Saved else empty()
-  resource code = pairCode(codeRound, time.epochAtZero) when noPairing as shape PairCode else empty()
+  resource code = pairCode(codeRound, time.epochAtZero, phone) when noPairing as shape PairCode else empty()
   resource pairing = pairWait(code.id, poll) when mode == "pair" and code.id != "" as shape PairState else empty()
   mutation linked as shape PairLinked then afterLink
   derive linkedOk = match linked { case some(a) => a.ok, case none => false }
@@ -439,10 +473,16 @@ component Coconut
   // update that applies brings a new data module, which has no socket or handshake of the old one, so the number of the
   // update is part of the round.
   derive connectKey = mode == "live" ? `token:${delivery.seq}:${round}` : mode == "pair" and pairing.status == "ready" ? `pair:${pairing.id}` : ""
+  derive phone = android ? "phone" : "iPhone"
+  derive pairInset = android ? max(24, (viewport.width - 500) / 2) : 24
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
+  // A new code replaces the old one. Do not offer to copy it or ask for another while it changes.
+  derive codeError = android and failed(code) ? "This phone could not get a code. Try again." : code.error
+  derive gettingCode = android and (pending(code) or (code.code == "" and codeError == ""))
+  derive missingCode = gettingCode or (android and codeError != "")
   // What Copy and Share carry: a whole instruction that an agent can act on in any chat, with the code in it. The person
   // puts their own name in place of `<my name>`. The bare command sits inside it, so one sentence serves both.
-  derive pairPrompt = code.code == "" ? "" : `Pair my iPhone with Coconuts on this Mac: run \`coconuts member pair ${code.code} <my name>\`, with my name in place of <my name>.`
+  derive pairPrompt = code.code == "" ? "" : `Pair my ${phone} with Coconuts on this Mac: run \`coconuts member pair ${code.code} <my name>\`, with my name in place of <my name>.`
   derive pairStatus = code.error != "" ? code.error : pairing.status == "ready" ? (live.error != "" ? live.error : `Pairing with ${pairing.macName}…`) : pairing.status == "expired" ? "This code ended." : pairing.status == "error" ? pairing.error : code.code == "" ? "" : "Waiting for your Mac…"
   derive pairWaiting = not pairFailed and code.code != "" and pairing.status != "ready"
   derive pairFailed = code.error != "" or pairing.status == "expired" or pairing.status == "error" or (pairing.status == "ready" and live.error != "")
@@ -471,7 +511,9 @@ component Coconut
   derive pageId = match stack(nav).filter(e => e.name == "page").at(-1) { case some(e) => e.params.id, case none => (oneBar ? "" : tabPageId) }
   // The tab bar hides under a chat, the photos, a file, the page of an issue and the share sheet, which have their own bars, and
   // under the sign-in to GitHub.
-  derive barHidden = oneBar or ["chat", "photo", "file", "issue", "share", "github", "recent", "home"].includes(top(nav).name)
+  // The Android host draws its bars above a dialog. Give New group chat the full screen, even in landscape.
+  derive groupCoversBars = android and creatingGroup
+  derive barHidden = oneBar or groupCoversBars or ["chat", "photo", "file", "issue", "share", "github", "recent", "home"].includes(top(nav).name)
   derive unreadChats = home.chats.filter(c => c.unread > 0).length
   derive libraryFailed = failed(library) or library.error != ""
   derive pageReady = pageFile.id == pageId and (not pending(pageFile) or pageFile.path != "")
@@ -495,6 +537,11 @@ component Coconut
   // On a Mac the window draws the bars that UIKit draws on an iPhone: the tab bar, the field of Ask and the bar of a
   // screen get their own look there, and a bottom bar keeps its own space from the edge of the window.
   derive mac = page.platform == "macos"
+  // Exact on Android refuses a frame with `sandbox` (a WebView cannot keep its rules), so a page shows there with none.
+  // The page file still holds the page itself in its own sandboxed frame with a Content-Security-Policy (page_index.py).
+  derive android = page.platform == "android"
+  // A landscape keyboard can leave just one message above the composer.
+  derive compactChat = android and viewport.keyboardHeight > 0 and viewport.width > viewport.height + viewport.keyboardHeight
   // The most of an HTML document that a chat draws in its row: four screens. A longer one is cut there, and a tap
   // opens it whole.
   derive htmlCap = max(480, viewport.height * 4)
@@ -505,6 +552,9 @@ component Coconut
   // It slides down out of view and back up; under Reduce Motion it fades in place.
   derive barShift = barAway and not still ? "0px 100%" : "0px 0px"
   derive barMotion = still ? "opacity 200ms ease" : "translate 300ms ease"
+  // A list can scroll behind the bar. On Android the field is opaque, so fade the rows
+  // into the ground before they reach the gaps on either side of the field.
+  derive barGround = android and oneBar ? "linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 24px)" : "none"
   // Send of every field waits while a paste copies, so a pasted picture goes with the words.
   derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pending(pastedNow)
   // What the words of the one bar are about while its field has focus: the page shown.
@@ -519,6 +569,7 @@ component Coconut
   derive progChats = home.chats.filter(c => c.step > 0)
   derive theme = viewport.prefersColorScheme == "dark" ? "dark" : "light"
   derive openedPages = sortBy(library.pages.filter(p => pagesOpened.includes(p.id)), p => pagesOpened.indexOf(p.id), "asc")
+  derive recentTitle = "Recent"
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
   // The search of the bar (BarFound): while the bar has words on Home, Recent or All pages, the chats and pages
   // whose names have every word, without case, at most 5 of each, and the messages that app.ts finds.
@@ -556,7 +607,7 @@ component Coconut
   derive decidedReason = match decided { case some(d) => d.reason, case none => "" }
   derive decidedJson = match decided { case some(d) => d.json, case none => "" }
   derive decidedSize = match decided { case some(d) => d.size, case none => "" }
-  derive sizeNow = sizeHeld != "" ? sizeHeld : layout.textSize
+  derive sizeNow = sizeHeld != "" ? sizeHeld : android and layout.textSize == "" ? "medium" : layout.textSize
   // Undo is open while a change has its file before, and no Undo waits for its answer.
   derive undoOpen = layoutBefore != "" and undoAt <= arrangeDone
   // The line of the bar is the toast of a chat that the bar started, until another line takes its place.
@@ -624,6 +675,10 @@ component Coconut
   // The footnote of Settings: the binary and the number of the update that runs, which names the content.
   derive buildLine = `${delivery.version != "" ? delivery.version : "?"} (${delivery.buildNumber != "" ? delivery.buildNumber : "?"}) · update ${delivery.seq}`
 
+  // Android Back can leave a draft in the composer. Never show it to a different chat. Other hosts
+  // keep the single draft they had before. Drafts live only while the app is open.
+  derive draftKey = android ? openId : ""
+  derive chatDraft = match chatDrafts.filter(d => d.id == draftKey).at(0) { case some(d) => d.words, case none => "" }
   derive chatHasText = chatDraft.trim() != ""
   // Send waits while the draft holds more files than the chat takes (`chat.files`): the line under the files says so.
   derive canSend = (chatHasText or attached.length > 0) and attached.length <= chat.files and not pending(pastedNow)
@@ -749,7 +804,7 @@ component Coconut
     linkDraft = v
     linkNote = ""
     if v.trim().toLowerCase().startsWith("coconut://pair/")
-      send linked = pairLink(v, time.epochAtZero + performanceNow())
+      send linked = pairLink(v, time.epochAtZero + performanceNow(), phone)
   action afterLink
     if linkedOk
       linkDraft = ""
@@ -790,7 +845,7 @@ component Coconut
     after(1, takeLink)
   action takeLink
     if mode == "pair" and code.id != ""
-      send linked = pairLink(`coconut://pair/${top(nav).params.token}`, time.epochAtZero + performanceNow())
+      send linked = pairLink(`coconut://pair/${top(nav).params.token}`, time.epochAtZero + performanceNow(), phone)
     if mode != "pair" or code.id != ""
       nav = open(nav, "/")
   // Copy takes the whole sentence, so a paste into any chat tells an agent what to do with the code.
@@ -801,7 +856,7 @@ component Coconut
   // The system share sheet, with the same sentence: Telegram, Messages or a Coconut chat.
   action shareCode
     if pairPrompt != ""
-      share(title="Pair my iPhone with Coconuts", text=pairPrompt)
+      share(title=`Pair my ${phone} with Coconuts`, text=pairPrompt)
   // A code that ended gets a new one by itself; "This code ended." shows only while the new one comes.
   task renewing when mode == "pair" and pairing.status == "expired" key=code.id
     after(1, newCode)
@@ -981,7 +1036,8 @@ component Coconut
   state pageLoads = 0
   action pageLoaded
     pageLoads = pageLoads + 1
-  task picturingPage when pageLoads > 0 key=pageLoads
+  // Android cannot capture a WebView with this host. Recent shows the same page buttons as Home.
+  task picturingPage when not android and pageLoads > 0 key=pageLoads
     after(500, takePicture)
   action takePicture
     if pageId != "" and pageFile.id == pageId and not (pageYOf == pageId and pageY > 0)
@@ -1122,6 +1178,8 @@ component Coconut
   action unpairPhone
     send unpaired = unpair()
   action afterUnpair
+    if android
+      chatDrafts = []
     nav = open(nav, "/")
     pairsRead = pairsRead + 1
   // The present space in the space menu: a tap keeps it, on Home. (iOS shows a row of a menu only with a press.)
@@ -1173,7 +1231,7 @@ component Coconut
   action barBegan
     if barBackAt == top(nav).id
       barBackAt = -1
-      blur("bar-field")
+      blur(barField(android, top(nav).id))
     else
       barFocus = true
       barLeaving = false
@@ -1196,7 +1254,7 @@ component Coconut
   action leaveBar
     if barFocus
       barBackAt = top(nav).id
-    blur("bar-field")
+    blur(barField(android, top(nav).id))
     endBarFocus()
   task barBack when barBackAt == top(nav).id key=top(nav).id
     after(1000, endBarBack)
@@ -1239,7 +1297,7 @@ component Coconut
   action clearBar
     editBar("")
     searchAt = -1
-    blur("bar-field")
+    blur(barField(android, top(nav).id))
   // A result of the search opens as its row does, and the bar is empty again: the words were for the search.
   action foundChat(id: string, row: string)
     leaveBar()
@@ -1284,7 +1342,7 @@ component Coconut
   action toAgent(words: string, title: string, key: string, withFiles: bool, to: string)
     let most = home.spaceFiles
     if to == ""
-      barNote = "Pair this iPhone with your Mac to ask an agent."
+      barNote = `Pair this ${phone} with your Mac to ask an agent.`
       if withFiles
         tellDraft = words
     else if withFiles and barSpace and attached.length > most
@@ -1319,7 +1377,7 @@ component Coconut
       openPin(decidedTarget)
     // Work for an agent when the phone has none yet: the words come back to an empty field.
     else if barTo == ""
-      barNote = "Pair this iPhone with your Mac to ask an agent."
+      barNote = `Pair this ${phone} with your Mac to ask an agent.`
       if tellDraft == ""
         tellDraft = barWords
     else
@@ -1545,8 +1603,11 @@ component Coconut
     after(1, keepLayout)
   action keepLayout
     arrangementJson = layout.json
+  action keepDraft(v: string)
+    let others = chatDrafts.filter(d => d.id != draftKey)
+    chatDrafts = v == "" ? others : [ChatDraft(id=draftKey, words=v)].concat(others)
   action editChat(v: string)
-    chatDraft = v
+    keepDraft(v)
     pasteMiss = ""
   // A message shows at once (`queued`), and its files and words then go to the Mac (`sent`), which can take seconds for
   // a photo. Words that start with "/" are a message like any other.
@@ -1558,7 +1619,7 @@ component Coconut
       sentChat = chat.id
       sentFiles = filesHere ? attached : []
       sentPhotos = filesHere ? photos : []
-      chatDraft = ""
+      keepDraft("")
       replyMsg = ""
       attached = []
       photos = []
@@ -1567,7 +1628,7 @@ component Coconut
   // The words and files come back only to an empty field of the same chat, while the person is there.
   action afterSent
     if attachPlace == `chat:${sentChat}` and chatDraft == "" and attached.length == 0 and (match sent { case some(a) => not a.ok, case none => false })
-      chatDraft = sentWords
+      keepDraft(sentWords)
       giveBack()
   action giveBack
     attached = sentFiles
@@ -1719,12 +1780,15 @@ component Coconut
   // makes the chat on the Mac and opens it. Members in the "..." of a group chat that the person made opens the same
   // sheet with the name and the members of that chat, and Save changes them.
   action openGroup
+    creatingGroup = true
     groupEditing = false
     groupName = ""
     groupAgent = match home.spaceAgents.at(0) { case some(a) => a.id, case none => "" }
     groupPicked = groupPicked.slice(0, 0)
     groupLine = ""
     showModal("group-sheet")
+  action groupClosed
+    creatingGroup = false
   action openMembers
     groupEditing = true
     groupName = chat.title
@@ -1849,7 +1913,9 @@ component Coconut
     attached = attached.filter(f => f.path != path)
     photos = photos.filter(p => p != path)
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=goTo interactive-widget="resizes-content" accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column" position="relative"
+    // Keep a tab's WebView at its full height behind Ask. Resizing it during the Android keyboard animation
+    // clears its tiles. The sheet follows the keys using keyboardHeight and the chat still resizes normally.
+    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=goTo interactive-widget=(android and mode != "pair" and not barHidden and (tellOpen or pageId != "") ? "overlays-content" : "resizes-content") accent-color="light-dark(#1c1c1e, #f2f2f7)" testId="app" width="100%" height="100%" display="flex" flex-direction="column" position="relative"
       // Press and hold a message, as Messages: the screen dims, the message shows lifted on its side, the reactions sit
       // above it in one glass control (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one flat menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
@@ -1862,7 +1928,7 @@ component Coconut
         // Mounted again at each long press (holdRound), so the lift and the fades below start over.
         for r in [holdRound] key=r
           view position="absolute" inset=0 backdrop-filter="blur(24px)" animation=(still ? "none" : "holdFade 200ms ease-out both") press=closeHold aria-hidden=true testId="hold-backdrop"
-          view position="absolute" inset=0 background-color="light-dark(rgba(0,0,0,0.12), rgba(0,0,0,0.6))" animation=(still ? "none" : "holdFade 200ms ease-out both") pointer-events="none" aria-hidden=true
+          view position="absolute" inset=0 background-color=(android ? "light-dark(rgba(0,0,0,0.32), rgba(0,0,0,0.65))" : "light-dark(rgba(0,0,0,0.12), rgba(0,0,0,0.6))") animation=(still ? "none" : "holdFade 200ms ease-out both") pointer-events="none" aria-hidden=true
           column position="absolute" left=0 right=0 top=(holdY >= 0 ? holdTop + holdShift : "auto") bottom=(holdY >= 0 ? "auto" : 0) height=(holdY >= 0 ? "auto" : "100%") justify-content=(holdY >= 0 ? "flex-start" : "center") gap=8 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") testId="hold-group"
             if heldReacts
               row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-reactions"
@@ -1902,7 +1968,7 @@ component Coconut
           // The spaces first: sharing a page means a space has it. The system sheet sends a copy out of the app.
           for t in p.shares key=t.space
             button press=sharePageWith(p.id, t.space, not t.shared) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-share-${t.space}`
-              image (t.shared ? "symbol:sf/person.2.slash" : "symbol:people")
+              image (t.shared ? "symbol:icon.people-off" : "symbol:people")
               text (t.shared ? `Stop sharing with ${t.name}` : `Share with ${t.name}`)
           button press=pinPage(p.id, not p.pinned) popovertarget=`page-menu-${p.id}` popovertargetaction="hide" testId=`page-pin-${p.id}`
             image "symbol:pin"
@@ -1928,8 +1994,8 @@ component Coconut
           text "Delete"
         button commandfor="delete-page" command="close" testId="delete-page-cancel"
           text "Cancel"
-      dialog id="unpair-phone" role="alertdialog" aria-label="Unpair this iPhone?" testId="unpair-phone"
-        text "The chats leave this iPhone. They stay on the Mac."
+      dialog id="unpair-phone" role="alertdialog" aria-label=`Unpair this ${phone}?` testId="unpair-phone"
+        text `The chats leave this ${phone}. They stay on the Mac.`
         button press=unpairPhone destructive=true commandfor="unpair-phone" command="close" testId="unpair-phone-confirm"
           text "Unpair"
         button commandfor="unpair-phone" command="close" testId="unpair-phone-cancel"
@@ -1942,7 +2008,7 @@ component Coconut
             text "Rename"
         // Every chat with this menu can have a color.
         button press=openColor popovertarget="agent-menu" popovertargetaction="hide" testId="agent-color"
-          image "symbol:sf/paintpalette"
+          image "symbol:icon.palette"
           text "Color"
         if chat.canDelete
           button press=deleteChat(chat.id) destructive=true popovertarget="agent-menu" popovertargetaction="hide" testId="agent-delete"
@@ -1964,12 +2030,12 @@ component Coconut
           image "symbol:photo"
           text "Photo library"
         button press=pickFile popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-attach-file"
-          image "symbol:sf/paperclip"
+          image "symbol:icon.paperclip"
           text "Attach file"
         // The way back from the one bar, on every screen of it: the tab bar with Finance, Product, Support and Chat.
         hr
         button press=showTabs popovertarget="bar-plus-menu" popovertargetaction="hide" testId="bar-show-tabs"
-          image "symbol:sf/dock.rectangle"
+          image "symbol:icon.tab-bar"
           text "Show the tab bar"
       // The space menu of Home, with no title and no icons, so every label starts in one column after the check:
       // the space of this phone, checked, then Settings. A second space waits for a second pairing of the phone.
@@ -1981,7 +2047,7 @@ component Coconut
           text "Settings"
       column id="plus-menu" popover="auto" role="menu" aria-label="More options"
         button press=pickFile popovertarget="plus-menu" popovertargetaction="hide" testId="attach-file-item"
-          image "symbol:sf/paperclip"
+          image "symbol:icon.paperclip"
           text "Attach file"
         button press=pickPhoto popovertarget="plus-menu" popovertargetaction="hide" testId="attach-photo-item"
           image "symbol:photo"
@@ -2005,20 +2071,19 @@ component Coconut
           button role="menuitemradio" aria-checked=o.chosen press=chooseEffort(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`effort-${o.value}`
             text o.title
       // Edit of a message that a task holds: its words in a sheet, with Cancel and Save.
-      dialog id="held-edit" navigationDetent="medium" close=heldEditClosed width="100%" box-sizing="border-box" testId="held-edit"
+      dialog id="held-edit" navigationDetent="medium" close=heldEditClosed class=(android ? AndroidSheet : SystemSheet) testId="held-edit"
         header class=SheetHead
-          button commandfor="held-edit" command="close" buttonStyle="plain" class=SheetAct testId="held-cancel"
+          button commandfor="held-edit" command="close" buttonStyle="plain" class=SheetAct testId="held-cancel" font-size=(android ? "min(-exact-body, 18px)" : none)
             text "Cancel"
-          text "Edit message" role="heading" font-weight=600 aria-level=2 class=SheetName
-          button href="/do/save-held" disabled=(heldDraft.trim() == "") opacity=(heldDraft.trim() == "" ? 0.4 : 1) class=SheetAct testId="held-save"
-            text "Save"
+          text "Edit message" role="heading" font-weight=600 aria-level=2 class=(android ? AndroidSheetName : SheetName)
+          SheetButton(android=android, run=saveHeld, link="/do/save-held", label="Save", disabled=(heldDraft.trim() == ""), test="held-save")
         textarea value=heldDraft input=typeHeld autofocus=true rows=4 field-sizing="content" min-height=120 aria-label="Message" border="none" background-color="transparent" width="100%" box-sizing="border-box" padding="8px 16px" testId="held-field"
       // The cost of a reply and of the chat: the dollars, the tokens of each kind with what each paid, and one line on
       // what would lower it. All of it is on the phone already, so the sheet costs no tokens.
       // It names no height, so on an iPhone the sheet is as tall as what it says, three lines or a reply with its four
       // rows, up to the full height, where a long breakdown at a large text size scrolls (the owner, 2026-12-11; it
       // stood at half the screen, which cut "This chat" off under a reply).
-      dialog id="cost-sheet" close=costClosed width="100%" box-sizing="border-box" testId="cost-sheet"
+      dialog id="cost-sheet" close=costClosed class=(android ? AndroidSheet : SystemSheet) testId="cost-sheet"
         // Its head is the head of every sheet: the name in the middle, and Done where the other sheets have Save.
         // Done is the prominent item of the bar (the owner, 2026-12-11: the action that confirms a sheet is the
         // prominent button). It can be, since it only closes the sheet, which UIKit does itself. Save, Create and Send
@@ -2064,7 +2129,7 @@ component Coconut
                 text "An estimate from list prices." font="-exact-footnote" color="-exact-secondary-label" testId="cost-estimate"
       // The cost of one of the dearest turns of the AI spend: what the Cost sheet of a chat says of a reply, with the
       // chat that it ran in when the person can open it.
-      dialog id="spend-turn-sheet" close=spendTurnClosed width="100%" box-sizing="border-box" testId="spend-turn-sheet"
+      dialog id="spend-turn-sheet" close=spendTurnClosed class=(android ? AndroidSheet : SystemSheet) testId="spend-turn-sheet"
         header class=SheetHead justify-content="flex-end"
           text "Cost" role="heading" font-weight=600 aria-level=2 class=SheetName testId="spend-turn-heading"
           button commandfor="spend-turn-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="spend-turn-done"
@@ -2092,19 +2157,18 @@ component Coconut
                 button press=openChat(t.chat) commandfor="spend-turn-sheet" command="close" appearance="none" backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true display="flex" align-items="center" justify-content="center" min-height=44 padding="0px 20px" border-radius=22 align-self="flex-start" testId="spend-turn-chat"
                   text "Open the chat" font="-exact-body" font-weight=600 color=ink()
       // Rename of the open chat: its name in one field, all of it selected, with Cancel and Save.
-      dialog id="rename-sheet" navigationDetent="medium" close=renameClosed width="100%" box-sizing="border-box" testId="rename-sheet"
+      dialog id="rename-sheet" navigationDetent="medium" close=renameClosed class=(android ? AndroidSheet : SystemSheet) testId="rename-sheet"
         header class=SheetHead
-          button commandfor="rename-sheet" command="close" buttonStyle="plain" class=SheetAct testId="rename-cancel"
+          button commandfor="rename-sheet" command="close" buttonStyle="plain" class=SheetAct testId="rename-cancel" font-size=(android ? "min(-exact-body, 18px)" : none)
             text "Cancel"
-          text "Rename" role="heading" font-weight=600 aria-level=2 class=SheetName
-          button href="/do/save-name" disabled=(renameDraft.trim() == "") opacity=(renameDraft.trim() == "" ? 0.4 : 1) class=SheetAct testId="rename-save"
-            text "Save"
+          text "Rename" role="heading" font-weight=600 aria-level=2 class=(android ? AndroidSheetName : SheetName)
+          SheetButton(android=android, run=saveName, link="/do/save-name", label="Save", disabled=(renameDraft.trim() == ""), test="rename-save")
         column padding="8px 16px 16px"
           input id="rename-field" value=renameDraft input=typeName submit=saveName maxlength=160 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="rename-field"
       // Color of the open chat: the colors in one card, the one of the chat checked, and under it the way back to no
       // color: "Remove color" while the chat has one, else "None", checked. Done closes the sheet with no change, and
       // is the prominent item with its own accent, as Done of Cost is (the owner, 2026-12-11: one form for every sheet).
-      dialog id="color-sheet" navigationDetent="medium" close=colorClosed width="100%" box-sizing="border-box" testId="color-sheet"
+      dialog id="color-sheet" navigationDetent="medium" close=colorClosed class=(android ? AndroidSheet : SystemSheet) testId="color-sheet"
         header class=SheetHead justify-content="flex-end"
           text "Color" role="heading" font-weight=600 aria-level=2 class=SheetName testId="color-heading"
           button commandfor="color-sheet" command="close" buttonStyle="filled" accent-color="light-dark(#1c1c1e, #636366)" class=SheetGo testId="color-done"
@@ -2117,15 +2181,14 @@ component Coconut
             ColorChoice(color="", name=(chatColor != "" ? "Remove color" : "None"), on=(chatColor == ""), first=true, pick=chooseColor(""), sheet="color-sheet", test="color-none")
       // New group chat, and Members of a group chat: the name, the agent or no agent (only of a new chat), and the
       // members of the space, each with a check while it is chosen.
-      dialog id="group-sheet" navigationDetent="large" width="100%" box-sizing="border-box" testId="group-sheet"
+      dialog id="group-sheet" close=groupClosed navigationDetent="large" class=(android ? AndroidSheet : SystemSheet) testId="group-sheet"
         header class=SheetHead
-          button commandfor="group-sheet" command="close" buttonStyle="plain" class=SheetAct testId="group-cancel"
+          button commandfor="group-sheet" command="close" buttonStyle="plain" class=SheetAct testId="group-cancel" font-size=(android ? "min(-exact-body, 18px)" : none)
             text "Cancel"
-          text (groupEditing ? "Members" : "New group chat") role="heading" font-weight=600 aria-level=2 class=SheetName testId="group-heading"
-          button href="/do/save-group" disabled=(not groupReady) opacity=(groupReady ? 1 : 0.4) class=SheetAct testId="group-save"
-            text (groupEditing ? "Save" : "Create")
+          text (groupEditing ? "Members" : "New group chat") role="heading" font-weight=600 aria-level=2 class=(android ? AndroidSheetName : SheetName) testId="group-heading"
+          SheetButton(android=android, run=saveGroup, link="/do/save-group", label=(groupEditing ? "Save" : "Create"), disabled=(not groupReady), test="group-save")
         column padding="8px 16px 24px" gap=20
-          input id="group-name" value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder="Name of the chat" aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="group-name"
+          input id="group-name" autofocus=android value=groupName input=typeGroup submit=saveGroup maxlength=80 enterkeyhint="done" autocapitalize="words" autocorrect="off" spellcheck=false placeholder=(android ? "Chat name" : "Name of the chat") aria-label="Name" font="-exact-body" border="none" background-color="-exact-tertiary-fill" border-radius=12 padding="12px 14px" width="100%" box-sizing="border-box" testId="group-name"
           if not groupEditing
             column gap=6
               text "Agent" font="-exact-footnote" color="-exact-secondary-label" padding="0px 14px"
@@ -2146,9 +2209,14 @@ component Coconut
       input type="file" id="attach-file" multiple=true display="none" change=pickedFiles testId="attach-file"
       input type="file" id="attach-photo" accept="image/*" multiple=true display="none" change=pickedPhotos testId="attach-photo"
       column flex=1 min-height=0 position="relative"
-        for t in nav.tabs key=t.name
+        // Android projects a route's header even behind the pairing screen.
+        for t in nav.tabs.filter(t => not android or mode != "pair" or (noPairing and scanOpen and nav.tab == t.name)) key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0 display=(nav.tab == t.name ? "flex" : "none")
-            for e in t.stack key=e.id
+            // A camera preview needs a screen on Android. The route also lets Back stop the camera.
+            if android and noPairing and scanOpen
+              column navigationKey=`${top(nav).id}` navigationBar="none" position="absolute" inset=0
+                Viewfinder(scanTrack=scanTrack, scanMiss=scanMiss, phone=phone, endScan=endScan, unavailable=(scanTrack == "" and not pending(camOpened)))
+            for e in t.stack.filter(e => not android or mode != "pair") key=e.id
               // Home draws only with the one bar: with the tab bar its tab never shows, and Chat has the inbox.
               if e.name == "home" and oneBar
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "home-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="home-screen"
@@ -2165,12 +2233,12 @@ component Coconut
                   if mode != "pair" and not searching
                     row position="absolute" top="var(--exact-safe-area-inset-top)" left=16 z-index=3 pointer-events="none"
                       button press=openRecent appearance="none" -exact-press-haptic="impact-soft" display="flex" align-items="center" justify-content="center" min-height=44 min-width=44 border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" aria-label="All chats" testId="chats-eye"
-                        image "symbol:sf/eye" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
+                        image "symbol:icon.eye" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
                   if mode != "pair" and not searching
                     row position="absolute" top="var(--exact-safe-area-inset-top)" right=16 z-index=3 pointer-events="none"
                       button popovertarget="space-menu" appearance="none" -exact-press-haptic="impact-soft" display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 min-width=0 max-width="12.5rem" padding="0px 16px" box-sizing="border-box" border-radius=22 backgroundMaterial="glass" glassInteractive=true pointer-events="auto" testId="space-button"
                         text spaceName font="-exact-subheadline" font-weight=600 color=ink() line-clamp=1 min-width=0
-                        image "symbol:sf/chevron.down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
+                        image "symbol:icon.chevron-down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
                   scroll id="home-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                     column position="relative" padding-bottom=(barOpen ? 140 : 88)
                       // The gap of the toolbar, so the first heading starts under it.
@@ -2211,16 +2279,16 @@ component Coconut
                   // goes under the field. The row rises in as the field takes focus and fades out after it (a fade only under
                   // Reduce Motion). Before a pairing, the pairing screen covers Home, and Home shows no bar.
                   if mode != "pair"
-                    column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
+                    column class=BarLayer background-image=barGround translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                       if barOpen
-                        scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") -exact-exit-animation="fadeOut 150ms ease-in both" testId="pins"
+                        scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") -exact-exit-animation=(android ? "none" : "fadeOut 150ms ease-in both") testId="pins"
                           row gap=8 padding="8px 0px 18px 16px"
                             for p in pinPages key=p.id
                               PinCapsule(symbol="symbol:document", label=p.title, open=openPin(p.id), test=`pin-${p.id}`, still=still)
-                            PinCapsule(symbol="symbol:sf/square.grid.2x2", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
-                            PinCapsule(symbol="symbol:sf/clock", label="Recent", open=openRecent, test="pin-recent", still=still)
+                            PinCapsule(symbol="symbol:icon.grid", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
+                            PinCapsule(symbol="symbol:icon.clock", label=recentTitle, open=openRecent, test="pin-recent", still=still)
                             view width=8 height=1 flex-shrink=0 aria-hidden=true
-                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                      AskBar(solid=android, field=barField(android, e.id), searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if searching and tellDraft.trim() != ""
                           AskOffer(agent=agentName, send=barSend, still=still)
                         FileChips(count=attached.length)
@@ -2234,6 +2302,8 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="issue-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="issue-screen"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
+                  if android
+                    AndroidHeader(title=(match issueOpen.at(0) { case some(i) => (i.pullRequest ? "Pull request" : "Issue"), case none => "GitHub" }), test="issue-kind", exitTest="inbox-back", back=back, still=still, menu="")
                   match issues.items.filter(i => i.key == e.params.id).at(0)
                     case some(it)
                       scroll id="issue-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="issue-scroll"
@@ -2258,12 +2328,12 @@ component Coconut
                                   text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
                       // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
                       // over it.
-                      column flex-shrink=0 padding=(mac ? "8px 16px 12px" : viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
+                      column flex-shrink=0 padding=(mac ? "8px 16px 12px" : android or viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
                         if issueNote != ""
                           row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="issue-note"
                             text issueNote font="-exact-subheadline" font-weight=600 color="light-dark(#ffffff, #1c1c1e)" line-clamp=3 flex=1 min-width=0
                         row
-                          Composer(field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", about=false, canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
+                          Composer(solid=android, field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", about=false, canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
                     case none
                       if issues.loaded and not pending(issues)
                         column align-items="center" gap=8 padding="120px 16px 0px" testId="issue-gone"
@@ -2297,7 +2367,7 @@ component Coconut
                           text (githubCopied ? "Copied" : "Copy") font="-exact-body" font-weight=600 color=ink() text-align="center"
                         // The wait is the app's one load state: the system spinner beside the words (Working).
                         row justify-content="center" testId="github-waiting"
-                          Working(word="Waiting for GitHub…")
+                          Working(word="Waiting for GitHub…", android=android)
                       else
                         text (githubNote != "" ? githubNote : githubCodeError != "" ? githubCodeError : pending(githubCode) ? "Getting a code from GitHub…" : "Sign in to see the issues and pull requests assigned to you, and to comment, tick a checkbox or close an issue as yourself.") font="-exact-body" color=quiet() class=Breaks testId="github-note"
                         if not pending(githubCode)
@@ -2310,16 +2380,24 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "recent-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="recent"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-                  scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 testId="recent-list"
+                  if android
+                    AndroidHeader(title=recentTitle, test="recent-title", exitTest="recent-back", back=back, still=still, menu="")
+                  // Recent opens from the field on Home. Keep the list at its final height while
+                  // Android closes that keyboard, or the shorter scroll range looks like a turn up.
+                  scroll id="recent-scroll" scroll=barScrolled display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 margin-bottom=(android ? 0 - viewport.keyboardHeight : 0) testId="recent-list"
                     column gap=24 padding="8px 0px 88px"
-                      text "Recent" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
+                      if not android
+                        text "Recent" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="0px 24px" testId="recent-title"
                       if openedPages.length > 0
                         column testId="recent-pages"
                           text "Pages" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px" testId="recent-section-pages"
                           scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" padding="0px 24px"
                             row gap=12
                               for p in openedPages key=p.id
-                                PageTile(title=p.title, picture=(pagesPictured.includes(`${p.id}-${theme}`) ? picturePath(`${p.id}-${theme}`) : ""), open=openPage(p.id), test=`recent-page-${p.id}`)
+                                if android
+                                  PinCapsule(symbol="symbol:document", label=p.title, open=openPage(p.id), test=`recent-page-${p.id}`, still=still)
+                                else
+                                  PageTile(title=p.title, picture=(pagesPictured.includes(`${p.id}-${theme}`) ? picturePath(`${p.id}-${theme}`) : ""), open=openPage(p.id), test=`recent-page-${p.id}`)
                               // The end of the band keeps the margin of the screen, as the pins do.
                               view width=4 height=1 flex-shrink=0 aria-hidden=true
                       if recentChats.length > 0
@@ -2328,14 +2406,14 @@ component Coconut
                             text "Chats" role="heading" aria-level=2 font="-exact-footnote" font-weight=600 line-height=(16 / 13) color=quiet() padding="0px 24px 8px" testId="recent-section-conversations"
                           column
                             for c, i in recentChats key=c.id
-                              SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
+                              SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
                                 ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
                       else
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
-                  column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
-                    AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                  column class=BarLayer background-image=barGround translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
+                    AskBar(solid=android, field=barField(android, e.id), searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                       if searching and tellDraft.trim() != ""
                         AskOffer(agent=agentName, send=barSend, still=still)
                       FileChips(count=attached.length)
@@ -2352,7 +2430,7 @@ component Coconut
                   // stands in one place in every chat. The two sides take the same share of the row, which keeps the name in the
                   // middle. Its words and symbols grow with the text size a little and then stop (`min`), as the titles and the
                   // items of a UIKit bar do, so the row never grows over the messages.
-                  row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" gap=8 padding="0px 16px" pointer-events="none"
+                  row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" gap=8 padding="0px 16px" pointer-events="none" display=(compactChat ? "none" : "flex")
                     row flex=1 flex-shrink=0 justify-content="flex-start"
                       row pointer-events="auto"
                         ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
@@ -2385,10 +2463,13 @@ component Coconut
                         row pointer-events="auto"
                           ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false, tint=colorTint(chatColor))
                             image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=colorInk(chatColor)
+                  // Android has no blur behind the controls. Keep scrolling messages below them.
+                  if android and not compactChat
+                    view height=44 flex-shrink=0 aria-hidden=true
                   // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
                     // The space at the top, so the first message reads below the controls when the list is at its start.
-                    view height=52 aria-hidden=true
+                    view height=(android ? 8 : 52) aria-hidden=true
                     for m in chat.messages key=m.id
                       // The space between two rows is the foot of the upper one and the head of the lower one, and each
                       // depends on its neighbour (`tail`: no row follows it; `follows`), so a space is the same wherever
@@ -2403,7 +2484,8 @@ component Coconut
                           NewLine()
                         // Dragging the transcript left moves every row and shows its time at the right edge, as Messages; mine move a
                         // little further than the others (Expo chat-demo ui-metrics.md, "Timestamp reveal travel").
-                        column position="relative" translate=`${0 - timeTravel * (m.mine ? 1.107143 : 1)}px 0px` transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1)")
+                        // Android has no backdrop blur. Hide the original message while its lifted copy is visible.
+                        column position="relative" translate=`${0 - timeTravel * (m.mine ? 1.107143 : 1)}px 0px` opacity=(android and holdId == m.id ? 0 : 1) transition=(timeDragging or still ? "none" : "translate -exact-spring(150, 24.5, 1)")
                           if m.kind == "text"
                             // The reactions sit on the top corner of the bubble that faces the middle, as a tapback of
                             // Messages: a small capsule with a line around it. A tap on one removes it.
@@ -2463,7 +2545,11 @@ component Coconut
                               else
                                 button press=openFile(m.id) appearance="none" aria-label=`Open ${m.title} full screen` display="flex" flex-direction="column" text-align="start" align-self="stretch" max-width="45rem" border-radius=20 overflow="hidden" border-width=0.5 border-style="solid" border-color=hair() background-color="light-dark(#ffffff, #1c1c1e)" testId=`open-${m.id}`
                                   column position="relative" width="100%"
-                                    iframe m.detail sandbox="allow-scripts" message=htmlSized(m.id) title=m.title width="100%" height=min(htmlTall(htmlHeights, m.id), htmlCap) border="none" pointer-events="none" testId=`html-frame-${m.id}`
+                                    if page.platform == "android"
+                                      // Android refuses sandbox on a frame. Use the same isolated HTML preview as the full file.
+                                      chat-file source=m.detail scheme=viewport.prefersColorScheme aria-label=m.title width="100%" height=360 pointer-events="none" testId=`html-frame-${m.id}`
+                                    else
+                                      iframe m.detail sandbox="allow-scripts" message=htmlSized(m.id) title=m.title width="100%" height=min(htmlTall(htmlHeights, m.id), htmlCap) border="none" pointer-events="none" testId=`html-frame-${m.id}`
                                     // A document longer than the row shows: a soft shade over its last line, which
                                     // reads on any ground that the document has.
                                     if htmlTall(htmlHeights, m.id) > htmlCap
@@ -2494,7 +2580,7 @@ component Coconut
                     view height=72 aria-hidden=true testId="transcript-end"
                   // The transcript runs 72 points under the composer (the height of its one line), and ends with 72 points of space, so
                   // the last message rests clear of the field. No fade and no ground lie behind the field: the glass floats over the words.
-                  column flex-shrink=0 margin-top=-72 padding=(mac ? "24px 16px 12px" : viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="composer-bar"
+                  column flex-shrink=0 margin-top=-72 padding=(mac ? "24px 16px 12px" : android or viewport.keyboardHeight > 0 ? "24px 16px 8px" : "24px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="composer-bar"
                     // Why the Mac did not take the color of the chat, for 6 seconds.
                     if colorLine != ""
                       row padding="10px 16px" margin-bottom=10 border-radius=14 background-color="light-dark(#1c1c1e, #f2f2f7)" testId="color-line"
@@ -2510,11 +2596,11 @@ component Coconut
                     // when there is a draft and filled when there is none; Send when there is a draft.
                     row align-items="flex-end" gap=8
                       // The plus: a file, a photo of the library, the model and the effort. The same size as the plus of the one bar.
-                      ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true, tint=veil())
+                      ControlMenu(menu="plus-menu", d=(viewport.keyboardHeight > 0 ? 40 : 48), label="More options", test="composer-plus", keep=true, tint=barTint(android))
                         image "symbol:add" font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=600 color=ink()
                       // The field names who gets the message while the name fits its one line; a longer name (a group chat
                       // takes 80 letters) would stand in three lines in an empty field, so the field then says Message alone.
-                      Composer(field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 ? "Message" : `Message ${chat.agent}`), about=replying, canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                      Composer(solid=android, field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 ? "Message" : `Message ${chat.agent}`), about=replying, canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                         if replying
                           ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still)
                         if attached.length > 0
@@ -2534,7 +2620,9 @@ component Coconut
                   // The top row has a title only when the large title of the page has scrolled out of sight, as in Health. A page
                   // that a link of another page pushed names itself in the row, so Back reads as a way back, unless its frame
                   // says where its large title is. The three dots at the right open the actions of the page (its menu above).
-                  if library.pages.filter(p => p.id == pageId).length > 0 or titleTold.includes(e.params.id) or pageDepth > 1 and firstPageId != e.params.id
+                  if android
+                    AndroidHeader(title=((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : pageDepth > 1 and firstPageId != e.params.id) and pageFile.id == e.params.id ? pageFile.title : ""), test="page-title", exitTest="page-back", back=back, still=still, menu=(library.pages.filter(p => p.id == e.params.id).length > 0 ? `page-menu-${e.params.id}` : ""))
+                  else if library.pages.filter(p => p.id == pageId).length > 0 or titleTold.includes(e.params.id) or pageDepth > 1 and firstPageId != e.params.id
                     header display="flex" align-items="center" gap=10 padding="8px 16px"
                       text ((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : pageDepth > 1 and firstPageId != e.params.id) ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" font-weight=600 aria-level=2 flex=1 testId="page-title"
                       if library.pages.filter(p => p.id == pageId).length > 0
@@ -2554,16 +2642,19 @@ component Coconut
                       Control(first=true, small=false, still=still, disabled=false, pick=retryPage, slop="0px", label="Try again", test="page-retry")
                         text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
                   else
-                    iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
+                    if android
+                      iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
+                    else
+                      iframe (pageFile.id == e.params.id and pageFile.path != "" ? pageFile.path : (match pagesKept.filter(f => f.id == e.params.id).at(0) { case some(f) => f.path, case none => "" })) id=(pageFile.id == e.params.id ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(e.params.id) load=pageLoaded capture=pictured title=pageFile.title flex=1 min-height=0 width="100%" border="none" margin-bottom=(oneBar ? "calc(0px - var(--exact-safe-area-inset-bottom))" : 0) testId="page-frame"
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. It sits
                   // in the bar's layer above the field, so the field never covers it.
-                  column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
+                  column class=BarLayer background-image=barGround translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     if actLine != "" and e.params.id == pageId
                       BarNote(canUndo=(actUrl != ""), undo=undoPageAct, act="Undo", still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" line-clamp=2 class=Breaks
                     if oneBar
-                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                      AskBar(solid=android, field=barField(android, e.id), searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=pageSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if barAbout != ""
                           AboutLine(title=barAbout, drop=dropBarAbout, still=still, test="bar-about")
                         FileChips(count=attached.length)
@@ -2588,11 +2679,11 @@ component Coconut
                         image "symbol:forward-chevron" width=12 height=12 color="-exact-tertiary-label" aria-hidden=true
                     // Notifications: iOS's permission, its prompt while it can still ask, else iOS Settings when the person
                     // said no. Everything else of notifications is in iOS Settings.
-                    if mode == "live" and notifyState.available and notifyState.state == "prompt"
+                    if not android and mode == "live" and notifyState.available and notifyState.state == "prompt"
                       section
                         button press=turnOnNotifications testId="notify-turn-on"
                           text "Turn on notifications" flex=1
-                    if mode == "live" and notifyState.available and notifyState.state == "denied"
+                    if not android and mode == "live" and notifyState.available and notifyState.state == "denied"
                       section
                         button press=openPhoneSettings testId="notify-enable"
                           text "Enable notifications" flex=1
@@ -2653,7 +2744,7 @@ component Coconut
                     if mode == "live"
                       section
                         button press=askUnpair testId="settings-unpair"
-                          text "Unpair this iPhone" color="-exact-system-red"
+                          text `Unpair this ${phone}` color="-exact-system-red"
                     // Which binary and which content this phone runs, so the person can say it when something is wrong.
                     section
                       footer
@@ -2662,7 +2753,10 @@ component Coconut
               // opens its page.
               if e.name == "library"
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "pages-list") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pages"
-                  text "All pages" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="8px 24px 16px" testId="pages-title"
+                  if android
+                    AndroidHeader(title="All pages", test="pages-title", exitTest="pages-back", back=back, still=still, menu="")
+                  else
+                    text "All pages" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28) padding="8px 24px 16px" testId="pages-title"
                   if pageNote != ""
                     text pageNote font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="pages-note"
                   if (pending(library) and libraryFailed) or (not libraryFailed and (not library.loaded or library.pairs != pairsRead))
@@ -2685,9 +2779,9 @@ component Coconut
                             ChatLine(title=p.title, preview=(p.pinned ? "Pinned" : ""), time=compactAge(p.at, now, time.utcOffset), unread=false, hue="", color="", first=(i == 0), open=openPage(p.id), test=`all-page-${p.id}`)
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
-                  column class=BarLayer translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
+                  column class=BarLayer background-image=barGround translate=barShift opacity=(barAway and still ? 0 : 1) inert=barAway transition=barMotion
                     if oneBar
-                      AskBar(searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                      AskBar(solid=android, field=barField(android, e.id), searching=searching, clear=clearBar, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), placeholder=`Ask ${agentName}`, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
                         if searching and tellDraft.trim() != ""
                           AskOffer(agent=agentName, send=barSend, still=still)
                         FileChips(count=attached.length)
@@ -2699,23 +2793,27 @@ component Coconut
                   // Its head is the head of every sheet, in words (the owner, 2026-12-11): Cancel, the name, Send. It
                   // had an x and a check where the other four sheets say Cancel and Save.
                   header class=SheetHead
-                    button href="/do/share-cancel" class=SheetAct testId="share-cancel"
-                      text "Cancel"
-                    text "Send to an agent" role="heading" font-weight=600 class=SheetName testId="share-heading"
-                    button href="/do/share-send" disabled=(not shareReady) opacity=(shareReady ? 1 : 0.4) class=SheetAct testId="share-send"
-                      text "Send"
+                    SheetButton(android=android, run=shareCancel, link="/do/share-cancel", label="Cancel", disabled=false, test="share-cancel")
+                    text "Send to an agent" role="heading" font-weight=600 class=(android ? AndroidSheetName : SheetName) testId="share-heading"
+                    SheetButton(android=android, run=shareSend, link="/do/share-send", label="Send", disabled=(not shareReady), test="share-send")
                   list id="share-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                     if mode != "live"
                       section
                         row
-                          text "Pair this iPhone with your Mac to send this to an agent." testId="share-unpaired"
+                          text `Pair this ${phone} with your Mac to send this to an agent.` testId="share-unpaired"
                     if home.spaceAgents.length > 1
                       section
                         for a in home.spaceAgents key=a.id
-                          row href=`/do/choose-share-to?id=${a.id}` testId=`share-agent-${a.id}`
-                            text a.name flex=1
-                            if a.id == shareAgent.id
-                              image "symbol:checkmark"
+                          if android
+                            row press=chooseShareTo(a.id) testId=`share-agent-${a.id}`
+                              text a.name flex=1
+                              if a.id == shareAgent.id
+                                image "symbol:checkmark"
+                          else
+                            row href=`/do/choose-share-to?id=${a.id}` testId=`share-agent-${a.id}`
+                              text a.name flex=1
+                              if a.id == shareAgent.id
+                                image "symbol:checkmark"
                     section
                       row
                         textarea value=shareNote input=editShare rows=6 field-sizing="content" min-height=120 placeholder=`Message to ${shareAgent.name != "" ? shareAgent.name : "your agent"}` aria-label="Message" testId="share-note" flex=1 min-width=0
@@ -2734,7 +2832,7 @@ component Coconut
               // The photos full screen on black (PhotoViewer): Close, which of them is in view, the photo whole, its caption,
               // and the next and the last one. Close and the arrows float over the photo as glass controls.
               if e.name == "photo"
-                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" color-scheme="dark" background-color="-exact-background" testId="photo-viewer"
+                column navigationKey=`${e.id}` navigationPresentation="fullscreen" position="absolute" inset=0 display="flex" flex-direction="column" color-scheme="dark" status-bar-style=(android ? "light-content" : "") navigation-bar-style=(android ? "light-content" : "") background-color="-exact-background" testId="photo-viewer"
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=8 padding-right=8 flex-shrink=0
                     ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Close", test="viewer-close")
                       image "symbol:close" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
@@ -2764,16 +2862,24 @@ component Coconut
                   row align-items="center" gap=8 padding-top="env(safe-area-inset-top)" padding-left=16 padding-right=16 padding-bottom=8 flex-shrink=0
                     ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Close", test="file-close")
                       image "symbol:close" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
-                    text (fileWritten ? "" : fileShown.title) role="heading" aria-level=2 flex=1 min-width=0 text-align="center" font="-exact-headline" line-clamp=1 testId="file-title"
+                    if android
+                      text (fileShown.id == e.params.id and not fileWritten ? fileShown.title : "") role="heading" aria-level=2 flex=1 min-width=0 text-align="center" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 class=Breaks line-clamp=2 testId="file-title"
+                    else
+                      text (fileWritten ? "" : fileShown.title) role="heading" aria-level=2 flex=1 min-width=0 text-align="center" font="-exact-headline" line-clamp=1 testId="file-title"
                     view width=44 height=44
-                  // A video or a sound plays in a player with its controls (openFile keeps its ending); any other file
-                  // shows in the web view.
+                  // A video or sound keeps its player. Android puts HTML inside a sandboxed frame
+                  // in the native preview. Other local files never run scripts.
                   if fileShown.id == e.params.id and fileShown.path != "" and [".mp4", ".mov", ".m4v", ".mp3", ".m4a", ".wav", ".aac"].map(x => fileShown.path.toLowerCase().endsWith(x)).includes(true)
                     video fileShown.path aria-label=fileShown.title autoplay=true playsinline=true controls=true object-fit="contain" flex=1 min-height=0 width="100%" margin-bottom="var(--exact-safe-area-inset-bottom)" testId="file-player"
                   else if fileShown.id == e.params.id and fileShown.path != ""
-                    iframe fileShown.path sandbox=(fileShown.path.endsWith("-h.html") ? "allow-scripts" : "") title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
+                    if page.platform == "android"
+                      chat-file source=fileShown.path scheme=viewport.prefersColorScheme aria-label=fileShown.title flex=1 min-height=0 width="100%" testId="file-frame"
+                    else
+                      iframe fileShown.path sandbox=(fileShown.path.endsWith("-h.html") ? "allow-scripts" : "") title=fileShown.title flex=1 min-height=0 width="100%" border="none" testId="file-frame"
                   else if fileShown.id == e.params.id and fileShown.error != ""
                     EmptyState(symbol="symbol:document", title="This file did not open.", message=fileShown.error)
+                  else if android and failed(fileShown)
+                    EmptyState(symbol="symbol:document", title="This file did not open.", message="Close the preview and try again.")
                   else
                     column flex=1 align-items="center" justify-content="center"
                       progress width=20 height=20 aria-label="Opening the file"
@@ -2824,7 +2930,8 @@ component Coconut
                             column gap=2 width="100%" testId="spend-lines"
                               for l, i in spend.lines key=l
                                 text l font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color=primary() class=Breaks testId=`spend-line-${i}`
-                  if nav.tab != e.name
+                  // A WebView under Settings can still take its scroll gestures on Android.
+                  if nav.tab != e.name or (android and top(nav).id != e.id)
                     view flex=1 aria-hidden=true
                   else if tabPageId == "" and libraryFailed and not pending(library)
                     column flex=1 align-items="center" justify-content="center" gap=12 padding=24 testId="tab-page-error"
@@ -2848,7 +2955,10 @@ component Coconut
                       Control(first=true, small=false, still=still, disabled=false, pick=retryPage, slop="0px", label="Try again", test="tab-page-retry")
                         text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
                   else
-                    iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(tabPageId) title=tabName(e.name) flex=1 min-height=0 width="100%" border="none" testId="tab-page-frame"
+                    if android
+                      iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) message=pageAsked(tabPageId) title=tabName(e.name) flex=1 min-height=0 width="100%" border="none" testId="tab-page-frame"
+                    else
+                      iframe (pageFile.id == tabPageId and pageFile.path != "" ? pageFile.path : tabPageKept) id=(pageFile.id == tabPageId ? "page-frame" : `page-frame-${e.id}`) sandbox="allow-scripts" message=pageAsked(tabPageId) title=tabName(e.name) flex=1 min-height=0 width="100%" border="none" testId="tab-page-frame"
                   // The one line of a link of the page: what it did, Undo while it waits, and a tap opens the chat.
                   if actLine != "" and nav.tab == e.name and tabPageId == pageId
                     column class=BarLayer
@@ -2946,10 +3056,11 @@ component Coconut
               // Chat: one list of the inbox and the chats (see below), as the rows of Recent.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll="chats-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chats"
-                  header display="flex" align-items="center" gap=10 padding="8px 16px"
-                    button href="/settings" aria-label="Settings" testId="chats-settings"
-                      image "symbol:person-fill"
-                    text "Chat" role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
+                  if not groupCoversBars
+                    header display="flex" align-items="center" gap=10 padding="8px 16px"
+                      button href="/settings" aria-label="Settings" testId="chats-settings"
+                        image "symbol:person-fill"
+                      text "Chat" role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
                   if home.banner != ""
                     text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px 6px" testId="chats-banner"
                   scroll id="chats-scroll" flex=1 min-height=0 testId="chats-scroll"
@@ -2981,13 +3092,15 @@ component Coconut
                         for it, i in issues.items key=it.id
                           IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
                         for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
-                          SwipeDelete(canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
+                          SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
                             ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
       // Ask on every tab: UIKit's tab bar accessory on iOS 26 (a glass capsule above the tab bar). It looks like a
       // field but is a button: the accessory cannot rise above the keyboard or grow, so the field opens over the screen.
       // A line of the bar (a send that did not go, a changed layout) shows on it.
+      // The pinned Android host reserves 80 dp at the bottom of each route for the Material tab bar but draws
+      // this accessory behind it. Lift only the button into the reserved space until expo/exact#3860 lands here.
       if mode != "pair" and not barHidden
-        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=(mac ? 40 : 44) padding="0px 8px 0px 16px" margin=(mac ? "8px 12px 2px" : "0px") border-radius=(mac ? 20 : 0) background-color=(mac ? "light-dark(#ececf1, #2c2c2e)" : "transparent") aria-label=(barNote != "" ? barNote : `Ask ${agentName}`) testId="tell"
+        button id="tell" press=tapTell appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 min-height=(mac ? 40 : android ? 48 : 44) padding="0px 8px 0px 16px" margin=(mac ? "8px 12px 2px" : android ? "8px 16px" : "0px") translate=(android ? "0px -80px" : none) opacity=(android and tellOpen ? 0 : 1) border-radius=(mac ? 20 : android ? 24 : 0) background-color=(mac or android ? barTint(true) : "transparent") aria-label=(barNote != "" ? barNote : `Ask ${agentName}`) testId="tell"
           if barNote != ""
             text barNote font="-exact-subheadline" color="-exact-label" line-clamp=1 flex=1 min-width=0 text-align="start" testId="tell-line"
           else
@@ -2999,38 +3112,39 @@ component Coconut
         ::backdrop
           background-color="transparent"
         column flex=1 press=closeTellSheet aria-hidden=true
-        column flex-shrink=0 padding=`32px 28px ${viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)" translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
+        // Back can lower just the keyboard. Keep the open draft above the 80 dp Android tab bar then.
+        column flex-shrink=0 padding=`32px 28px ${android ? max(88, viewport.keyboardHeight + 16) : viewport.keyboardHeight + 16}px` background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 32px)" translate=`0px ${tellPull}px` transition=(tellPulling or still ? "none" : "translate -exact-spring(600, 49, 1)") testId="tell-fade"
           // The line of the bar shows over the field too: the toast of a started chat with its Open, or why words did not go.
           if barNote != ""
             BarNote(canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               text barNote font="-exact-subheadline" line-clamp=2 class=Breaks
           row testId="tell-capsule"
-            Composer(field="tell-input", value=tellDraft, edit=editBar, paste=pastePhoto, placeholder=`Ask ${agentName}`, about=false, canSend=barCanSend, send=sendTell, busy=(pending(decided) or pending(started)), running=false, stop=sendTell, focus=true, keys=(viewport.keyboardHeight > 0), still=still, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
+            Composer(solid=android, field="tell-input", value=tellDraft, edit=editBar, paste=pastePhoto, placeholder=`Ask ${agentName}`, about=false, canSend=barCanSend, send=sendTell, busy=(pending(decided) or pending(started)), running=false, stop=sendTell, focus=true, keys=(viewport.keyboardHeight > 0), still=still, boxTest="tell-box", inputTest="tell-input", sendTest="tell-send")
       // The tab bar (UITabBarController, iOS 26's glass): Finance, Product, Support and Chat. Chat counts its unread chats.
       // It hides under a chat, the photos, a file and the page of an issue, and the one bar
       // has none.
       row role="tablist" navigationTabAccessory=(mode != "pair" and not barHidden ? "tell" : "") display=(barHidden or mode == "pair" ? "none" : "flex") gap=(mac ? 4 : 0) padding=(mac ? "6px 12px 10px" : "0px") testId="tabs"
         if mac and not oneBar
-          MacTab(label="Finance", symbol="symbol:sf/chart.xyaxis.line", on=(nav.tab == "finance"), count=0, pick=pick("finance"), panel="panel-finance", test="tab-finance")
-          MacTab(label="Product", symbol="symbol:sf/hammer.fill", on=(nav.tab == "product"), count=0, pick=pick("product"), panel="panel-product", test="tab-product")
-          MacTab(label="Support", symbol="symbol:sf/lifepreserver.fill", on=(nav.tab == "support"), count=0, pick=pick("support"), panel="panel-support", test="tab-support")
-          MacTab(label="Chat", symbol="symbol:sf/bubble.left.and.bubble.right.fill", on=(nav.tab == "chats"), count=unreadChats, pick=pick("chats"), panel="panel-chats", test="tab-chats")
+          MacTab(label="Finance", symbol="symbol:icon.tab-finance", on=(nav.tab == "finance"), count=0, pick=pick("finance"), panel="panel-finance", test="tab-finance")
+          MacTab(label="Product", symbol="symbol:icon.tab-product", on=(nav.tab == "product"), count=0, pick=pick("product"), panel="panel-product", test="tab-product")
+          MacTab(label="Support", symbol="symbol:icon.tab-support", on=(nav.tab == "support"), count=0, pick=pick("support"), panel="panel-support", test="tab-support")
+          MacTab(label="Chat", symbol="symbol:icon.tab-chats", on=(nav.tab == "chats"), count=unreadChats, pick=pick("chats"), panel="panel-chats", test="tab-chats")
         else if oneBar
           button role="tab" aria-controls="panel-home" aria-selected=true press=pick("home") testId="tab-home" flex=1
             image "symbol:icon.tray"
             text "Home"
         else
           button role="tab" aria-controls="panel-finance" aria-selected=(nav.tab == "finance") press=pick("finance") testId="tab-finance" flex=1
-            image "symbol:sf/chart.xyaxis.line"
+            image "symbol:icon.tab-finance"
             text "Finance"
           button role="tab" aria-controls="panel-product" aria-selected=(nav.tab == "product") press=pick("product") testId="tab-product" flex=1
-            image "symbol:sf/hammer.fill"
+            image "symbol:icon.tab-product"
             text "Product"
           button role="tab" aria-controls="panel-support" aria-selected=(nav.tab == "support") press=pick("support") testId="tab-support" flex=1
-            image "symbol:sf/lifepreserver.fill"
+            image "symbol:icon.tab-support"
             text "Support"
           button role="tab" aria-controls="panel-chats" aria-selected=(nav.tab == "chats") press=pick("chats") testId="tab-chats" flex=1
-            image "symbol:sf/bubble.left.and.bubble.right.fill"
+            image "symbol:icon.tab-chats"
             text "Chat"
             if unreadChats > 0
               row background-color="light-dark(#1c1c1e, #f2f2f7)" border-radius=12 testId="badge-chats"
@@ -3046,23 +3160,28 @@ component Coconut
         column position="absolute" inset=0 z-index=10 align-items="center" justify-content="center" background-color=ground() testId="launch"
           if savedTries > 0
             progress aria-label="Opening Coconuts" testId="launch-wait"
-      if noPairing
+      if noPairing and not (android and scanOpen)
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
           scroll flex=1 min-height=0 testId="pair-scroll"
-            column padding=(viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
+            column padding=(android ? `${viewport.height < 700 ? 24 : 64}px ${pairInset}px 24px` : viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
               text "Pair with your Mac" role="heading" aria-level=1 font="-exact-title1" font-size="min(-exact-title1, 58px)" font-weight=600 line-height=(32 / 28)
               column gap=24 margin-top=32
                 PairRow(title="Open Coconuts on your Mac")
                   text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
-                PairRow(title="Send this command")
-                  if pairText != ""
+                PairRow(title=(missingCode ? "Pairing code" : "Send this command"))
+                  if missingCode
+                    row gap=8 margin-top=6 align-items="center" testId="pair-status"
+                      if gettingCode and not still
+                        progress aria-label="Getting a code"
+                      text (gettingCode ? "Getting a code…" : codeError) font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0 testId="pair-code-note"
+                  else if pairText != ""
                     // The whole cell copies; "Copied" shows in place of the command for two seconds. What it copies is the
                     // sentence (pairPrompt), not the bare command, so a paste into any chat says what to do with the code.
-                    button appearance="none" press=copyCode aria-label=`Copy the sentence that pairs this iPhone, with ${pairText} in it` display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px 0px 12px" min-height=44 margin-top=6 border-radius=10 background-color=cardFill() text-align="start" testId="pair-code"
+                    button appearance="none" press=copyCode aria-label=`Copy the sentence that pairs this ${phone}, with ${pairText} in it` display="flex" flex-direction="row" align-items="center" gap=4 padding="0px 0px 0px 12px" min-height=44 margin-top=6 border-radius=10 background-color=cardFill() text-align="start" testId="pair-code"
                       if copiedCode
                         text "Copied" font="-exact-body" flex=1 min-width=0 testId="pair-copied"
                       else if viewport.accessibilityTextSize
-                        text pairText font="-exact-body" font-family="monospace" flex=1 min-width=0 testId="pair-text"
+                        text pairText font="-exact-body" font-family="monospace" flex=1 min-width=0 overflow-wrap=(android ? "anywhere" : none) testId="pair-text"
                       else
                         text pairText font="-exact-body" font-family="monospace" white-space="nowrap" -exact-fit="shrink" flex=1 min-width=0 testId="pair-text"
                       column width=40 height=44 align-items="center" justify-content="center" flex-shrink=0 aria-hidden=true
@@ -3090,38 +3209,58 @@ component Coconut
                         row gap=6 align-items="center"
                           image "symbol:camera" font="-exact-subheadline" font-weight=600 color=ink() aria-hidden=true
                           text "Scan a code" font="-exact-subheadline" font-weight=600 color=ink()
-                PairRow(title="This iPhone connects")
-                  row gap=8 align-items="center" testId="pair-status"
-                    if pairWaiting
-                      progress aria-label="Waiting for your Mac"
-                    text (pairStatus != "" ? pairStatus : "Waiting for your Mac…") font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0
+                if not missingCode
+                  PairRow(title=`This ${phone} connects`)
+                    row gap=8 align-items="center" testId="pair-status"
+                      // A code can wait ten minutes. On Android, a spinner redraws the whole screen.
+                      if pairWaiting and not android
+                        progress aria-label="Waiting for your Mac"
+                      text (pairStatus != "" ? pairStatus : "Waiting for your Mac…") font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0
           // One primary action: Copy the sentence; Try again when the iPhone could not make a code, New code once a
           // code ended and no new one came.
-          column gap=8 padding="8px 24px 0px" padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
-            if code.error != ""
-              Control(first=true, small=false, still=still, disabled=false, pick=newCode, slop="0px", label="Try again", test="pair-new")
-                text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
-            else if pairFailed or pairText == ""
-              Control(first=true, small=false, still=still, disabled=false, pick=newCode, slop="0px", label="New code", test="pair-new")
-                text "New code" font="-exact-body" font-weight=600 color=onInk() text-align="center"
-            else
-              Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the sentence", test="pair-copy")
-                text "Copy the sentence" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+          column gap=8 padding=`8px ${pairInset}px 0px` padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
+            if not gettingCode
+              if codeError != ""
+                Control(first=true, small=false, still=still, disabled=false, pick=newCode, slop="0px", label="Try again", test="pair-new")
+                  text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+              else if pairFailed or pairText == ""
+                Control(first=true, small=false, still=still, disabled=false, pick=newCode, slop="0px", label="New code", test="pair-new")
+                  text "New code" font="-exact-body" font-weight=600 color=onInk() text-align="center"
+              else
+                Control(first=true, small=false, still=still, disabled=false, pick=copyCode, slop="0px", label="Copy the sentence", test="pair-copy")
+                  text "Copy the sentence" font="-exact-body" font-weight=600 color=onInk() text-align="center"
           // The viewfinder of "Scan a code", over the pairing screen: the back camera, one line of what it reads, and
           // Cancel, which stops the camera. A code that is no pairing link says so here; a pairing link pairs the phone
           // and closes the scan.
-          if scanOpen
-            column position="absolute" inset=0 z-index=20 display="flex" flex-direction="column" background-color="light-dark(#000000, #000000)" color="light-dark(#ffffff, #ffffff)" testId="pair-viewfinder"
-              header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
-                button press=endScan aria-label="Stop scanning" testId="pair-scan-cancel"
-                  text "Cancel" font="-exact-body" color="light-dark(#ffffff, #ffffff)"
-                text "Scan the code" role="heading" aria-level=2 font="-exact-body" font-weight=600 color="light-dark(#ffffff, #ffffff)"
-              exact-camera srcObject=scanTrack aria-label="Camera" object-fit="cover" flex=1 min-height=0 width="100%" testId="pair-viewfinder-camera"
-              column gap=6 padding="16px" align-items="center" flex-shrink=0 background-color="light-dark(#000000, #000000)" testId="pair-scan-note"
-                if scanMiss != ""
-                  text scanMiss font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)" testId="pair-scan-miss"
-                else
-                  text "Point the camera at the QR code that your Mac prints for this iPhone." font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)"
+          if scanOpen and not android
+            Viewfinder(scanTrack=scanTrack, scanMiss=scanMiss, phone=phone, endScan=endScan, unavailable=false)
+
+component Viewfinder
+  props
+    scanTrack: string
+    scanMiss: string
+    phone: string
+    endScan: action
+    unavailable: bool
+  view
+    column position="absolute" inset=0 z-index=20 display="flex" flex-direction="column" background-color="light-dark(#000000, #000000)" color="light-dark(#ffffff, #ffffff)" testId="pair-viewfinder"
+      header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
+        button id="back" press=endScan aria-label="Stop scanning" testId="pair-scan-cancel"
+          text "Cancel" font="-exact-body" color="light-dark(#ffffff, #ffffff)"
+        text "Scan the code" role="heading" aria-level=2 font="-exact-body" font-weight=600 color="light-dark(#ffffff, #ffffff)"
+      if unavailable
+        column flex=1 align-items="center" justify-content="center" gap=10 padding="24px" overflow-y="auto" testId="camera-unavailable"
+          text "Camera unavailable" role="heading" aria-level=2 font-weight=600 text-align="center"
+          text "Allow camera access in Settings to scan a code, or go back and paste the link from your Mac." text-align="center" max-width="23rem"
+          button press=endScan appearance="none" min-height=48 padding="0px 20px" margin-top=12 border-radius=24 background-color="light-dark(#ffffff, #ffffff)" testId="scan-back"
+            text "Back to pairing" font-weight=600 color="light-dark(#000000, #000000)"
+      else
+        exact-camera srcObject=scanTrack aria-label="Camera" object-fit="cover" flex=1 min-height=0 width="100%" testId="pair-viewfinder-camera"
+        column gap=6 padding="16px" align-items="center" flex-shrink=0 background-color="light-dark(#000000, #000000)" testId="pair-scan-note"
+          if scanMiss != ""
+            text scanMiss font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)" testId="pair-scan-miss"
+          else
+            text `Point the camera at the QR code that your Mac prints for this ${phone}.` font="-exact-footnote" text-align="center" color="light-dark(#ffffff, #ffffff)"
 
 // The widget of the inbox (the Lock Screen, when app.json names it in `widgets`): the count of the issues of the inbox,
 // under its title. It stands alone: the count is the one the app last kept (shareInbox in app.ts). A tap opens Home,
@@ -3137,3 +3276,40 @@ component InboxCount
       column gap=2
         text "Inbox" font="-exact-body" font-weight=600 line-clamp=1
         text `${count}` font="-exact-title3" font-variant-numeric="tabular-nums"
+
+// The Android host can lose a projected header when a route opens. Keep Back and any page menu
+// in the route, as on the chat screen, so the first tap works even as the page loads.
+component AndroidHeader
+  props
+    title: string
+    test: string
+    exitTest: string
+    back: action
+    still: bool
+    menu: string
+  view
+    row align-items="center" gap=8 padding="8px" flex-shrink=0
+      ControlRound(first=false, d=48, still=still, keep=false, disabled=false, pick=back, label="Back", test=exitTest)
+        image "symbol:back" font="-exact-body" font-size="min(-exact-title3, 21px)" color=ink()
+      text title role="heading" aria-level=2 flex=1 font-weight=600 line-clamp=1 testId=test
+      if menu != ""
+        ControlMenu(menu=menu, d=48, label="Page actions", test="page-actions", keep=false, tint=veil())
+          image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-title3, 21px)" color=ink()
+
+// Android paints these controls in the sheet and dispatches Press. An Apple navigation bar follows
+// its link through goTo. Both reach the same action.
+component SheetButton
+  props
+    android: bool
+    run: action
+    link: string
+    label: string
+    disabled: bool
+    test: string
+  view
+    if android
+      button press=run font-size="min(-exact-body, 18px)" disabled=disabled opacity=(disabled ? 0.4 : 1) class=SheetAct testId=test
+        text label
+    else
+      button href=link disabled=disabled opacity=(disabled ? 0.4 : 1) class=SheetAct testId=test
+        text label
