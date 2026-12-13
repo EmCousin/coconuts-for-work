@@ -6,7 +6,9 @@ name: Company
 description: Write the company file from the repository variable COCONUTS_COMPANY_JSON, check it, and fail when it is missing.
 inputs:
   json:
-    description: "The variable: `json: ${{ vars.COCONUTS_COMPANY_JSON }}`."
+    # GitHub reads an expression even in the text of an action.yml, and an action has no `vars`, so this text names
+    # the variable without one. A workflow passes `json: <the expression of vars.COCONUTS_COMPANY_JSON>`.
+    description: The text of the repository variable COCONUTS_COMPANY_JSON.
     required: true
 runs:
   using: composite
