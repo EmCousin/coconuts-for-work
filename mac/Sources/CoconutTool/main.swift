@@ -222,8 +222,8 @@ let commands = [
                     Make a company of your own, declare its agent for its folder, add the agent to the company and
                     connect its chat, as the setup window of Coconut.app does. Without an option, the names are the
                     name of your account, "<first name>'s company" and "Coconut", and the folder is
-                    ~/Coconut Spaces/<company>. A second run is safe: it uses again only an active company with this
-                    name that this Mac made, and only the agent of this folder. It never changes another person's
+                    ~/coconuts/<company>, in lower case. A second run is safe: it uses again only an active
+                    company with this name that this Mac made, and only the agent of this folder. It never changes another person's
                     company, and it leaves the chat of an agent that was there as it is. --json prints space (the
                     id and the name of the company), agent, folder, chat and made (the steps that this run did) as
                     JSON.

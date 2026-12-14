@@ -19,7 +19,7 @@ extension SetupModel {
         let state = parts.count > 1 ? parts[1] : ""
         let folder = model.installFolder
         model.names = SpaceSetup.Names(you: "Ada Lovelace", space: "Ada\u{2019}s company", agent: "Coconut",
-                                       folder: "/Users/ada/Coconut Spaces/Ada\u{2019}s company")
+                                       folder: "/Users/ada/coconuts/ada-s-company")
         var rows = [
             CheckRow(id: "python", title: "Python", detail: "Python is on this Mac.", phase: .done),
             CheckRow(id: "login", title: "Open at login", detail: "Coconuts opens by itself when you log in.", phase: .waiting),

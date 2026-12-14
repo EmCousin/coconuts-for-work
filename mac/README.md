@@ -44,7 +44,7 @@ An update builds the notification helper only while the phones are on. That buil
 The window (`mac/Sources/CoconutApp/SetupView.swift`) takes a person from a new Mac to a paired iPhone. It has three steps, and each step shows what waits, what runs, what is done, and what failed with one button that fixes it.
 
 1. **Install Coconuts**: Python (with a button to its download page and a second check), the login items (with a button that opens Login Items in System Settings), the copy of the source to the install folder, and the start of the service. It is the work of `--set-up`.
-2. **Your company**: one form with your name, the name of the company and the name of the agent. The folder of the agent is `~/Coconut Spaces/<company>` (the folder keeps its earlier name, since it is on the Macs of before). One button makes the company, declares the agent for the folder, adds the agent to the company and connects its chat (`SpaceSetup.run`). A step that is done already is skipped, so a second try is safe.
+2. **Your company**: one form with your name, the name of the company and the name of the agent. The folder of the agent is `~/coconuts/<company>`, in lower case with hyphens (`~/coconuts/ada-s-company`). A Mac that has the earlier folder, `~/Coconut Spaces/<company>`, keeps it. One button makes the company, declares the agent for the folder, adds the agent to the company and connects its chat (`SpaceSetup.run`). A step that is done already is skipped, so a second try is safe.
 3. **Pair your iPhone**: a QR code that opens the page of the iPhone app, then the pairing code of `coconuts member invite` as a QR code. The window turns the phones on, waits until the iPhone pairs, and shows a new code when one ends.
 
 After the set-up, the window shows the company, the agent and the paired iPhones, with **Pair Another iPhone**. It also says what is not there yet: the note "No one answers your chats yet" shows until the runner of Coconuts has a harness that can answer (mote with its key, or Claude Code), or an outside adapter answers.
@@ -83,7 +83,7 @@ Python: /opt/homebrew/bin/python3
 Coconuts: installed in /Users/<you>/Coconut
 Service: running
 Company: Ada’s company
-Agent: Coconuts (/Users/<you>/Coconut Spaces/Ada’s company)
+Agent: Coconuts (/Users/<you>/coconuts/ada-s-company)
 Chat of the agent: on
 Agent runner: not connected. Nothing answers a chat yet.
 Phones: on

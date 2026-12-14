@@ -598,8 +598,7 @@ public enum SpaceSetup {
         }
 
         /// What the form shows first: the name of the account, "<first name>'s company", the agent "Coconut", and a
-        /// folder with the name of the company in `~/Coconut Spaces`. The folder keeps its name: it is on the Macs of
-        /// before.
+        /// folder for the company in `~/coconuts`.
         public static func suggested(fullName: String, home: URL = Install.homeFolder()) -> Names {
             let you = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
             let first = you.split(separator: " ").first.map(String.init) ?? ""
@@ -611,12 +610,30 @@ public enum SpaceSetup {
             return names
         }
 
-        /// `~/Coconut Spaces/<company>`. A character that a folder name cannot have becomes a hyphen.
+        /// `~/coconuts/<company>`, in lower case with a hyphen for each run of other characters, as a folder that a
+        /// person types in a terminal: "Ada's company" is `~/coconuts/ada-s-company`. Until 2026-12-13 the folder was
+        /// `~/Coconut Spaces/<the name as written>`: a Mac that has that folder for this company keeps it, so a second
+        /// run finds the agent where it is and makes no second folder.
         public static func folder(space: String, home: URL = Install.homeFolder()) -> String {
             let name = space.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-            return home.appendingPathComponent("Coconut Spaces", isDirectory: true)
-                .appendingPathComponent(name.isEmpty || name.hasPrefix(".") ? "Space" : name, isDirectory: true).path
+            let written = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            let before = home.appendingPathComponent("Coconut Spaces", isDirectory: true)
+                .appendingPathComponent(written.isEmpty || written.hasPrefix(".") ? "Space" : written, isDirectory: true)
+            var isFolder: ObjCBool = false
+            if FileManager.default.fileExists(atPath: before.path, isDirectory: &isFolder), isFolder.boolValue {
+                return before.path
+            }
+            return home.appendingPathComponent("coconuts", isDirectory: true)
+                .appendingPathComponent(slug(name), isDirectory: true).path
+        }
+
+        /// The name in lower case, each run of characters that are no letter and no digit as one hyphen, none at an
+        /// end. A name with no letter and no digit is "company".
+        public static func slug(_ name: String) -> String {
+            let parts = name.lowercased().unicodeScalars
+                .split(whereSeparator: { !CharacterSet.alphanumerics.contains($0) })
+                .map { String(String.UnicodeScalarView($0)) }
+            return parts.isEmpty ? "company" : parts.joined(separator: "-")
         }
 
         /// The line of the first field that is not filled in, or nil.
