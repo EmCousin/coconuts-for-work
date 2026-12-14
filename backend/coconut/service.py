@@ -4,7 +4,7 @@
 
 1. It keeps the spaces of this Mac in step with the relay: the store, the sync thread, the socket watcher and the
    helper of team.py.
-2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconuts space` and
+2. It serves the space routes on the main listener with the token of <data>/gateway/bridge.json, so `coconuts company` and
    scripts/team.py work against it.
 3. It keeps the agents that this Mac declares for the space, and it saves their pages for the space.
 4. It gives the messages of the team chat that name an agent with its chat connected to the agent runner of that agent,
@@ -43,7 +43,7 @@ Routes, each with the token of the bridge file:
 `chat` says that the agent answers in the team chat. A declared agent starts with false. The step that connects the agent
 to its harness agent sets it to true. While it is true, the `bot` entry of the agent has `open: true`, so the app offers
 the agent after `@`. A change of `chat` writes the entry again in each space of the agent at the next pass.
-- `GET`, `PUT` and `DELETE /v1/team/rooms/<space>/settings` for `coconuts space settings` (space_settings.py).
+- `GET`, `PUT` and `DELETE /v1/team/rooms/<space>/settings` for `coconuts company settings` (space_settings.py).
 - `GET /v1/team/rooms/<space>/prefs` for `coconuts member prefs` (member_prefs.py).
 - `GET /v1/team/rooms/<space>/view-as` for `coconuts member views` (view_as.py).
 - The routes of team.py, `POST /v1/gateway/document` and `DELETE /v1/gateway/document`.
@@ -91,16 +91,16 @@ MODE = TEAM_MODE
 REFUSAL = 'Coconuts on this Mac does not serve this request.'
 MAX_HOME = 4096
 HOME = 'Give the agent folder of the agent as a full path that starts with /.'
-TEAM_FOLDER = 'Give the folder of the team as a full path that starts with /.'
-TEAM_PAGE = 'Each page of an agent here is for its spaces. Save the page with audience "team".'
+TEAM_FOLDER = 'Give the folder of the company as a full path that starts with /.'
+TEAM_PAGE = 'Each page of an agent here is for the people of its companies. Save the page with audience "people".'
 UNKNOWN_HOME = ('This agent folder is not the home of an agent of this Mac. Declare the agent first: coconuts agent new '
                 '<name> --home <path>.')
-CHAT_CONNECTED = ('The agent folder of the agent {name} has the team chat of Coconuts. Run coconuts agent disconnect-chat '
+CHAT_CONNECTED = ('The agent folder of the agent {name} has the chat of Coconuts. Run coconuts agent disconnect-chat '
                   '{name} first, then remove the agent.')
 NO_BOT = {'name': None, 'avatar': '', 'color': ''}
 # The answer to a send of an agent that names no person (gateway_message, gateway_file): an alert or a report for the
 # whole space. A space has no chat of people since 2026-12-04.
-NO_PERSON = ('A team has no chat for everyone, so Coconuts sent nothing. Write a thing that needs a person as a GitHub '
+NO_PERSON = ('A company has no chat for everyone, so Coconuts sent nothing. Write a thing that needs a person as a GitHub '
              'issue, or send it to the direct chat of that person. Write a report as a page.')
 # A send of an agent that carries an ask or a close: the question of a person is a GitHub issue since 2026-12-10.
 OLD_QUESTION = ('A question for a person is a GitHub issue now, so this send carries no ask and no close. Open an '
@@ -420,6 +420,9 @@ class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhonePush, Tea
         Documents.publish_page, and each page names the audience "team"."""
         # The raw text, as at the declaration: a strip would change a home whose folder name ends with a space.
         home = checked_home(data.get('home'))
+        if data.get('audience') == 'people':
+            # The word that a person reads and types. The stored value and each answer keep `team`.
+            data = dict(data, audience='team')
         if data.get('audience') != 'team':
             raise ServiceError(400, TEAM_PAGE)
         return self.publish_page(self._home_agent(home), data)
@@ -448,7 +451,7 @@ class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhonePush, Tea
         with self.lock:
             agent = self._team_agent(bot_id) if unicode_text(bot_id) else None
         if agent is None or agent['home'] != os.path.realpath(home):
-            raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
+            raise ServiceError(404, 'This chat is not a chat of an agent of this agent folder.')
         if direct is None:
             raise ServiceError(409, NO_PERSON)
         return self._phone_gateway_file(data, str(data.get('chat_id')), chat, agent)
@@ -476,7 +479,7 @@ class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhonePush, Tea
         with self.lock:
             agent = self._team_agent(bot_id) if unicode_text(bot_id) else None
         if agent is None or agent['home'] != os.path.realpath(home):
-            raise ServiceError(404, 'This chat is not a team chat of an agent of this agent folder.')
+            raise ServiceError(404, 'This chat is not a chat of an agent of this agent folder.')
         text = data.get('text')
         # Before the check of the text: an older sender gave a question or a close with no text of its own.
         if data.get('ask') is not None or data.get('close') is not None:
@@ -490,7 +493,7 @@ class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhonePush, Tea
             gone = answers and direct is not None and (direct == room_row['member'] or (
                 self._team_person(space, direct) is None and self._group(space, direct) is None))
         if not answers or room_row['state'] != ACTIVE or gone:
-            return {'recorded': False, 'reason': 'The agent does not answer in this team chat.'}
+            return {'recorded': False, 'reason': 'The agent does not answer in this chat.'}
         if direct is None:
             return {'recorded': False, 'reason': NO_PERSON}
         pieces = parts(text)
@@ -510,9 +513,9 @@ class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhonePush, Tea
             # `shown`: the chat shows the first parts, so a send under a new message ID would show them two times.
             answer.update(reason=f'The chat shows only {shown} of {len(pieces)} parts of this message.', shown=shown)
         elif result == SAY_FAILED:
-            answer['reason'] = 'The team log did not take this message.'
+            answer['reason'] = 'The log of the company did not take this message.'
         else:
-            answer['reason'] = 'The agent does not answer in this team chat.'
+            answer['reason'] = 'The agent does not answer in this chat.'
         if result == SAY_FAILED:
             answer['retry'] = True
         return answer

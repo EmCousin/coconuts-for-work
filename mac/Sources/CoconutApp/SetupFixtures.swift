@@ -18,8 +18,8 @@ extension SetupModel {
         let parts = name.split(separator: ":").map(String.init)
         let state = parts.count > 1 ? parts[1] : ""
         let folder = model.installFolder
-        model.names = SpaceSetup.Names(you: "Ada Lovelace", space: "Ada\u{2019}s space", agent: "Coconut",
-                                       folder: "/Users/ada/Coconut Spaces/Ada\u{2019}s space")
+        model.names = SpaceSetup.Names(you: "Ada Lovelace", space: "Ada\u{2019}s company", agent: "Coconut",
+                                       folder: "/Users/ada/Coconut Spaces/Ada\u{2019}s company")
         var rows = [
             CheckRow(id: "python", title: "Python", detail: "Python is on this Mac.", phase: .done),
             CheckRow(id: "login", title: "Open at login", detail: "Coconuts opens by itself when you log in.", phase: .waiting),
@@ -54,7 +54,7 @@ extension SetupModel {
                 rows[2].actions = [.tryAgain]
             case "unread":
                 rows = rows.map { CheckRow(id: $0.id, title: $0.title, detail: $0.detail, phase: .done) }
-                rows[3].detail = "Coconuts runs, but it could not read your space."
+                rows[3].detail = "Coconuts runs, but it could not read your company."
                 rows[3].technical = "The Coconuts service does not answer. Run coconut status, then try again."
                 rows[3].phase = .failed
                 rows[3].actions = [.checkAgain]
@@ -82,10 +82,10 @@ extension SetupModel {
             model.step = .space
             if state == "working" {
                 model.spacePhase = .working
-                model.spaceLine = "Adding Coconuts to your space."
+                model.spaceLine = "Adding Coconuts to your company."
             } else if state == "failed" {
                 model.spacePhase = .failed
-                model.spaceLine = "This network made too many spaces. Try again in an hour."
+                model.spaceLine = "This network made too many companies. Try again in an hour."
             }
         default:
             status.space = model.names.space

@@ -17,7 +17,7 @@ team_turns.member_rules names, and one row in `team_phone_files`. The limits are
 The layout of the member (GET and PUT `/v1/arrangement`, arrangement.py) is `<data>/members/<member>/layout.json`, with
 the same safe read and write (_phone_layout). The answer of a GET also has `space`: the layouts of the space and the
 layout of the member (space_settings.py), from the space's file `layout.json` in the folder of the space (the folder
-of the agent that only this space has, _space_layout_folder). `coconuts space settings` writes the layouts of that
+of the agent that only this space has, _space_layout_folder). `coconuts company settings` writes the layouts of that
 file; an agent or a person can edit it too.
 
 A direct chat of a member of the log takes no file, as before. The space of a phone has `direct_files: true`, so the app
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS team_phone_files (member TEXT NOT NULL, id TEXT NOT N
 CREATE INDEX IF NOT EXISTS team_phone_files_entry ON team_phone_files (member, entry);
 '''
 FIELDS = ('id', 'name', 'type', 'size', 'width', 'height')
-NO_FILES = 'Coconuts sends files in team chats only.'
+NO_FILES = 'Coconuts sends files in the chats of a company only.'
 REPEATED = 'This idempotency key belongs to a different request.'
 
 
@@ -233,7 +233,7 @@ class TeamPhoneFiles:
             return self._phone_layout(member, method, data, repeat, space)
         if method == 'POST' and parts[:3] == ['v1', 'team', 'rooms'] and parts[4:] == ['files']:
             if parts[3] != space:
-                raise ServiceError(404, 'This phone is not in this team.')
+                raise ServiceError(404, 'This phone is not in this company.')
             checked_key(repeat)
             item, content = checked_file(data, digest(f'{space}:phone-file:{member}:{repeat}')[:32] if repeat
                                          else token_hex(16))
@@ -241,12 +241,12 @@ class TeamPhoneFiles:
                 row = self.team_store.room(space)
                 if row is None or row['state'] != ACTIVE or not self.db.execute(
                         'SELECT 1 FROM team_phones WHERE room=? AND member=?', (space, member)).fetchone():
-                    raise ServiceError(409, 'This team is not active on this Mac now.')
+                    raise ServiceError(409, 'This company is not active on this Mac now.')
                 return {'room': space, 'file': self._phone_file_keep(space, member, item, content)}
         if (method == 'GET' and len(parts) == 10 and parts[:3] == ['v1', 'team', 'rooms'] and parts[4] == 'directs'
                 and parts[6] == 'messages' and parts[8] == 'files'):
             if parts[3] != space:
-                raise ServiceError(404, 'This phone is not in this team.')
+                raise ServiceError(404, 'This phone is not in this company.')
             share = self._phone_share(space, parts[5])
             with self.lock:
                 row = self.db.execute('''SELECT f.name, f.type, f.size, f.hash FROM team_phone_files f JOIN team_directs d
@@ -346,7 +346,7 @@ class TeamPhoneFiles:
                         raise ServiceError(409, 'The request for this file has stopped.')
                 share = self._team_share(space, bot_id, request, direct)
                 if share is None:
-                    raise ServiceError(409, 'Coconuts could not send the file to this team chat.')
+                    raise ServiceError(409, 'Coconuts could not send the file to this chat.')
                 self._phone_file_keep(space, direct, item, content, entry)
                 # The file goes into the conversation of the chat ID (team_turns.chat_id).
                 self._phone_write(space, entry, self.team_store.room(space)['member'], direct, share, text, thread=thread)

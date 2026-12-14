@@ -1,18 +1,18 @@
 # The Product page
 
-The Product page is the page with the key `ship` and the title Product, a tab of the space by default. It is a board (`board-page.md`): what waits on a person, the to-dos of the product, and a log of releases. The log is a setting of the company: the switch `release_log` of the space, on by default (the owner, 2026-12-13). Before you write the Product page, read it:
+The Product page is the page with the key `ship` and the title Product, a tab of the company by default. It is a board (`board-page.md`): what waits on a person, the to-dos of the product, and a log of releases. The log is a setting of the company: the switch `release_log` of the company, on by default (the owner, 2026-12-13). Before you write the Product page, read it:
 
 ```
-coconuts space settings --json   # settings.features.release_log
+coconuts company settings --json   # settings.features.release_log
 ```
 
-On, or when the command does not know the switch (an older Coconuts): the page has the log, and nobody asks for it. A new space starts with the tile there and empty. When you write a Product page that has no such tile, add it. That holds for the page of an older space and for a Product page of your own design.
+On, or when the command does not know the switch (an older Coconuts): the page has the log, and nobody asks for it. A new company starts with the tile there and empty. When you write a Product page that has no such tile, add it. That holds for the page of an older company and for a Product page of your own design.
 
-Off: write the page without the tile, and leave out the reads of GitHub below. A page that has the tile loses it at its next save. When a member asks for the log while the switch is off, say that the company turned it off and that the operator of the Mac turns it on with `coconuts space settings set feature.release_log on` (`cli.md`). Do not change the switch yourself for that ask.
+Off: write the page without the tile, and leave out the reads of GitHub below. A page that has the tile loses it at its next save. When a member asks for the log while the switch is off, say that the company turned it off and that the operator of the Mac turns it on with `coconuts company settings set feature.release_log on` (`cli.md`). Do not change the switch yourself for that ask.
 
 ## Save the page
 
-Save it as a board, with the command of `board-page.md`: the key `ship`, the title `Product`, the accent `violet`, the audience `team`. The starter page of a new space holds the tiles of `starter-space/ship.html`, beside this guide. Coconuts gives you no read of a saved page. Build the data of every tile again from its source, or read the file of the page where pages are files (`pages.md`, "Pages as files").
+Save it as a board, with the command of `board-page.md`: the key `ship`, the title `Product`, the accent `violet`, the audience `people`. The starter page of a new company holds the tiles of `starter-space/ship.html`, beside this guide. Coconuts gives you no read of a saved page. Build the data of every tile again from its source, or read the file of the page where pages are files (`pages.md`, "Pages as files").
 
 ## The log of releases
 
@@ -37,7 +37,7 @@ A row of the log has no `mark`: a ring is a thing to do.
 
 ## Where the log comes from
 
-The source is the repository of the space on GitHub, read with `gh`, as you read its issues. `coconuts github status --json` gives it as `repository` (`github.json` of your agent folder). With no repository, or when `gh` cannot read it, write the tile with no rows and name it in your reply. Never fill the log from memory or from a chat.
+The source is the repository of the company on GitHub, read with `gh`, as you read its issues. `coconuts github status --json` gives it as `repository` (`github.json` of your agent folder). With no repository, or when `gh` cannot read it, write the tile with no rows and name it in your reply. Never fill the log from memory or from a chat.
 
 Use the first of these three that the repository has. Do not mix them.
 

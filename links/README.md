@@ -4,15 +4,15 @@ The web form of an invite link, `https://<links.host>/i/<token>`, and the file t
 app owns that path.
 
 ```
-accepts https://<links.host>/i/<token>   → page: the name of the space, the expiry, the `coconuts space join` command
+accepts https://<links.host>/i/<token>   → page: the name of the company, the expiry, the `coconuts company join` command
 accepts https://<links.host>/i/<token>/  → the same page: a browser adds one slash at the end of a path
 accepts https://<links.host>/.well-known/apple-app-site-association
                                                → the associated domain file, as Apple reads it
 accepts https://<links.host>/review     → the page of App Review: a form for the password, then a pairing link
 ```
 
-A person shares the web form, because a mail or a chat keeps an https link. The page names the space, says when the
-invite ends, tells the person to paste its address into `coconuts space join` on the Mac that joins, and links the
+A person shares the web form, because a mail or a chat keeps an https link. The page names the company, says when the
+invite ends, tells the person to paste its address into `coconuts company join` on the Mac that joins, and links the
 download. The token is the same bytes as in `coconut://team/<token>`, so the tool takes either form
 (docs/team-log.md, "Invite and join"). A change of `src/worker.js` reaches the page only with a deploy of this Worker.
 
@@ -20,7 +20,7 @@ download. The token is the same bytes as in `coconut://team/<token>`, so the too
 
 The page is about one invite, and the invite is a secret. So:
 
-- The Worker decodes the token and keeps no copy. It never asks the relay for the space, so it never has the key of the space. (Only `/review` asks the relay, see below.)
+- The Worker decodes the token and keeps no copy. It never asks the relay for the company, so it never has the key of the company. (Only `/review` asks the relay, see below.)
 - It writes no log: `[observability] enabled = false` in `wrangler.toml`, and no `console` call.
 - The answer has `cache-control: no-store`, `referrer-policy: no-referrer`, `x-robots-tag: noindex, nofollow, noarchive`
   and a content security policy of `default-src 'none'`. So no preview card of a chat caches the link, and the page

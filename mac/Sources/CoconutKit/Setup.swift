@@ -391,7 +391,7 @@ extension TeamPhones {
                     continue
                 }
                 say("Coconuts started the service again. Its relay sidecar runs (\(state?["state"] as? String ?? "starting")).")
-                say("Pair the phone of a member with coconuts member pair <code> <member> [<space>].")
+                say("Pair the phone of a member with coconuts member pair <code> <member> [<company>].")
             } else {
                 if let oldSidecar, alive(oldSidecar) {
                     problem = "The service started again, but the relay sidecar \(oldSidecar) still runs."
@@ -542,13 +542,13 @@ public struct PairLink: Equatable, Sendable {
 // The space
 
 extension TeamTool {
-    /// `coconuts space create <name>`: make a space. This Mac is its admin. It replaces `python3 scripts/team.py create`
+    /// `coconuts company create <name>`: make a company. This Mac is its admin. It replaces `python3 scripts/team.py create`
     /// for a person and an agent. `relay` is a relay on this Mac, for a test or a preview.
     func create(name: String, memberName: String?, relay: String?, json: Bool = false) async throws -> TeamOutput {
         let data = try await makeSpaceAnswer(name: name, memberName: memberName, relay: relay)
         let room = try JSONDecoder.team.decode(Answer.self, from: data).room
         if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
-        return TeamOutput(lines: ["This Mac made the space \(room.name).", "ID: \(room.room)",
+        return TeamOutput(lines: ["This Mac made \(room.name).", "ID: \(room.room)",
                                   "To add an agent, run: coconuts agent new <name> --home <agent folder>"])
     }
 
@@ -567,7 +567,7 @@ extension TeamTool {
     }
 }
 
-/// The space of a person at this Mac, with its agent: `coconuts setup space`, and the second step of the setup window.
+/// The company of a person at this Mac, with its agent: `coconuts setup company`, and the second step of the setup window.
 public enum SpaceSetup {
     public struct Names: Equatable, Sendable {
         /// The name of the person, as the member list shows it.
@@ -576,6 +576,19 @@ public enum SpaceSetup {
         public var agent: String
         /// The folder of the agent: a full path.
         public var folder: String
+        /// Only from `suggested`: the names that it gave before 2026-12-13, when the word was space.
+        public var earlier: Earlier?
+
+        /// The name and the folder that `suggested` gives now, and those that it gave before 2026-12-13
+        /// ("<first name>'s space"). While `space` and `folder` are still the suggested ones, a run uses again the
+        /// company that this Mac made under the earlier name, with its folder (SpaceSetup.run): a second run after an
+        /// update makes no second company.
+        public struct Earlier: Equatable, Sendable {
+            public var suggested: String
+            public var suggestedFolder: String
+            public var space: String
+            public var folder: String
+        }
 
         public init(you: String, space: String, agent: String, folder: String) {
             self.you = you
@@ -584,16 +597,21 @@ public enum SpaceSetup {
             self.folder = folder
         }
 
-        /// What the form shows first: the name of the account, "<first name>'s space", the agent "Coconut", and a
-        /// folder of the space in `~/Coconut Spaces`.
+        /// What the form shows first: the name of the account, "<first name>'s company", the agent "Coconut", and a
+        /// folder with the name of the company in `~/Coconut Spaces`. The folder keeps its name: it is on the Macs of
+        /// before.
         public static func suggested(fullName: String, home: URL = Install.homeFolder()) -> Names {
             let you = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
             let first = you.split(separator: " ").first.map(String.init) ?? ""
-            let space = first.isEmpty ? "My space" : "\(first)\u{2019}s space"
-            return Names(you: you, space: space, agent: "Coconut", folder: folder(space: space, home: home))
+            let space = first.isEmpty ? "My company" : "\(first)\u{2019}s company"
+            let before = first.isEmpty ? "My space" : "\(first)\u{2019}s space"
+            var names = Names(you: you, space: space, agent: "Coconut", folder: folder(space: space, home: home))
+            names.earlier = Earlier(suggested: space, suggestedFolder: names.folder, space: before,
+                                    folder: folder(space: before, home: home))
+            return names
         }
 
-        /// `~/Coconut Spaces/<space>`. A character that a folder name cannot have becomes a hyphen.
+        /// `~/Coconut Spaces/<company>`. A character that a folder name cannot have becomes a hyphen.
         public static func folder(space: String, home: URL = Install.homeFolder()) -> String {
             let name = space.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
@@ -604,7 +622,7 @@ public enum SpaceSetup {
         /// The line of the first field that is not filled in, or nil.
         public var problem: String? {
             if you.trimmingCharacters(in: .whitespaces).isEmpty { return "Give your name." }
-            if space.trimmingCharacters(in: .whitespaces).isEmpty { return "Give the name of the space." }
+            if space.trimmingCharacters(in: .whitespaces).isEmpty { return "Give the name of the company." }
             if agent.trimmingCharacters(in: .whitespaces).isEmpty { return "Give the name of the agent." }
             if !(folder as NSString).expandingTildeInPath.hasPrefix("/") { return "Give the full path of the folder of the agent." }
             return nil
@@ -625,15 +643,15 @@ public enum SpaceSetup {
         /// True when the chat of the agent is on now.
         public var chat = true
 
-        /// The lines of `coconuts setup space`: one for each step, with "already" for a step that had nothing to do.
+        /// The lines of `coconuts setup company`: one for each step, with "already" for a step that had nothing to do.
         public var lines: [String] {
             func line(_ step: Step, _ new: String, _ old: String) -> String { made.contains(step) ? new : old }
             return [
-                line(.space, "This Mac made the space \(space).", "The space \(space) is already on this Mac."),
+                line(.space, "This Mac made \(space).", "\(space) is already on this Mac."),
                 line(.agent, "This Mac declared the agent \(agent) for the folder \(folder).",
                      "The agent \(agent) is already declared for the folder \(folder)."),
-                line(.add, "The agent \(agent) is in the space \(space) now.",
-                     "The agent \(agent) is already in the space \(space)."),
+                line(.add, "The agent \(agent) is in \(space) now.",
+                     "The agent \(agent) is already in \(space)."),
                 made.contains(.chat) ? "The chat of \(agent) is connected."
                     : chat ? "The chat of \(agent) is already connected."
                     : "The chat of \(agent) is off, and this command left it off. To turn it on, run: coconuts agent "
@@ -682,8 +700,19 @@ public enum SpaceSetup {
         if let problem = names.problem { throw TeamFailure(lines: [problem], status: 64) }
         let tool = TeamTool(transport: transport)
         let you = names.you.trimmingCharacters(in: .whitespaces), agentName = names.agent.trimmingCharacters(in: .whitespaces)
-        let spaceName = names.space.trimmingCharacters(in: .whitespaces)
-        let folder = URL(fileURLWithPath: (names.folder as NSString).expandingTildeInPath).standardizedFileURL
+        var spaceName = names.space.trimmingCharacters(in: .whitespaces)
+        var folderPath = names.folder
+        func own(_ name: String) -> (TeamRoom) -> Bool { { $0.name == name && $0.isAdmin && $0.state == "active" } }
+        // Each check comes before the first change.
+        let rooms = try tool.decode(try await tool.call("GET", "/v1/team/rooms")).rooms
+        // The suggested name was "<first name>'s space" before 2026-12-13. A run with the suggested names of today
+        // goes on with the company that this Mac made under that name, in its folder, and makes no second one.
+        if let earlier = names.earlier, names.space == earlier.suggested, names.folder == earlier.suggestedFolder,
+           !rooms.contains(where: own(spaceName)), rooms.contains(where: own(earlier.space)) {
+            spaceName = earlier.space
+            folderPath = earlier.folder
+        }
+        let folder = URL(fileURLWithPath: (folderPath as NSString).expandingTildeInPath).standardizedFileURL
         var made: [Step] = []
 
         func bots() async throws -> [TeamServiceStatus.Bots.Bot] {
@@ -692,8 +721,6 @@ public enum SpaceSetup {
         // The service keeps the real path of a folder.
         let real = folder.resolvingSymlinksInPath().path
         func ours(_ bot: TeamServiceStatus.Bots.Bot) -> Bool { bot.home == real || bot.home == folder.path }
-        // Each check comes before the first change.
-        let rooms = try tool.decode(try await tool.call("GET", "/v1/team/rooms")).rooms
         var listed = try await bots()
         if let other = listed.first(where: { !ours($0) && $0.name.caseInsensitiveCompare(agentName) == .orderedSame }) {
             throw TeamFailure("This Mac already has an agent with the name \(other.name), for the folder "
@@ -703,7 +730,7 @@ public enum SpaceSetup {
 
         progress(.space)
         var room: TeamRoom
-        if let found = rooms.first(where: { $0.name == spaceName && $0.isAdmin && $0.state == "active" }) {
+        if let found = rooms.first(where: own(spaceName)) {
             room = found
         } else {
             room = try await tool.makeSpace(name: spaceName, memberName: you, relay: relay)
@@ -731,7 +758,7 @@ public enum SpaceSetup {
         if !room.bots.contains(where: { $0.thisMac && $0.botId == id }) {
             _ = try await tool.call("POST", "/v1/team/rooms/\(tool.path(room.room))/bots", ["bot_id": id])
             guard try await tool.shares(.init(id: id, name: bot.name), in: room) else {
-                throw TeamFailure("The service answered, but the agent \(bot.name) is not in the space \(room.name). Try again.")
+                throw TeamFailure("The service answered, but the agent \(bot.name) is not in \(room.name). Try again.")
             }
             made.append(.add)
         }
@@ -866,7 +893,7 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
 
     /// The first step that is not complete. Only an active space counts. A Mac in a space without an agent of its
     /// own is complete, when another Mac runs the agent of the space or when the space is of another person: its own
-    /// space is a choice (`coconuts setup space`), not a missing step. Only a space of which this Mac is the admin,
+    /// space is a choice (`coconuts setup company`), not a missing step. Only a space of which this Mac is the admin,
     /// with no agent at all, is a set-up that stopped. A chat that is off is a choice too, and it is no step.
     public var step: Step {
         if !installed || service == .notInstalled || service == .stopped { return .install }
@@ -878,8 +905,9 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
         return .done
     }
 
-    /// The word of `coconuts setup` for the step: install, space, joining, phone, none after the set-up, or unknown.
-    public var nextStep: String { step == .done ? "none" : step.rawValue }
+    /// The word of `coconuts setup` for the step: install, company, joining, phone, none after the set-up, or unknown.
+    /// `--json` keeps the word of before for the company: `next_step` is `space`.
+    public var nextStep: String { step == .done ? "none" : step == .space ? "company" : step.rawValue }
 
     enum CodingKeys: String, CodingKey {
         case python, install, installed, service, space, room, member, agent, chat
@@ -1017,15 +1045,15 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
             installed ? "Coconuts: installed in \(install)"
                 : "Coconuts: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
             "Service: \(service.rawValue.replacingOccurrences(of: "_", with: " "))",
-            unread != nil ? "Space: unknown" : space.map {
-                spaceState == "joining" ? "Space: \($0). This Mac is joining it. Run coconuts setup again in a minute."
-                    : "Space: \($0)" } ?? "Space: none. Run: coconuts setup space",
+            unread != nil ? "Company: unknown" : space.map {
+                spaceState == "joining" ? "Company: \($0). This Mac is joining it. Run coconuts setup again in a minute."
+                    : "Company: \($0)" } ?? "Company: none. Run: coconuts setup company",
             unread != nil ? "Agent: unknown" : agent.map { "Agent: \($0) (\(agentFolder ?? "no folder"))" }
-                ?? (space == nil ? "Agent: none. Run: coconuts setup space"
+                ?? (space == nil ? "Agent: none. Run: coconuts setup company"
                     : spaceState == "joining" ? "Agent: none"
                     : otherAgent != nil ? "Agent: \(otherAgent ?? ""), on the Mac of \(otherAgentMember ?? "another member")"
-                    : admin ? "Agent: none. Run: coconuts setup space --space \(word(space ?? ""))"
-                    : "Agent: none. To make a space of your own with an agent, run: coconuts setup space"),
+                    : admin ? "Agent: none. Run: coconuts setup company --company \(word(space ?? ""))"
+                    : "Agent: none. To make a company of your own with an agent, run: coconuts setup company"),
             "Chat of the agent: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
                 : chat ? "on" : "off. Run: coconuts agent connect-chat \(word(agent ?? "")) --confirm"),
             "Agent runner: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
@@ -1077,11 +1105,12 @@ public enum SetupCommand: Equatable, Sendable {
 
     public static let usage = """
         Usage: coconuts setup [--json] [--github]
-               coconuts setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>] [--json]
+               coconuts setup company [--you <your name>] [--company <name>] [--agent <name>] [--folder <path>] [--json]
         """
 
     public static func parse(_ arguments: [String]) throws -> SetupCommand {
-        guard arguments.first == "space" else {
+        // `setup space` and `--space` are the earlier names.
+        guard arguments.first == "company" || arguments.first == "space" else {
             guard Set(arguments).isSubset(of: ["--json", "--github"]), Set(arguments).count == arguments.count else {
                 throw TeamFailure(lines: [usage], status: 64)
             }
@@ -1090,7 +1119,7 @@ public enum SetupCommand: Equatable, Sendable {
         var options: [String: String] = [:]
         var index = 1, json = false
         while index < arguments.count {
-            let name = arguments[index]
+            let name = arguments[index] == "--company" ? "--space" : arguments[index]
             if name == "--json" && !json {
                 json = true
                 index += 1

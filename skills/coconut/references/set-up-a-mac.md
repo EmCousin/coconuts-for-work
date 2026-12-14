@@ -18,14 +18,14 @@ Rules for the whole guide:
 - Change nothing in the install folder (`install` in the JSON, by default `~/Coconut`), and write no file yourself: each change of this guide is a command of `coconut`.
 - Run each `coconut` command as this guide writes it, alone on its line. Never add `--take-over` to a command.
 
-## 1. Coconuts, the space and the iPhone
+## 1. Coconuts, the company and the iPhone
 
 **Check.** Run `coconuts setup --json` and read `next_step`.
 
 | `next_step` | Do |
 |---|---|
 | `install` | The app installs Coconuts. Tell the person: "Open Coconuts in the Applications folder and press Install Coconuts." Run the check again each 20 seconds, for up to 5 minutes. |
-| `space` | Run `coconuts setup space`. It makes the space of the person, the agent and the folder of the agent, with the name of the Mac account. |
+| `space` | Run `coconuts setup company`. It makes the company of the person, the agent and the folder of the agent, with the name of the Mac account. |
 | `joining` | Wait 30 seconds and check again, up to 5 minutes. |
 | `phone` | This step is the person's. Tell them once: "Open Coconuts on the Mac. Its window shows a code for your iPhone." Then go on with step 2. Do not wait for the phone. |
 | `unknown` | The service does not answer. Wait 20 seconds and check again, up to 3 times. Then stop and tell the person the line that the command printed on the standard error. |
@@ -35,7 +35,7 @@ Rules for the whole guide:
 
 Read `outside` now. When it is `true`, a program of the person's own already runs this agent and answers its chats. Then **skip steps 2 and 4**: Coconuts writes nothing into that folder, gives that agent no key and chooses no harness for it. Do steps 3, 5 and 6, and say it in the summary.
 
-**If it fails.** `coconuts setup space` prints one line that says why. Tell the person that line and stop: without an agent folder no later step works. When `agent` is null and `other_agent` has a value, the agent of the space runs on another Mac: stop, and say that this Mac has nothing to finish.
+**If it fails.** `coconuts setup company` prints one line that says why. Tell the person that line and stop: without an agent folder no later step works. When `agent` is null and `other_agent` has a value, the agent of the company runs on another Mac: stop, and say that this Mac has nothing to finish.
 
 ## 2. The agent folder
 
@@ -53,11 +53,11 @@ One file is better written now: the file that says who the agent is. Its name is
 coconuts agent folder
 ```
 
-It writes the starter text (`references/starter-persona.md` of this skill) with the names of the agent, the space and the person. It never changes a file that is there.
+It writes the starter text (`references/starter-persona.md` of this skill) with the names of the agent, the company and the person. It never changes a file that is there.
 
 **Expect.** "Coconuts wrote <file>", or "<file> is there already". `coconuts setup --json` now has `finish.agent_folder: true`.
 
-**If it fails.** The command prints one line. "has no agent yet": run `coconuts setup space` (step 1). "the runner of Coconuts is off": go on with step 3 and name it in the summary.
+**If it fails.** The command prints one line. "has no agent yet": run `coconuts setup company` (step 1). "the runner of Coconuts is off": go on with step 3 and name it in the summary.
 
 ## 3. The skills
 
@@ -124,7 +124,7 @@ When `finish.model` stays `false`, the summary says: "The agent cannot answer ye
 
 ## 5. GitHub
 
-The agent works in GitHub with the `gh` command, as the Mac account. Coconuts keeps one fact: the repository that holds the work of the space, in `<agent folder>/github.json`.
+The agent works in GitHub with the `gh` command, as the Mac account. Coconuts keeps one fact: the repository that holds the work of the company, in `<agent folder>/github.json`.
 
 **Check.** Run `coconuts github status --json`. When `ready` is `true`, go to step 6. Else read its three fields. (`coconuts setup --json` asks `gh` only with `--github`; without it `finish.github` is null.)
 
@@ -132,7 +132,7 @@ The agent works in GitHub with the `gh` command, as the Mac account. Coconuts ke
 
 1. `gh` is null. When `brew` is on this Mac, run `brew install gh`. Else tell the person: "Install the GitHub command from https://cli.github.com, then tell me." Check again.
 2. `login` is null. Tell the person: "Open a new Terminal window and run `gh auth login`. Tell me when it is done." You do not run it: it is interactive, and it is the person's login. After the answer, check again. When `login` is still null after two tries, go on and name it in the summary.
-3. `repository` is null. **Ask**: "Which repository on GitHub holds the work of your space? Answer as owner/name." Check that `gh` can read it, then store it:
+3. `repository` is null. **Ask**: "Which repository on GitHub holds the work of your company? Answer as owner/name." Check that `gh` can read it, then store it:
 
    ```
    gh repo view <owner>/<name> --json nameWithOwner --jq .nameWithOwner
@@ -154,7 +154,7 @@ No command on the Mac sends a test message as the person. The test is the person
 Then print the summary: exactly five lines, each with what is true now. Take each from the JSON, not from what you did.
 
 ```
-Space and agent: <space>, with the agent <agent> in <agent folder>.
+Company and agent: <company>, with the agent <agent> in <agent folder>.
 Skills: <the count> installed in <agent folder>/skills.
 Model: <by `model_by`: "the agent answers with a key of a model" (key) | "the agent answers with Claude Code" (login) | "your own program answers for the agent, and Coconuts changed nothing of it" (outside) | "none yet: the agent cannot answer">.
 GitHub: <login>, repository <owner>/<name> | <what is missing>.

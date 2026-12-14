@@ -39,7 +39,7 @@ elif words[0] == 'pair-link':
         sys.stderr.write('The phones of the members are off on this Mac.\n')
         code = 1
     elif any(member['name'] == words[1] for member in state['members']):
-        sys.stderr.write('A phone member of this team has the name %s: member ID x.\n' % words[1])
+        sys.stderr.write('A phone member of this company has the name %s: member ID x.\n' % words[1])
         code = 1
     else:
         number = len(state['calls'])

@@ -1,5 +1,5 @@
 // The web form of an invite link: https://<LINKS_HOST>/i/<token>. The page tells the person to paste its address
-// into `coconuts space join` on the Mac that joins (docs/team-log.md, "Invite and join"). The associated domain file
+// into `coconuts company join` on the Mac that joins (docs/team-log.md, "Invite and join"). The associated domain file
 // is unchanged. The secret of the invite is in the token: this Worker decodes it and keeps no
 // copy, so it never logs a link and never asks the relay for one.
 //
@@ -215,7 +215,7 @@ export default {
     const found = invite(token.replace(/\/+$/, ''));
     if (!found) {
       return page(
-        { title: 'Invite link not valid', body: '<h1>This invite link is not valid.</h1><p>Ask an admin of the space for a new link.</p>' },
+        { title: 'Invite link not valid', body: '<h1>This invite link is not valid.</h1><p>Ask an admin of the company for a new link.</p>' },
         400,
       );
     }
@@ -223,7 +223,7 @@ export default {
       return page({
         title: `Invite to ${found.name} expired`,
         body: `<h1>This invite has expired</h1><p>The invite to <strong>${escape(found.name)}</strong> is past its end.
-Ask an admin of the space for a new link.</p>`,
+Ask an admin of ${escape(found.name)} for a new link.</p>`,
       }, 410);
     }
     return page({
@@ -232,7 +232,7 @@ Ask an admin of the space for a new link.</p>`,
 <p>This invite ends ${escape(new Date(found.expires * 1000).toUTCString())}.</p>
 <p>On the Mac that joins, copy the address of this page. Run this command in Terminal, and paste the address when
 it asks for the invite link:</p>
-<p><code>/Applications/Coconut.app/Contents/Helpers/coconuts space join</code></p>
+<p><code>/Applications/Coconut.app/Contents/Helpers/coconuts company join</code></p>
 <p class="small">No Coconuts on that Mac? <a href="${escape(env.DOWNLOAD_URL || '')}">Download Coconuts for Mac</a>, open it, and choose Set Up
 first.</p>`,
     });

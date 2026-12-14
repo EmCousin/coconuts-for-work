@@ -511,7 +511,7 @@ def _move(db, agents: dict, home, write_files: bool, team: bool = False) -> list
             lines.append(f'  PROBLEM {name}: another agent has the folder {folder}.')
             continue
         if agent['id'] != document['bot_id'] and document['id'] in shared:
-            lines.append(f'  PROBLEM {name}: a page of a chat that a team has. Stop sharing it first.')
+            lines.append(f'  PROBLEM {name}: a page of a chat that a company has. Stop sharing it first.')
             continue
         target = Path(folder) / PAGES / document['key']
         if (_identity(folder), document['key']) in targets:

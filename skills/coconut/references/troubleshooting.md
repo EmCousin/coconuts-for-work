@@ -59,5 +59,5 @@ All Coconuts data is in the install folder (default `~/Coconut`).
 | `.runtime/host/logs/tunnel.log`, `tunnel-error.log` | The relay sidecar. |
 | `.runtime/host/tunnel/events.log`, `events.log.1` | The connection events of the relay sidecar, as JSON lines. |
 | `.runtime/host/tunnel/status.json` | The state of the relay sidecar, with the last disconnect and its cause. |
-| `.runtime/host/coconut.sqlite3` | The Coconuts database: the spaces, the agents, the chats and the usage. |
+| `.runtime/host/coconut.sqlite3` | The Coconuts database: the companies, the agents, the chats and the usage. |
 | `skills/coconut` | This skill. |

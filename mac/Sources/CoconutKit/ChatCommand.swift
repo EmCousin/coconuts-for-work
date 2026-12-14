@@ -1,6 +1,6 @@
 import Foundation
 
-/// `coconuts chat`: the group chats of a space, and `coconuts chat create` for a new one. The service does the work:
+/// `coconuts chat`: the group chats of a company, and `coconuts chat create` for a new one. The service does the work:
 /// `GET` and `POST /v1/team/rooms/<room>/groups` on the main listener, with the token of the bridge file
 /// (backend/coconut/team_groups.py, `_team_route`, and docs/team-log.md, "Group chats of phone members"). No rule of a
 /// chat is in the tool: a refusal prints the text of the service.
@@ -26,9 +26,11 @@ public enum ChatCommand: Equatable, Sendable {
                 positional.append(argument)
                 continue
             }
-            guard ["--space", "--creator", "--with", "--agent"].contains(argument), options[argument] == nil,
+            // `--space` is the earlier name of `--company`.
+            let option = argument == "--company" ? "--space" : argument
+            guard ["--space", "--creator", "--with", "--agent"].contains(option), options[option] == nil,
                   index < arguments.count, !arguments[index].isEmpty else { throw usage }
-            options[argument] = arguments[index]
+            options[option] = arguments[index]
             index += 1
         }
         if positional.isEmpty {
@@ -53,7 +55,7 @@ extension TeamTool {
                 let data = try await chatCall("GET", room)
                 if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
                 let chats = (try Self.object(data)["groups"] as? [[String: Any]]) ?? []
-                if chats.isEmpty { return TeamOutput(lines: ["The space \(room.name) has no group chat."]) }
+                if chats.isEmpty { return TeamOutput(lines: ["\(room.name) has no group chat."]) }
                 var lines: [String] = []
                 for chat in chats {
                     if !lines.isEmpty { lines.append("") }
@@ -68,7 +70,7 @@ extension TeamTool {
                 let data = try await chatCall("POST", room, body)
                 if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
                 guard let chat = try Self.object(data)["group"] as? [String: Any] else { throw ChatAnswer() }
-                return TeamOutput(lines: ["The chat \(chat["name"] as? String ?? name) is in the space \(room.name) now."]
+                return TeamOutput(lines: ["The chat \(chat["name"] as? String ?? name) is in \(room.name) now."]
                                   + Self.chatLines(chat).dropFirst())
             }
         } catch let failure as TeamFailure {

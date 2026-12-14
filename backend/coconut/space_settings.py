@@ -39,7 +39,7 @@ Two things are settings of a space:
      lists them, and `coconuts chat create` still makes one.
    - `chat_costs`: the app shows what a reply and a chat cost. Off, the usage route of a chat answers a phone 404.
    - `release_log`: the log of releases on the Product page. The agent of the space writes that page, so the service
-     gates no route for it: the agent reads the switch (`coconuts space settings --json`) and, off, writes the page
+     gates no route for it: the agent reads the switch (`coconuts company settings --json`) and, off, writes the page
      without the log (`skills/coconut/references/product-page.md`).
 
 3. Its projects, in the same file: each a part of the space for one business or product of it (the owner,
@@ -57,7 +57,7 @@ Two things are settings of a space:
 No name of a company is here.
 
 Routes:
-- `GET /v1/team/rooms/<space>/settings` for a tool of this Mac (`coconuts space settings`, the token of the bridge file)
+- `GET /v1/team/rooms/<space>/settings` for a tool of this Mac (`coconuts company settings`, the token of the bridge file)
   and for the phone of a member of the space: `{"room", "settings": {"layouts", "default", "features"}, "defaults"}`.
 - `PUT /v1/team/rooms/<space>/settings` for a tool of this Mac only, with one or more of `layouts` (the whole list, in
   its order: a layout that the list lacks goes), `default` (the ID of a layout), `features` (a switch that the body
@@ -90,10 +90,10 @@ NAME = 'settings.json'
 LIMIT = 16 * 1024
 DEFAULTS = {'features': {'ai_spend': True, 'group_chats': True, 'chat_costs': True, 'release_log': True}, 'projects': []}
 SPACE_ID = re.compile(r'[a-f0-9]{64}')
-NO_SPACE = 'This Mac is in no space with this ID.'
-SPEND_OFF = 'The AI spend is off in this space.'
-COSTS_OFF = 'The costs of a chat are off in this space.'
-GROUPS_OFF = 'Group chats are off in this space. The operator of the Mac turns them on with coconuts space settings.'
+NO_SPACE = 'This Mac is in no company with this ID.'
+SPEND_OFF = 'The AI spend is off in this company.'
+COSTS_OFF = 'The costs of a chat are off in this company.'
+GROUPS_OFF = 'Group chats are off in this company. The operator of the Mac turns them on with coconuts company settings.'
 # One writer at a time: a change reads the file and writes it whole.
 _LOCK = threading.Lock()
 
@@ -109,12 +109,12 @@ PAGE_KEY = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 SYMBOL = re.compile(r'[A-Za-z0-9._-]{0,64}')
 CHAT = {'kind': 'chat', 'name': 'Chat', 'symbol': ''}
 ONE_BAR = {'id': 'one-bar', 'name': 'One bar', 'oneBar': True, 'tabs': []}
-TABS_FIXED = ('The space sets the tabs. Choose one of the layouts of the space in Settings. The operator of the Mac '
-              'changes a layout with coconuts space settings.')
-NO_PROJECT_FOLDER = ('This space has no folder of its own for the folders of its projects: its agent is shared with '
-                     'another space. Give the space an agent of its own first (coconuts agent new).')
-NO_FOLDER = ('This space has no folder of its own for its layouts: its agent is shared with another space. Give the '
-             'space an agent of its own first (coconuts agent new).')
+TABS_FIXED = ('The company sets the tabs. Choose one of the layouts of the company in Settings. The operator of the Mac '
+              'changes a layout with coconuts company settings.')
+NO_PROJECT_FOLDER = ('This company has no folder of its own for the folders of its projects: its agent is shared with '
+                     'another company. Give the company an agent of its own first (coconuts agent new).')
+NO_FOLDER = ('This company has no folder of its own for its layouts: its agent is shared with another company. Give the '
+             'company an agent of its own first (coconuts agent new).')
 
 
 def _name(value) -> str | None:
@@ -301,7 +301,7 @@ class SpaceSettings:
         except FileNotFoundError:
             return resolved(None), None
         except (OSError, ValueError, RecursionError):
-            return resolved(None), f'{NAME} is not a JSON object. The space has the default settings.'
+            return resolved(None), f'{NAME} is not a JSON object. The company has the default settings.'
         return resolved(value), None
 
     def space_layouts(self, space: str) -> dict:
@@ -330,10 +330,10 @@ class SpaceSettings:
             raise ServiceError(409, NO_FOLDER)
         path = found[1] / LAYOUT
         if path.is_symlink() or found[1].is_symlink():
-            raise ServiceError(409, f'{LAYOUT} of the space is a symbolic link. Coconuts writes no file there.')
+            raise ServiceError(409, f'{LAYOUT} of the company is a symbolic link. Coconuts writes no file there.')
         answer = read(path)
         if 'error' in answer or (answer['arrangement'] is None and os.path.lexists(path)):
-            raise ServiceError(409, f'{LAYOUT} of the space is not a JSON object. Repair or remove {path} first.')
+            raise ServiceError(409, f'{LAYOUT} of the company is not a JSON object. Repair or remove {path} first.')
         file = dict(answer['arrangement'] or {})
         if layouts is None:
             if 'layouts' not in file and 'default' not in file:
@@ -347,7 +347,7 @@ class SpaceSettings:
                               if tab['kind'] == 'page'])
         text = (json.dumps(file, indent=2, ensure_ascii=False) + '\n').encode()
         if len(text) > LAYOUT_LIMIT:
-            raise ServiceError(400, f'{LAYOUT} of the space is at most {LAYOUT_LIMIT // 1024} KB.')
+            raise ServiceError(400, f'{LAYOUT} of the company is at most {LAYOUT_LIMIT // 1024} KB.')
         found[1].mkdir(mode=0o700, parents=True, exist_ok=True)
         part = path.with_name(f'.{token_hex(16)}.part')
         handle = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -451,7 +451,7 @@ class SpaceSettings:
                     ids = [layout['id'] for layout in layouts]
                     default = data.get('default', config['default'] if config['default'] in ids else ids[0])
                     if default not in ids:
-                        raise ServiceError(400, f'default is the id of a layout of the space: {", ".join(ids)}.')
+                        raise ServiceError(400, f'default is the id of a layout of the company: {", ".join(ids)}.')
                     self._space_layouts_write(space, layouts, default)
                 if settings is not None:
                     self._space_settings_write(space, settings)
@@ -487,7 +487,7 @@ class SpaceSettings:
             if any(value.get(field, ...) != stored.get(field, ...) for field in ('tabs', 'oneBar')):
                 raise ServiceError(403, TABS_FIXED)
             if 'layout' in value and value['layout'] not in layouts:
-                raise ServiceError(400, f'This space has no such layout. Its layouts: {", ".join(layouts)}.')
+                raise ServiceError(400, f'This company has no such layout. Its layouts: {", ".join(layouts)}.')
         return super()._phone_layout(member, method, data, repeat, room)
 
     def _phone_space(self, space: dict, member: str) -> dict:

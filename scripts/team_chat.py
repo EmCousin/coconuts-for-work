@@ -34,7 +34,7 @@ import host
 
 # A second command for the same agent waits this long, then changes nothing.
 LOCK_SECONDS = 10
-FULL_MAC = ('This data folder belongs to an old full Coconuts install, so no agent answers in a space here. Start the '
+FULL_MAC = ('This data folder belongs to an old full Coconuts install, so no agent answers in a company here. Start the '
             'Coconuts service once in a new data folder.')
 # Requests go to loopback only, never through a proxy from the environment.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -90,7 +90,7 @@ def connect(data: Path, argument: str, confirm: bool) -> tuple[list[str], dict]:
     bot = find_bot(data, argument)
     name = bot['name']
     command = f'coconuts agent connect-chat {quoted(name)} --confirm'
-    who = f'Then {name} answers each member of its spaces who writes to it, with the tools of its harness.'
+    who = f'Then {name} answers each member of its companies who writes to it, with the tools of its harness.'
     if not confirm:
         return (['This command changes nothing yet. With --confirm, the service gives the turns of the chats of '
                  f'{name} to the harness of {name}, which reads {data / "gateway/bridge.json"}.', who,

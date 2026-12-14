@@ -16,15 +16,15 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 
 | Data | Owner |
 | --- | --- |
-| Agent record | The `bots` table: ID, name, avatar, color, the agent folder (`home`), the space folder (`folder`), `chat` and `plugin` (`POST` and `PATCH /v1/team/bots`) |
+| Agent record | The `bots` table: ID, name, avatar, color, the agent folder (`home`), the company folder (`folder`), `chat` and `plugin` (`POST` and `PATCH /v1/team/bots`) |
 | The files of an agent | The agent folder. The service changes no file there, except the pages with `pages_in_files` |
-| What an agent cannot finish | One GitHub issue in the repository of the space, assigned to the member who can unblock it (`docs/issues.md`); Coconuts keeps no copy, no board and no card |
+| What an agent cannot finish | One GitHub issue in the repository of the company, assigned to the member who can unblock it (`docs/issues.md`); Coconuts keeps no copy, no board and no card |
 | Limits of parallel work | One turn at a time in each chat (`team_store.TRIGGER_CHAT`), and at most 4 chats of one agent at the same time (`team_turns.BOT_TURNS`) |
-| Spaces, their members and the copy of each team log | Coconuts SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
-| Keys and member tokens of the spaces | One private file for each space in `<data>/team` |
+| Companies, their members and the copy of each team log | Coconuts SQLite database (`team_*` tables), copied from the relay. See [team log](team-log.md#mac). |
+| Keys and member tokens of the companies | One private file for each company in `<data>/team` |
 | Phones of the members | Only with the setting `team-phones`: the tables `devices` and `team_phones`. See [Phones of a Mac with no person](team-log.md#phones-of-a-mac-with-no-person). |
-| Settings of a space | What the company shows its people (`backend/coconut/space_settings.py`, `coconuts space settings`). The layouts that a member chooses from, each with its tabs or the one bar, and the default: `layouts` and `default` of the space's `layout.json`, in the folder of the space. The switches for the whole space (`ai_spend`, `group_chats`, `chat_costs`, and `release_log`, which only the agent reads, for the log of releases on the Product page): `<data>/spaces/<space ID>/settings.json`; a space without the file has each on. The choice of a member is `layout` of the member's own `layout.json` |
-| Views as a member | `<data>/spaces/<space ID>/view-as.log`: one line for each time that a member started to look at the app as another member (`backend/coconut/view_as.py`, `coconuts member views`) |
+| Settings of a company | What the company shows its people (`backend/coconut/space_settings.py`, `coconuts company settings`). The layouts that a member chooses from, each with its tabs or the one bar, and the default: `layouts` and `default` of the company's `layout.json`, in the folder of the company. The switches for the whole company (`ai_spend`, `group_chats`, `chat_costs`, and `release_log`, which only the agent reads, for the log of releases on the Product page): `<data>/spaces/<company ID>/settings.json`; a company without the file has each on. The choice of a member is `layout` of the member's own `layout.json` |
+| Views as a member | `<data>/spaces/<company ID>/view-as.log`: one line for each time that a member started to look at the app as another member (`backend/coconut/view_as.py`, `coconuts member views`) |
 | Files of a phone member | `<data>/members/<member ID>/`: `layout.json`, `notifications.json`, `files/`, and the folders `calendar` and `pages` that `team_turns.member_rules` makes. A member of before 2026-12-10 also has a `blockers` folder, which holds nothing new and which nothing reads |
 | Pages | The rows `documents` and `document_versions`, or files with `pages_in_files` (see [Pages as files](#pages-as-files)) |
 | Usage | The `turn_usage` table (`backend/coconut/usage.py`) |
@@ -32,7 +32,7 @@ reaches the service through an end-to-end encrypted relay tunnel. It never reads
 ## Business
 
 Coconuts has no business screens. The reports, the risk reviews, the support screens, the to-do lists and the GitHub
-item pages left the code on 2026-12-04. A screen for one space is a page that its agent writes (AGENTS.md).
+item pages left the code on 2026-12-04. A screen for one company is a page that its agent writes (AGENTS.md).
 
 ## Recovery of a turn
 
@@ -55,7 +55,7 @@ Each chat of an agent with a member has its own session in the harness. The chat
 In a direct chat, the service makes the private folder `<data>/members/<member ID>/` of the member. The rules of the
 turn tell the agent to keep its notes about the member there (`team_turns.member_rules`). Until a sandbox enforces
 it, only these rules keep the members apart. `coconuts confine` runs one command of an agent in a macOS sandbox (see
-[Confined runs of a team agent](install-and-update.md#confined-runs-of-a-team-agent)).
+[Confined runs of an agent of a company](install-and-update.md#confined-runs-of-an-agent-of-a-company)).
 
 ### The title of a conversation
 
@@ -207,11 +207,11 @@ The service keeps one row of `turn_usage` for each turn that has tokens or a cos
 - A harness can report the totals of its session, not of the turn. The row then keeps those totals, and the turn counts
   the change since the last row of that session (`usage.record_turn_usage`).
 - `coconuts spend` (`GET /v1/agents/usage`, `usage.usage_summary`) gives the spend of the last days, by agent, model,
-  day and starter. Each member of a space of the Mac can see it: this is the owner's decision (2026-12-06).
+  day and starter. Each member of a company of the Mac can see it: this is the owner's decision (2026-12-06).
 - `coconuts spend --by <part>` (`GET /v1/agents/spend?range=day|week|month&tz=<minutes>`, `spend.spend_report`) gives
   the spend over time: the hours of today or the days of a week or a month, with the period before, a pace, and the
   same turns by agent, chat, model and kind of token, with the dearest turns. The phone of a member reads the same
-  sums for its space (`GET /v1/team/rooms/<room>/spend`, docs/team-log.md): the section AI spend of Finance. A chat
+  sums for its company (`GET /v1/team/rooms/<room>/spend`, docs/team-log.md): the section AI spend of Finance. A chat
   of another member has no title in either answer.
 
 A row without a cost gets an estimate when a report reads it (`usage.priced`), never in the table. The tokens are
@@ -231,7 +231,7 @@ facts, and prices change.
 A Library page has two stores, and one settings row chooses the store for the whole Mac. Without the row
 `pages_in_files`, Coconuts keeps each page in the rows `documents` and `document_versions` (documents.RowPages). With the
 row, each page is a folder `pages/<key>/` in the folder of its agent: `page.json` holds the fields, and `page.md` or
-`page.html` holds the current content (page_files.FilePages). The agent folder is the space folder that a person set for
+`page.html` holds the current content (page_files.FilePages). The agent folder is the company folder that a person set for
 the agent, else its declared home. Documents._pages is the one place that chooses the store, and each caller (the page
 routes, the team sync, the page routes of a phone, the page that a direct message is about) goes through it. An agent
 can edit its content file directly: the edit becomes a new version when Coconuts next reads the page.
@@ -241,7 +241,7 @@ An agent saves and deletes its pages with `coconuts page save|delete`
 token of the bridge file. The agent folder names the agent. `coconuts page read` calls `POST /v1/gateway/tools` without
 a turn, and the service refuses it: the one service has no read outside a turn.
 
-The page IDs, the routes of the apps and the page entries of a space do not change, so a Mac with files and a Mac with
+The page IDs, the routes of the apps and the page entries of a company do not change, so a Mac with files and a Mac with
 rows share pages as before. The person moves the pages once, with Coconuts stopped:
 `python3 -m coconut.page_files --data-dir <dir>` lists the plan and each problem, `--move` writes the files and turns
 the row on, and `--back` writes the files back into the rows and turns it off. After every Mac has moved, these go: the
@@ -250,7 +250,7 @@ row store and the choice in Documents._pages, the switch, `--move`, `--back`, an
 
 ## The one service
 
-Coconuts has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the spaces and the
+Coconuts has one service (`backend/coconut/service.py`). `python3 -m coconut` starts it. It keeps the companies and the
 pages of the agents that the Mac declares. It imports nothing of the harness and changes no harness file. Unless the
 setting `harness` says `off`, it starts one child process, the runner, which runs the harness (see
 [The runner of Coconuts](#the-runner-of-coconuts)). It pairs the

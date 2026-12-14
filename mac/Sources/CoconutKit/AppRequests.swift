@@ -60,7 +60,7 @@ public enum RemoveRequest {
             guard !marks.isEmpty else { return fullInstall }
             guard case .success(let names) = rows(path: path, flags: flags, query: chatBotsQuery) else { continue }
             guard !names.isEmpty else { return nil }
-            return "The agent folder of \(names.joined(separator: ", ")) has the team chat of Coconuts. For each agent, "
+            return "The agent folder of \(names.joined(separator: ", ")) has the chat of Coconuts connected. For each agent, "
                 + "run coconuts agent disconnect-chat <agent>, then remove Coconuts."
         }
         return unknown

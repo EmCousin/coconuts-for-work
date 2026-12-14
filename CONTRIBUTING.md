@@ -24,7 +24,7 @@ A capability lands in this order:
 2. A `coconuts` command that calls the route (`mac/Sources/CoconutTool`, `mac/Sources/CoconutKit`). The command line is the full client of the service, and it is what an agent uses: an agent has no special tools, it runs the command in a shell (`skills/coconut`).
 3. The phone app, which is one more client. It comes after the command, or with it.
 
-A command is one noun, then a verb, and the noun alone lists: `coconuts space`, `coconuts space join`, `coconuts chat create`. The nouns are the words that the app shows a person: space, member, agent, chat, page, spend. Add no command with an older word (team, direct, phones, group, card). An earlier name keeps working, and the help does not list it.
+A command is one noun, then a verb, and the noun alone lists: `coconuts company`, `coconuts company join`, `coconuts chat create`. The nouns are the words that the app shows a person: company, member, agent, chat, page, spend. Add no command with an older word (space, team, direct, phones, group, card). An earlier name keeps working, and the help does not list it.
 
 A pull request that adds a screen for something that the command cannot do says why.
 

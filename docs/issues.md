@@ -62,7 +62,7 @@ GitHub has no key that makes a repeated write harmless, so the phone never sends
 
 ## The work of an agent
 
-An agent does the work. What it cannot finish itself is one GitHub issue, opened in the repository of its space and
+An agent does the work. What it cannot finish itself is one GitHub issue, opened in the repository of its company and
 assigned to the one member who can unblock it. Coconuts keeps no copy: the issue is the record, and the answer comes
 back as a comment on it or a ticked checkbox. Coconuts does not watch GitHub, so an answer starts no turn by itself. The
 agent reads the issue at its next turn, which a message in its chat, a routine or a program of the Mac that listens to
@@ -75,7 +75,7 @@ gh issue create --repo <owner/repo> --title "Merge the fee fix?" --body-file /tm
 ```
 
 - The title is the question alone, in a few words. The detail goes in the body.
-- `--assignee` names the one member of the space who can unblock it. An issue with no assignee is in nobody's inbox.
+- `--assignee` names the one member of the company who can unblock it. An issue with no assignee is in nobody's inbox.
 - A label may name the kind of work (`product`, `finance`, `support`). Coconuts knows no list of labels.
 
 When the person must choose between ways, the body ends with a task list, one item for each choice, the recommended

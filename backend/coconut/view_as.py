@@ -48,7 +48,7 @@ LOG = 'view-as.log'
 START_SECONDS = 3600
 INCLUDE_PRIVATE_CHATS = False
 NOT_STARTED = 'Start the view of this member first.'
-NO_MEMBER = 'This space has no such phone member.'
+NO_MEMBER = 'This company has no such phone member.'
 
 
 class ViewAs:

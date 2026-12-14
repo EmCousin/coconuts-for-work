@@ -9,7 +9,7 @@ Most apps ask you to work for them: you open them, learn them, and keep them tid
 ## What is in it
 
 - **Inbox.** The GitHub issues that wait for you, one each, as GitHub has them.
-- **Chats.** Chats with your agents and with the members of your space.
+- **Chats.** Chats with your agents and with the members of your company.
 - **Pages.** What an agent keeps for the business: the Finance, Product and Support tabs, a report, this month's spending. You ask for a page, and you change it the same way.
 - **Agents.** An agent is built in: mote. Each agent is a folder of plain files on your Mac: its instructions, memory, skills and calendar. You can run it with Claude Code or Codex instead.
 
@@ -23,7 +23,7 @@ You need a Mac with macOS 15 or later and an iPhone with iOS 18 or later.
 curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash
 ```
 
-2. Open Coconuts in the Applications folder. Its window makes your space, with your agent.
+2. Open Coconuts in the Applications folder. Its window sets up your company, with your agent.
 3. [Install the iPhone app](https://testflight.apple.com/join/BftxmcBQ). The window shows a code for it. Then point the camera of the iPhone at the pairing code in the window. An agent pairs a phone in a terminal: see [Pair the iPhone](docs/install-and-update.md#pair-the-iphone).
 4. In the same window, press **Start** at "Finish the set-up with Claude Code". [Claude Code](https://code.claude.com/docs/en/setup) opens in Terminal and does the rest: the skills of your agent, its model, and GitHub. It asks you two questions. Without Claude Code, see [Finish the set-up](docs/install-and-update.md#finish-the-set-up-the-skills-the-model-and-github).
 

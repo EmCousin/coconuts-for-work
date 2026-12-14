@@ -1,7 +1,7 @@
 import Foundation
 
-/// `coconuts member prefs`: what each phone member of a space chose, so the company knows what its people see. The
-/// layout of each member and whether the member chose it or follows the default of the space, the text size, the
+/// `coconuts member prefs`: what each phone member of a company chose, so the company knows what its people see. The
+/// layout of each member and whether the member chose it or follows the default of the company, the text size, the
 /// pins and the notifications. The service reads the files of the members:
 /// `GET /v1/team/rooms/<space>/prefs` on the main listener, with the token of the bridge file
 /// (backend/coconut/member_prefs.py). The tool changes nothing.
@@ -13,7 +13,7 @@ public struct MemberPrefsCommand: Equatable, Sendable {
     public static let usage = TeamFailure(lines: ["This is not a form of coconuts member prefs. Run coconuts help member."],
                                           status: 64)
 
-    /// Read the arguments after `member prefs`: at most one member, `--space <name or ID>` and `--json`.
+    /// Read the arguments after `member prefs`: at most one member, `--company <name or ID>` (earlier `--space`) and `--json`.
     public static func parse(_ arguments: [String]) throws -> MemberPrefsCommand {
         var positional: [String] = [], space: String?, json = false, index = 0
         while index < arguments.count {
@@ -21,7 +21,7 @@ public struct MemberPrefsCommand: Equatable, Sendable {
             index += 1
             if argument == "--json" && !json {
                 json = true
-            } else if argument == "--space" && space == nil && index < arguments.count && !arguments[index].isEmpty {
+            } else if ["--company", "--space"].contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
                 space = arguments[index]
                 index += 1
             } else if argument.hasPrefix("--") {
@@ -50,12 +50,12 @@ extension TeamTool {
                 data = try await call("GET", route)
             } catch let failure as TeamFailure where failure == .oldService {
                 throw TeamFailure("The Coconuts service on this Mac does not list the preferences of the members. "
-                                  + "Run coconuts update, then try again. The phones must be on (coconuts phones on).")
+                                  + "Run coconuts update, then try again. The phones must be on (coconuts settings phones on).")
             }
             if command.json { return TeamOutput(lines: [try AgentTool.text(data)]) }
             let members = (try Self.object(data)["members"] as? [[String: Any]]) ?? []
-            if members.isEmpty { return TeamOutput(lines: ["The space \(room.name) has no phone member."]) }
-            return TeamOutput(lines: ["Space: \(room.name)"] + members.flatMap(Self.prefsLines))
+            if members.isEmpty { return TeamOutput(lines: ["\(room.name) has no phone member."]) }
+            return TeamOutput(lines: ["Company: \(room.name)"] + members.flatMap(Self.prefsLines))
         } catch let failure as TeamFailure {
             return TeamOutput(lines: failure.lines, status: failure.status)
         } catch {

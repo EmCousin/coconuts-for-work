@@ -11,7 +11,7 @@ The owner decided this on 2026-12-10:
   limit at the provider.
 - Only App Review uses it. The password is in the sign-in information of the submission in App Store Connect. It is
   in no file of this repository.
-- One exception to the rule that the relay sees no secret: the pairing link of the review space passes the relay in
+- One exception to the rule that the relay sees no secret: the pairing link of the review company passes the relay in
   plain text. See [The exception](#the-exception).
 
 ## The parts
@@ -21,12 +21,12 @@ The owner decided this on 2026-12-10:
 | The page | `links/src/worker.js`, `https://coconut.gumroad.com/review` | Asks for the password. Shows the link as a button "Open Coconuts" and as text. |
 | The desk of the relay | `relay/src/review.js`, routes `/v1/review/*` | Checks the password. Holds the request until the review Mac answers. Keeps the limits. |
 | The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconuts member invite`. Writes the first messages, removes old members, saves the sample pages. |
-| The agent folder | `review/agent/` | The template of the agent: `config.json`, `SOUL.md`, and `layout.json`, the space's file with the tabs Finance, Product and Support. |
+| The agent folder | `review/agent/` | The template of the agent: `config.json`, `SOUL.md`, and `layout.json` of the company, with the tabs Finance, Product and Support. |
 | The sample pages | `review/pages/` | The pages of the Finance, Product and Support tabs, with made-up figures: the boards of the App Store screenshots. `scripts/fixture_boards.py` writes them, with the pages of the fixture of the tests. Do not edit them by hand. |
 | The submission | `scripts/appstore.py` | `listing` writes the sign-in information. `submit` and `public-testflight` stop while the review Mac is offline. |
 
 The pairing itself did not change. Each reviewer iPhone gets an ordinary one-time link (`coconut://pair/<token>`,
-one use, ten minutes) and becomes a new member of the review space, with a private chat
+one use, ten minutes) and becomes a new member of the review company, with a private chat
 (docs/team-log.md, "Phones of a Mac with no person").
 
 The review Mac has no open port. Its desk asks the relay with a long poll, as the relay sidecar does.
@@ -169,7 +169,7 @@ The helpers are the ones of the Coconut.app of this Mac, so they change when tha
 its sidecar again only at its own start. After an update of Coconut.app, start the review service again:
 `sudo launchctl kickstart -k system/com.gumroad.coconut.review`.
 
-### 5. The space and the agent
+### 5. The company and the agent
 
 ```sh
 $AS_REVIEW $PYTHON "$INSTALL/scripts/team.py" --data-dir "$DATA" create --name "$SPACE" --member-name "Review Mac"
@@ -178,12 +178,12 @@ sudo -u $REVIEW_USER -H cp "$INSTALL/review/agent/config.json" "$INSTALL/review/
 $AS_REVIEW $HELPERS/coconuts agent new "Demo" --home "$AGENT_HOME"
 $AS_REVIEW $HELPERS/coconuts agent add "Demo"
 $AS_REVIEW $HELPERS/coconuts agent connect-chat "Demo" --confirm
-$AS_REVIEW $HELPERS/coconuts space
+$AS_REVIEW $HELPERS/coconuts company
 ```
 
-The last command shows the space as active, with the agent Demo. `scripts/team.py create` is used because the
-`coconut` tool of 2026.12.10 (2303) has no `team create`. A newer tool has `coconuts space create "$SPACE"` and
-`coconuts setup space`, which do the same. They were not run here.
+The last command shows the company as active, with the agent Demo. `scripts/team.py create` is used because the
+`coconut` tool of 2026.12.10 (2303) has no `team create`. A newer tool has `coconuts company create "$SPACE"` and
+`coconuts setup company`, which do the same. They were not run here.
 
 The agent folder is the template of `review/agent`:
 
@@ -191,7 +191,7 @@ The agent folder is the template of `review/agent`:
   (`vendor/mote/tools.py`). The prompt is `SOUL.md` and the owner, nothing else (`vendor/mote/home.py`).
 - The model is small (`claude-haiku-5-5`), the effort is low, and an answer has at most 2048 tokens.
 - `SOUL.md` says what the agent is, that it has no tools, and what it declines.
-- `layout.json` is the space's file: its `tabs` give each reviewer's phone the tabs Finance, Product and Support, with
+- `layout.json` is the file of the layouts of the company: its `tabs` give each reviewer's phone the tabs Finance, Product and Support, with
   the pages of `review/pages` (`skills/coconut/references/layout.md`).
 
 Do not connect the agent to anything: no `decide.json`, no skills, no calendar.
@@ -226,7 +226,7 @@ $PYTHON scripts/review_desk.py hash
 ```
 
 The password is not typed into a command line, so it is in no shell history. The page and the relay compare it
-without the spaces around it. Anyone with the password can get a pairing link, and each link costs a little of the
+without the companies around it. Anyone with the password can get a pairing link, and each link costs a little of the
 spend limit. The limits above bound that.
 
 Deploy the relay before the secrets, and the page after the relay:
@@ -304,7 +304,7 @@ What the desk does:
   outside a turn: `POST /v1/gateway/messages` with the token of the bridge file (docs/team-log.md, "A send outside a
   turn").
 - Once a day it saves the pages of `review/pages` again, under the keys `grow`, `ship` and `support`
-  (`coconuts page save --audience team`).
+  (`coconuts page save --audience people`).
 - Each minute it removes the members that never paired. At `quiet_hour` (UTC) it removes the members without a
   message for `expire_hours`, in one batch: each removal of a paired member restarts the relay sidecar, and the other
   phones connect again a few seconds later. At `max_members` it removes the member that was unused the longest.
@@ -362,10 +362,10 @@ The rule of the relay is that it sees routing IDs, times and sizes, never conten
 link, and the link holds the one-time pairing code of the review Mac. It passes the relay Worker and the links Worker
 in plain text, inside TLS.
 
-The owner accepted this on 2026-12-10 for the review space only, because a reviewer has no second device to carry a
+The owner accepted this on 2026-12-10 for the review company only, because a reviewer has no second device to carry a
 code, and nobody on our side can act when a reviewer starts. What bounds it:
 
-- The link is for the review Mac only. That Mac has one space with sample pages and an agent with no tools. It has
+- The link is for the review Mac only. That Mac has one company with sample pages and an agent with no tools. It has
   no data of a customer.
 - A link works once, for ten minutes, and makes a new member with an empty chat. It reads no chat of another person.
 - The relay keeps the link only in the memory of the two open requests. It stores and logs nothing of it

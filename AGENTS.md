@@ -74,12 +74,21 @@ with them; a pull request that adds a screen for something the command cannot do
 
 Use one word for one thing: in code, guides, docs and the app.
 
-- **space**: it has members, one agent and one folder. The home of the agent is that folder, and the pages of the space
-  are in it. A space with one member and a space with many members are the same thing, with the same screens. Not: team,
-  room, owner.
-- **project**: a part of a space for one business or product of it, with its own agent folder inside the folder of the space. A chat may start in a project.
-- **member**: a person in a space.
-- **agent**: the one agent of a space. Not: bot.
+- **company**: the business that uses Coconuts: its people, its agent, its pages and its layouts. It has one folder:
+  the home of the agent is that folder, and the pages of the company are in it. Its company file holds what belongs
+  to its deployment: IDs, hosts, keys (`scripts/company.py`, docs/company.md). A company with one member and a company
+  with many members are the same thing, with the same screens. A Mac can hold more than one company, and that is
+  rare: no text makes a person choose between companies unless their Mac has more than one. Not: space, team, room,
+  owner. The owner decided the word on 2026-12-13: "rename space to company", because "one less concept to have to
+  know to use coconut imo". So a person reads the plain word, or the name of the company where it is known ("your
+  company", "Acme"), and no screen and no line of the help explains what a company is. The word was space until that
+  day, and team before 2026-12.
+- **people**: the members of a company together, where a person reads or types a word for them: the People section
+  of Settings, a page for the people of the company, `--audience people`. The owner, 2026-12-13: "rename team to
+  people". Not: team, teammates. One of the people is a member.
+- **project**: a part of a company for one business or product of it, with its own agent folder inside the folder of the company. A chat may start in a project.
+- **member**: a person in a company.
+- **agent**: the one agent of a company. Not: bot.
 - **chat**. Not: conversation.
 - **issue**: a GitHub issue. One thing that waits for a member is a GitHub issue assigned to them, with the checkboxes
   of its body and its comments (docs/issues.md). Coconuts keeps no copy. Not: blocker, card, question, decision.
@@ -88,6 +97,12 @@ Use one word for one thing: in code, guides, docs and the app.
 Older names are still in the code, the routes and the stored data. Add no new use of an older name. Some older names
 are not what they look like:
 
+- A `space`, a `team` and a `room` are a company: in a route (`/v1/team/rooms/<room>`), in a field of JSON (`room`,
+  `space`, `spaces`, `team_*`), in a folder of the data (`<data>/spaces/<ID>`), in a link (`coconut://team/`), in a
+  table and in the names of the code (`space_settings.py`). They keep these names, because installed phones, Macs and
+  stored data read them. So does the audience `team` of a page, which a person reads and types as people. The command
+  takes `space` and `team` as earlier names of `company`, and `--audience team` as an earlier form of
+  `--audience people`.
 - A `bot` row is an agent, or a chat of an agent (a row with `chat_of`).
 - A `task` is one run of an agent. It is not an issue.
 - The code lets a Mac keep more than one agent. That is older code, not the model.
@@ -102,17 +117,18 @@ its names.
 
 Read these before you change how data is kept or shared. If a change breaks one, say so in the commit message.
 
-- A space owns its agent and its pages. Everything else is a chat, and a thing that waits for a person is a GitHub
+- A company owns its agent and its pages. Everything else is a chat, and a thing that waits for a person is a GitHub
   issue (docs/issues.md).
-- A space has projects (the owner, 2026-12-11: "There are projects now"). A project is a part of the space for one
-  business or product of it, with its own agent folder inside the folder of the space. A chat starts in a project, or in none: the choice is optional. The code holds no
-  fixed list of projects, spaces, agents or chats: a project is a setting of the space.
-- No name of a company, a repository or a product of one company is in the code. Such a name is a setting of a space.
-- A screen for one company or one space is a page that its agent writes, pinned as a tab. It is never app code.
-- The company sets what its people see (VISION.md, "What is decided"). A layout is a setting of the space: any
-  number of tabs in any order, each a page or a screen of the app, Chat among them or not. A space has a few
+- A company has projects (the owner, 2026-12-11: "There are projects now"). A project is a part of the company for one
+  business or product of it, with its own agent folder inside the folder of the company. A chat starts in a project, or in none: the choice is optional. The code holds no
+  fixed list of projects, companies, agents or chats: a project is a setting of the company.
+- No name of a company, a repository or a product of one company is in the code. Such a name is a setting of that
+  company.
+- A screen for one company is a page that its agent writes, pinned as a tab. It is never app code.
+- The company sets what its people see (VISION.md, "What is decided"). A layout is a setting of the company: any
+  number of tabs in any order, each a page or a screen of the app, Chat among them or not. A company has a few
   layouts, and a member chooses one of them and nothing more. The service keeps each member's choice, and each
-  member of the space can read it and can see the app as that member has it.
+  member of the company can read it and can see the app as that member has it.
 - Coconuts is for any company. A value of one deployment (an id of an app, a host, a key, a name) comes from the
   company file (`scripts/company.py`), never from the code.
 - A company has its own vision and values (VISION.md, "What is decided"). They are configuration of the company,
@@ -122,7 +138,7 @@ Read these before you change how data is kept or shared. If a change breaks one,
 - What a person's screen shows (tabs, pins, text size) is one file, `layout.json`. The notification settings are a
   second file, `notifications.json`. A tab that names a missing page never breaks: it says why, and offers to remove
   the tab.
-- The agent and the pages of a space are plain files in one folder. Do not keep them in the database. (Target: pages are
+- The agent and the pages of a company are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
 - Only chats and shared pages cross between Macs. Do not change that format without a path for older Macs.
 - One harness runs every agent of a Mac (`coconut harness`). Add no code path for one harness.

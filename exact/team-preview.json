@@ -35,7 +35,7 @@
       { "id": "support-desk", "name": "Support desk", "oneBar": false, "tabs": [
         { "kind": "page", "name": "Support", "symbol": "lifepreserver.fill", "key": "support" },
         { "kind": "page", "name": "Product", "symbol": "hammer.fill", "key": "ship" },
-        { "kind": "chat", "name": "Team chat", "symbol": "" },
+        { "kind": "chat", "name": "Our chats", "symbol": "" },
         { "kind": "page", "name": "Finance", "symbol": "chart.xyaxis.line", "key": "grow" },
         { "kind": "page", "name": "Revenue", "symbol": "", "key": "revenue" },
         { "kind": "page", "name": "Week", "symbol": "", "key": "revenue-week" }

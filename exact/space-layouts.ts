@@ -115,12 +115,12 @@ export interface ViewPage { id: string; key: string; title: string; pinned: bool
 export interface MemberView { id: string; name: string; error: string; oneBar: boolean; tabs: string[]; pageIds: string[]; lines: string[]; pages: ViewPage[]; chats: ViewChat[] }
 
 const wordOf = (value: unknown): string => (typeof value === 'string' ? value : '');
-// The layout of a member in a few words, for the row of People: "Support desk · chosen", "Default · the default of the
-// space", or the name alone for the one bar of before the layouts.
+// The layout of a member in a few words, for the row of People: "Support desk · chosen", "Default · the company’s
+// default", or the name alone for the one bar of before the layouts.
 const layoutWords = (layout: unknown): string => {
   const l = filed(layout) ? layout : {};
   const name = nameOf(l.name) || wordOf(l.id) || 'Default';
-  return l.by === 'choice' ? `${name} · chosen` : l.by === 'default' ? `${name} · the default of the space` : name;
+  return l.by === 'choice' ? `${name} · chosen` : l.by === 'default' ? `${name} · the company’s default` : name;
 };
 
 // The other members of the answer of GET /v1/team/rooms/<space>/prefs, in its order: each with an ID and a name, and
@@ -153,7 +153,7 @@ export const viewOf = (answer: unknown, id: string, timeOf: (at: unknown) => num
   });
   const text = filed(a.text) ? wordOf(a.text.value) : '';
   const layoutName = nameOf(layout.name) || wordOf(layout.id) || 'Default';
-  const by = layout.by === 'choice' ? `chosen by ${name}` : layout.by === 'default' ? 'the default of the space' : 'from before the layouts';
+  const by = layout.by === 'choice' ? `chosen by ${name}` : layout.by === 'default' ? 'the company’s default' : 'from before the layouts';
   const pinned = pages.filter((p) => p.pinned).map((p) => p.title);
   const lines = [`Layout: ${layoutName}, ${by}`, ...(text !== '' && text !== 'normal' ? [`Text size: ${text}`] : []), ...(pinned.length > 0 ? [`Pinned: ${pinned.join(', ')}`] : [])];
   return { id, name, error: '', oneBar, tabs: bar.map(lineOf), pageIds: bar.map((t) => (t.kind === 'chat' ? '' : pages.find((p) => p.key === t.key)?.id ?? t.key)), lines, pages, chats: chats.sort((x, y) => y.at - x.at) };

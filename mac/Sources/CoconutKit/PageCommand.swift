@@ -43,6 +43,8 @@ public struct PageRun: Equatable, Sendable {
         }
         guard rule.needs.isSubset(of: given) else { throw refusal }
         run.file = run.fields.removeValue(forKey: "file")
+        // `people` is the word of the command. The service knows the audience as `team`, the name of before.
+        if run.fields["audience"] == "people" { run.fields["audience"] = "team" }
         // The service reads the path in its own folder, so a relative path names a folder of this shell.
         run.fields["home"] = URL(fileURLWithPath: run.fields["home"]!).path
         return run

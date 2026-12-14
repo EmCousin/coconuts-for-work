@@ -134,7 +134,7 @@ class Render(unittest.TestCase):
         for name in company.FILES:
             rendered = company.render_file(name, other())
             read_by_tool = '\n'.join(line for line in rendered.splitlines() if not line.lstrip().startswith(('#', '//')))
-            # The fixture of the app has a space with the name Acme, which is no value of a company.
+            # The fixture of the app has a company with the name Acme, which is no value of the company file.
             left = r'acme\.example' if name == 'exact/app.ts' else r'acme|a1b2c3d4e5|0{32}'
             self.assertNotRegex(read_by_tool.lower(), left, name)
 

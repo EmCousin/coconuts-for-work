@@ -349,10 +349,10 @@ def main(argv=None):
                         help='With --pair: print the secret for a version 2 pairing link and its expiry in Unix seconds.')
     parser.add_argument('--member', help='With --pair --tunnel and the phones on: the name of the member '
                                          'whose phone pairs.')
-    parser.add_argument('--team', help='With --member: the room ID or the name of the team. Needed only when this Mac '
-                                       'has more than one active team.')
-    parser.add_argument('--of', help='With --member and a new name: the member ID of a member of the team with a Mac. '
-                                     'The phone is that person in the list of the space, in place of a second member.')
+    parser.add_argument('--team', help='With --member: the room ID or the name of the company. Needed only when this '
+                                       'Mac has more than one active company.')
+    parser.add_argument('--of', help='With --member and a new name: the member ID of a member of the company with a Mac. '
+                                     'The phone is that person in the list of the company, in place of a second member.')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     # The setting is read here only. Without it, the service pairs no phone and opens no tunnel listener.
     from .team_phones import phones_on

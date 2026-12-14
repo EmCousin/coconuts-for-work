@@ -2417,7 +2417,7 @@ component Coconut
             if not groupEditing
               text "Members" font="-exact-footnote" color="-exact-secondary-label" padding="0px 16px"
             if home.groupPeople.length == 0
-              text "No other member of this space has a phone paired with this Mac yet." font="-exact-subheadline" color="-exact-secondary-label" padding="0px 16px" testId="group-nobody"
+              text `No other member of ${home.spaceName != "" ? home.spaceName : "your company"} has a phone paired with this Mac yet.` font="-exact-subheadline" color="-exact-secondary-label" padding="0px 16px" testId="group-nobody"
             else
               column class=SheetCard
                 for p, i in home.groupPeople key=p.id
@@ -2613,7 +2613,7 @@ component Coconut
                         if spend.empty
                           column gap=6 padding="24px 8px" testId="spend-detail-empty"
                             text "No spend yet" font="-exact-headline"
-                            text "When an agent of this space runs a turn, its cost shows here, by hour and by day." font="-exact-subheadline" color="-exact-secondary-label"
+                            text `When an agent of ${home.spaceName != "" ? home.spaceName : "your company"} runs a turn, its cost shows here, by hour and by day.` font="-exact-subheadline" color="-exact-secondary-label"
                         else
                           if spend.lines.length > 0
                             column gap=8 testId="spend-drives"
@@ -3010,7 +3010,7 @@ component Coconut
                             if l.id == layoutId
                               image "symbol:checkmark" font="-exact-body" font-weight=600 color=ink() aria-hidden=true testId=`settings-layout-${l.id}-on`
                         footer
-                          text (layoutNote != "" ? layoutNote : `${home.spaceName != "" ? home.spaceName : "Your space"} sets these layouts.`) testId="settings-layout-note"
+                          text (layoutNote != "" ? layoutNote : `${home.spaceName != "" ? home.spaceName : "Your company"} sets these layouts.`) testId="settings-layout-note"
                     // People: each other member of the space with the layout that the member has, and an eye that
                     // opens what the member sees (the owner, 2026-12-13: anyone can see anyone else's). The foot says
                     // who looked at the view of the person last. No section when the Mac gave no list (a Mac from
@@ -3026,7 +3026,7 @@ component Coconut
                               text p.layout font="-exact-footnote" color="-exact-secondary-label" line-clamp=2 text-align="start" testId=`settings-person-${p.id}-layout`
                             image "symbol:icon.eye" font="-exact-body" font-weight=600 color=ink() aria-hidden=true testId=`settings-person-${p.id}-eye`
                         footer
-                          text (people.lookedBy != "" ? `${people.lookedBy} looked at your view ${lookedWhen(people.lookedAt, now, time.utcOffset)}. Each member of ${home.spaceName != "" ? home.spaceName : "your space"} can see what another member sees.` : `Each member of ${home.spaceName != "" ? home.spaceName : "your space"} can see what another member sees.`) testId="settings-members-note"
+                          text (people.lookedBy != "" ? `${people.lookedBy} looked at your view ${lookedWhen(people.lookedAt, now, time.utcOffset)}. Each member of ${home.spaceName != "" ? home.spaceName : "your company"} can see what another member sees.` : `Each member of ${home.spaceName != "" ? home.spaceName : "your company"} can see what another member sees.`) testId="settings-members-note"
                     // Streaming: an agent's reply shows while the agent writes it. This app keeps its own choice.
                     section
                       row
@@ -3331,13 +3331,13 @@ component Coconut
                     Retry(words=(library.error != "" ? library.error : "The pages did not load."), again=reloadPages, still=still, test="tab-page-error", againTest="tab-page-reload")
                   else if tabPageId == "" and library.loaded and not libraryFailed
                     column flex=1 min-height=0 testId="tab-page-missing"
-                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`This tab shows the page of the Library with the key “${tabKey}”, and no page has it. An agent writes it: ask for it in the field below. The space sets the tabs.`)
+                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`This tab shows the page of the Library with the key “${tabKey}”, and no page has it. An agent writes it: ask for it in the field below. ${home.spaceName != "" ? home.spaceName : "Your company"} sets the tabs.`)
                   else if tabPageId == "" or ((not pageReady or pageFile.id != tabPageId) and tabPageKept == "")
                     column flex=1 align-items="center" justify-content="center" testId="tab-page-loading"
                       CoconutLoader(coconut=12, still=still, label=`Loading ${slotName(tabLines, e.name)}`)
                   else if pageFile.id == tabPageId and pageFile.gone
                     column flex=1 min-height=0 testId="tab-page-missing"
-                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`This tab shows the page of the Library with the key “${tabKey}”, and no page has it. An agent writes it: ask for it in the field below. The space sets the tabs.`)
+                      EmptyState(symbol="symbol:document", title=`There is no ${slotName(tabLines, e.name)} page yet`, message=`This tab shows the page of the Library with the key “${tabKey}”, and no page has it. An agent writes it: ask for it in the field below. ${home.spaceName != "" ? home.spaceName : "Your company"} sets the tabs.`)
                   else if pageFile.id == tabPageId and pageFile.old
                     EmptyState(symbol="symbol:document", title="Update Coconuts on your Mac to open pages here", message="The Coconuts on your Mac is older than this app.")
                   else if pageFile.id == tabPageId and pageFile.error != ""
@@ -3463,7 +3463,7 @@ component Coconut
               text "Pair with your Mac" role="heading" aria-level=1 class=ScreenTitle
               column gap=24 margin-top=32
                 PairRow(title="Open Coconuts on your Mac")
-                  text "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
+                  text "Start a chat with Coconut. To join your company, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
                 PairRow(title=(missingCode ? "Pairing code" : "Send this command"))
                   if missingCode
                     row gap=8 margin-top=6 align-items="center" testId="pair-status"

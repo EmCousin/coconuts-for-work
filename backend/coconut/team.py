@@ -87,7 +87,7 @@ REMOVAL_LABEL = b'coconut room remove'
 # The clock of the saved answers.
 clock = time.monotonic
 # The answer of each route of a chat of people (_team_route).
-GONE_CHAT = 'A team has no chat of people: write to people in Messages, and to an agent in its direct chat.'
+GONE_CHAT = 'A company has no chat of people: write to people in Messages, and to an agent in its direct chat.'
 # The parts of a route after `/v1/team/rooms/<room>` that served the Team chat and the named chats.
 GONE_PARTS = ('messages', 'threads', 'files', 'read', 'typing', 'chats', 'pin')
 
@@ -334,11 +334,11 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
     def _team_space(self, room_id) -> dict:
         from .service_base import ServiceError
         if not isinstance(room_id, str) or not ROOM_ID.fullmatch(room_id):
-            raise ServiceError(404, 'This Mac is not in this space.')
+            raise ServiceError(404, 'This Mac is not in this company.')
         with self.lock:
             space = self.team_store.room(room_id)
         if space is None:
-            raise ServiceError(404, 'This Mac is not in this space.')
+            raise ServiceError(404, 'This Mac is not in this company.')
         return space
 
     def _team_answer(self, room_id: str) -> dict:
@@ -350,7 +350,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
     def team_create(self, data: dict) -> dict:
         """Make a space on the relay. This Mac is its admin, and it writes its `member` entry."""
         from .service_base import ServiceError
-        name = checked_name(data.get('name'), 'the name of the team', person=False)
+        name = checked_name(data.get('name'), 'the name of the company', person=False)
         profile = member_profile(data)
         try:
             relay = relay_origin(data.get('relay') or RELAY_URL)
@@ -363,7 +363,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 self.team_relay.create(relay, room_id, self._team_claim(room_id, made), tries=2)
             except TeamRelayError as error:
                 if error.status == 429:
-                    raise ServiceError(429, 'This network made too many spaces. Try again in an hour.') from None
+                    raise ServiceError(429, 'This network made too many companies. Try again in an hour.') from None
                 raise
             # The space exists now. A stop before the next lines leaves a space that no Mac can use: nobody else has
             # its ID or the key of its admin, and the relay deletes it after its idle time.
@@ -404,7 +404,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 # The link comes before the ticket, so a link that the helper refuses leaves no ticket on the relay.
                 link = self.team_helper.link(room_id, secret, expires, space['relay'], space['name'])
             except TeamFormatError:
-                raise ServiceError(409, 'This Mac cannot make an invite link for this space. Update Coconuts, then try '
+                raise ServiceError(409, 'This Mac cannot make an invite link for this company. Update Coconuts, then try '
                                         'again.') from None
             # The record comes before the ticket, because the relay can take a ticket without an answer. A removal
             # then removes a ticket that the relay does not have, and that is no error. Only the admin's Mac uses its
@@ -416,10 +416,10 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 self.team_relay.add_ticket(space['relay'], room_id, secrets['token'], ticket['hash'], ttl, uses, welcome, tries=2)
             except TeamRelayError as error:
                 if error.status == 409:
-                    raise ServiceError(409, 'The space has 8 open invite links. Wait until one ends, then try again.') from None
+                    raise ServiceError(409, 'The company has 8 open invite links. Wait until one ends, then try again.') from None
                 if error.status == 403:
                     # A relay from before member invites takes a ticket only from the admin.
-                    raise ServiceError(403, 'The server of this space lets only the admin invite. Ask the admin for a '
+                    raise ServiceError(403, 'The server of this company lets only the admin invite. Ask the admin for a '
                                             'link.') from None
                 raise
         return {'link': link, 'expires': expires, 'uses': uses}
@@ -435,7 +435,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         from .service_base import ServiceError
         link = data.get('link')
         if not isinstance(link, str) or not 0 < len(link) <= 4096:
-            raise ServiceError(400, 'Paste the invite link of the space.')
+            raise ServiceError(400, 'Paste the invite link of the company.')
         profile = member_profile(data)
         with self._team_operation, team_errors():
             try:
@@ -444,7 +444,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
             except (TeamFormatError, ValueError) as error:
                 if getattr(error, 'code', '') == 'unknown_version':
                     raise ServiceError(400, 'A newer Coconuts made this invite link. Update Coconuts, then join again.') from None
-                raise ServiceError(400, 'This is not the invite link of a space. Check the link, then try again.') from None
+                raise ServiceError(400, 'This is not the invite link of a company. Check the link, then try again.') from None
             if invite['expires'] <= time.time():
                 raise ServiceError(410, 'The invite link is past its end. Ask for a new link.')
             room_id = invite['room']
@@ -465,8 +465,8 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
             elif space['relay'] != relay:
                 # The relay of the earlier join can have taken the join, so the member token of this Mac is valid
                 # there. The token goes to no other relay.
-                raise ServiceError(409, 'This Mac already tries to join this space with a link of another server. '
-                                        'Leave the space on this Mac, then join again.')
+                raise ServiceError(409, 'This Mac already tries to join this company with a link of another server. '
+                                        'Leave the company on this Mac, then join again.')
             else:
                 # An earlier join got no answer. This one asks the same relay again, with the keys of that join.
                 with self.transaction():
@@ -483,7 +483,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 # The relay refused this Mac, so its keys are of no use.
                 self._team_forget(room_id)
                 reasons = {401: 'The invite link is used, past its end or removed. Ask for a new link.',
-                           404: 'This team no longer exists.', 409: 'The team is full. It has 64 members.'}
+                           404: 'This company no longer exists.', 409: 'The company is full. It has 64 members.'}
                 raise ServiceError(409, reasons.get(error.status, 'The Coconuts server refused the join. Ask for a new '
                                                                   'link.')) from None
             try:
@@ -492,8 +492,8 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                 # A Mac without the space key cannot read or write the log, so it leaves the space (the contract).
                 self._team_drop_membership(space, secrets)
                 if error.code == 'unknown_version':
-                    raise ServiceError(409, 'A newer Coconuts made this space. Update Coconuts, then join again.') from None
-                raise ServiceError(409, 'This Mac could not open the invite, so it did not join the space. Ask for a '
+                    raise ServiceError(409, 'A newer Coconuts made this company. Update Coconuts, then join again.') from None
+                raise ServiceError(409, 'This Mac could not open the invite, so it did not join the company. Ask for a '
                                         'new link.') from None
             # Each member makes invites, so the welcome names the admin that the Mac of the invite knew. The relay made
             # the first Mac of the space its admin, and the two must agree. A member that names itself in a welcome
@@ -511,7 +511,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                             'leaves the room.', room_id[:8])
                 self._team_drop_membership(space, secrets)
                 raise ServiceError(409, 'This invite names another admin than the Coconuts server, so this Mac did not '
-                                        'join the space. Ask the admin for a new link.')
+                                        'join the company. Ask the admin for a new link.')
             team_keys.write(self.root, room_id, member_key=secrets['member_key'], agreement_key=secrets['agreement_key'],
                             token=secrets['token'], keys={opened['epoch']: opened['key']})
             with self.transaction():
@@ -562,7 +562,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
                             log.warning('coconut.team_log room %s: the relay did not take the leave of a join that did '
                                         'not finish, so this Mac removes only its copy. %s', room_id[:8], error)
                         elif error.status == 409:
-                            raise ServiceError(409, 'The admin can leave the team only when no other member is in it.') from None
+                            raise ServiceError(409, 'The admin can leave the company only when no other member is in it.') from None
                         elif error.status not in (401, 404):
                             raise
                         # Else the relay no longer knows this Mac or the space, so the Mac is out already.
@@ -592,14 +592,14 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         if space['state'] != ACTIVE:
             raise ServiceError(409, INACTIVE[space['state']])
         if space['admin'] != space['member']:
-            raise ServiceError(403, 'Only the admin of the space can remove a member.')
+            raise ServiceError(403, 'Only the admin of the company can remove a member.')
         if member == space['member']:
-            raise ServiceError(409, 'This is your own Mac. To go out of the space, leave the space.')
+            raise ServiceError(409, 'This is your own Mac. To go out, leave the company.')
         with self.lock:
             known = isinstance(member, str) and HEX64.fullmatch(member) is not None and (
                 self.team_store.member(room_id, member) is not None or self.team_store.removed(room_id, member))
         if not known:
-            raise ServiceError(404, 'This member is not in the space.')
+            raise ServiceError(404, 'This member is not in the company.')
         with self._team_operation, team_errors():
             # An operation before this one can have changed the space.
             space = self._team_space(room_id)
@@ -666,7 +666,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
             with self.lock:
                 space = self.team_store.room(room_id)
             if space is None:
-                raise ServiceError(404, 'This Mac is not in this space.')
+                raise ServiceError(404, 'This Mac is not in this company.')
             if space['state'] != ACTIVE:
                 raise ServiceError(409, INACTIVE[space['state']])
             current = json.loads(space['profile'])
@@ -737,7 +737,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         except TeamRelayError as error:
             if error.temporary:
                 raise ServiceError(503, 'This Mac could not open the invite, and it could not reach its server to '
-                                        'leave the space. Leave the space on this Mac, then try again.') from None
+                                        'leave the company. Leave the company on this Mac, then try again.') from None
         self._team_forget(space['room'])
 
     def _team_forget(self, room_id: str) -> None:

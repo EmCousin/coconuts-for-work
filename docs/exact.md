@@ -12,42 +12,42 @@ in `backend/` is unchanged.
   `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconuts once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
   Before a pairing the app shows only the pairing screen. The tests read `exact/preview.json`, a copy of the preview fixture of the former Swift app,
-  and the Acme space of its space preview (`exact/team-preview.json`): see "The fixture of the tests".
+  and the company Acme of its preview (`exact/team-preview.json`): see "The fixture of the tests".
 
 ## What is in it
 
 | File | What |
 |---|---|
-| `app.contract` | The root: the tab bar with the tabs of the member's layout (pages, and Chat where the layout has it), and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the detail of the AI spend, the space menu, Settings, the sign-in to GitHub, the bar and its chat, the composer and the menus |
+| `app.contract` | The root: the tab bar with the tabs of the member's layout (pages, and Chat where the layout has it), and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the detail of the AI spend, the company menu, Settings, the sign-in to GitHub, the bar and its chat, the composer and the menus |
 | `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, the rows of Home and Recent, the chart and the rows of the AI spend, and what the sheets and the screens share (below, "Shared parts") |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture of the tests |
-| `space-layouts.ts` | The layouts of a space as the app reads them from the answer of `GET /v1/arrangement` (The layouts of a space, below): which layout a member has, its tabs as lines of the bar, and the one layout of a Mac of before the layouts; and the members of a space and the view of one of them as the app reads them (What another member sees, below). It has no state and reads no other module, so a script can check it alone |
+| `space-layouts.ts` | The layouts of a company as the app reads them from the answer of `GET /v1/arrangement` (The layouts of a company, below): which layout a member has, its tabs as lines of the bar, and the one layout of a Mac of before the layouts; and the members of a company and the view of one of them as the app reads them (What another member sees, below). It has no state and reads no other module, so a script can check it alone |
 | `layout-map.ts` | The parts of the screen that a sentence can change, for the one call of the bar (One bar), and the fixture's keyword matcher |
 | `tunnel.ts` | The phone's end of the tunnel (`docs/relay-transport.md`): pairing setups and the rendezvous box, Noise IK and IKpsk2 as the initiator, frames, requests as streams side by side |
 | `crypto.ts` | X25519 and Poly1305 of TweetNaCl, and SHA-256, HMAC, HKDF and ChaCha20 from their specs, in TypeScript: Exact's `crypto.subtle` has no X25519 and no ChaCha20-Poly1305 |
 | `app.forma` | Black and white, not the Swift app's `Theme.swift`, but for the bubble of the person, which is blue as in Messages (the owner, 2026-12-11; see Chat below): the colours without a platform role (the soft black of a control, near white in dark mode, and the ink on it; the blue of the person's bubble and the white on it; the gray bubble; the red of a failure; the three grays of the faces); the contracts name the roles |
 | `app.json`, `assets/` | Manifest (iOS, macOS, Android and web hosts, the update channel and its signing key), the app icon, and the charts and pages of the fixture (`assets/fixture`) |
 
-The app opens on the layout that the space gives the member: a tab bar of up to twelve tabs, each a page or Chat, in
-the order of the layout, or the one bar (below): Home at the root, no tab bar. The tabs are a setting of the space
-(The layouts of a space, below), not app code (the owner, 2026-12-10 and 2026-12-13). The app names no tab: the routes
+The app opens on the layout that the company gives the member: a tab bar of up to twelve tabs, each a page or Chat, in
+the order of the layout, or the one bar (below): Home at the root, no tab bar. The tabs are a setting of the company
+(The layouts of a company, below), not app code (the owner, 2026-12-10 and 2026-12-13). The app names no tab: the routes
 are twelve slots, `slot1` to `slot12` (`/tab/1` to `/tab/12`), and `chats`. The tab at place n of the layout shows on
 `slot<n>` when it is a page and on `chats` when it is Chat, so the slot of Chat's place, and each slot past the last
 tab, does not show. A chat, a page, the photos,
 All pages, Settings and the page of an issue open on the stack of the tab that shows (`push`). A
-swipe right goes back. The layout does not depend on the Mac: a Mac for one person and a Mac for a space show the same
+swipe right goes back. The layout does not depend on the Mac: a Mac for one person and a Mac for a company show the same
 screens.
 
 A page tab is a page that an agent writes, not app code (AGENTS.md, the design rules). Each entry of `tabs` is
 `{name, symbol, key}`: the tab shows `name` under the SF Symbol `symbol` (none: the document symbol) and the
 page of the Library with the key `key`, as a link `coconut://page/<key>` finds it: the page of
-the Library's list with that key, a page of this Mac before a page of a space; else the Mac looks for the key, which
+the Library's list with that key, a page of this Mac before a page of a company; else the Mac looks for the key, which
 also finds a page that the list leaves out. The page shows in the frame of a page, under the bar of the tab: the
 person button at the left, which opens Settings, the name of the tab, and the three dots of the page's menu at the
 right. A tab whose page does not exist stays a tab and says "There is no <name> page yet", that an agent writes it as a
-page with that key, and that the space sets the tabs. It offers no way to remove the tab: the tabs are the space's
+page with that key, and that the company sets the tabs. It offers no way to remove the tab: the tabs are the company's
 (the owner, 2026-12-13; until then it offered Remove this tab, and AGENTS.md's design rule "A tab that names a missing
 page never breaks: it says why, and offers to remove the tab" still says so). A list of the Library that
 did not load says why, with Try again. A tap on the tab reads the list again, so a page that an agent just wrote is
@@ -59,7 +59,7 @@ the usage is a record of the agents, which Coconuts keeps (AGENTS.md, the design
 `GET /v1/team/rooms/<room>/spend` (docs/team-log.md, `backend/coconut/spend.py`). It shows the total of today with the
 change against yesterday at this time, the hours of today as bars, the system's segmented choice of Day, Week and
 Month, and at most three lines on what drives the spend, chosen by the numbers: the kind of token that 40% or more
-paid for; the agent that spent the most (or the chat, in a space with one agent); then the turns with no price, else
+paid for; the agent that spent the most (or the chat, in a company with one agent); then the turns with no price, else
 a model with half of the spend in a quarter of the turns or fewer, else a chat that pays mostly for cache writes, else
 the pace. A tap opens the detail, a screen on the stack of the tab (`/spend`): the total, the change, the pace (a
 projection, and it says so), the chart with the period before in gray beside it, the lines, the same turns by agent,
@@ -71,16 +71,16 @@ prices." stands once at the foot with the clock that the days follow. The chart 
 for before. A Mac that has no such route shows no section (`spendOff`, as `usageOff`). The section stands over the
 page as a bar does, so its words stop growing a little above their size; the detail grows with the text size. The
 chevron of the section and of a row is the letter "›": `symbol:forward-chevron` drew blank in a button of the web
-host. In the fixture the spend is a Thursday at 2:36 PM of a space with the agents Juno and Scout
+host. In the fixture the spend is a Thursday at 2:36 PM of a company with the agents Juno and Scout
 (`fixtureSpend` of `app.ts`), whatever the clock of a test says.
 
-### The layouts of a space
+### The layouts of a company
 
-The company sets what its people see (the owner, 2026-12-13). A space has a few **layouts** with a name; each is a whole
+The company sets what its people see (the owner, 2026-12-13). A company has a few **layouts** with a name; each is a whole
 arrangement of the app: the tabs of the bar in their order, or the one bar. One is the default. A member's only choice
-is which of the space's layouts to use. The operator of the Mac sets them with `coconuts space settings`
+is which of the company's layouts to use. The operator of the Mac sets them with `coconuts company settings`
 (`backend/coconut/space_settings.py`, `skills/coconut/references/cli.md`), together with the switches of the
-space (below; `release_log` is read by the agent, not the app). View-as, so that a manager knows what the others see, is another pull request.
+company (below; `release_log` is read by the agent, not the app). View-as, so that a manager knows what the others see, is another pull request.
 
 This amends the entries of 2026-12-09 and 2026-12-10 and pull request 740. Until 2026-12-13 a member had tabs of their
 own: up to three page tabs, added and removed with Add to tab bar and Remove from tab bar in the menu of a page (which
@@ -95,9 +95,9 @@ tab like the others**: anywhere, under another name and symbol, or not there. A 
 of the chats. The service gives no tab bar with no tab.
 
 What the app reads: `space` of the answer of `GET /v1/arrangement` of a phone member (Live data) is
-`{layouts, default, layout, by, tabs}`. `layouts` are the layouts in the order of the space, each `{id, name, oneBar,
+`{layouts, default, layout, by, tabs}`. `layouts` are the layouts in the order of the company, each `{id, name, oneBar,
 tabs}`; `default` is the ID of the default; `layout` is the ID of the layout of this member, which the service finds
-(the `layout` of the member's file when it names a layout of the space; the layout `one-bar` for a file with the own
+(the `layout` of the member's file when it names a layout of the company; the layout `one-bar` for a file with the own
 `oneBar` of before and no `layout`; else the default). `space-layouts.ts` reads them with care (an entry that is no tab
 or no layout is not there; a page shows once; a list where no entry has a `kind` gets Chat last) and gives the view
 `Layout` (`shapes.contract`): the lines of the member's bar (`name`, `symbol`, `key` and `kind` apart by a tab), whether
@@ -109,22 +109,22 @@ empty list for none) and Chat last, and the one bar when the member's own file o
 own `tabs` of such a Mac are not read either. On such a Mac a member in the one bar has no way back in this app,
 because the switch is gone: the way back comes with the update of the Mac, which gives the layouts.
 
-Choosing: Settings has a section **Layout** with one row for each layout of the space: its name, a quiet line of what
-it shows ("Finance, Product, Support, Chat", or "One bar"), and a check on the member's. A space with one layout has no
+Choosing: Settings has a section **Layout** with one row for each layout of the company: its name, a quiet line of what
+it shows ("Finance, Product, Support, Chat", or "One bar"), and a check on the member's. A company with one layout has no
 such section. A tap is one write of `layout` in the member's file (`setLayout`: the Mac's file as it is now, with the
 own `tabs` and `oneBar` of before exactly as read, because the Mac refuses a file that changes them). The check and the
 bar follow at once (`chooseLayout`, `wants`); a write that fails puts them back, and the foot of the section says why
 (the line of the bar too, for a person who left Settings). The one bar is one of the layouts, so Settings, from the
-space menu of Home, is also the way back from it.
+company menu of Home, is also the way back from it.
 
-When a new space gets its own agent, setup creates Finance, Product and Support pages and adds their tabs before Chat.
+When a new company gets its own agent, setup creates Finance, Product and Support pages and adds their tabs before Chat.
 Each page uses the shared board template and a layout from `skills/coconut/references/starter-space/`. Metrics start without values and lists start empty. An existing layout takes precedence.
 The Product page has a log of releases by default (the owner, 2026-12-13): the starter board ends with the list
 Releases, which says "No releases yet" until the agent fills it. The agent reads the log from the repository of the
-space on GitHub with `gh`: its releases, else its tags, else its merged pull requests by day, the last 20, newest
+company on GitHub with `gh`: its releases, else its tags, else its merged pull requests by day, the last 20, newest
 first, each with one line of what changed and a link to its source (`skills/coconut/references/product-page.md`). It
 reads the log again when it writes the page. No code of the app or the service reads GitHub for it, and no clock
-runs it. Setup never rewrites a page that is there, so an older space gets the log when its agent, with the skill of
+runs it. Setup never rewrites a page that is there, so an older company gets the log when its agent, with the skill of
 this version, next writes its Product page.
 Setup skips a tab when a private or expired page already uses its key.
 
@@ -153,14 +153,14 @@ The link of the widget opens Recent there too; a link to `/chats` goes to the fi
 no tab to sit on, so it shows nowhere in the bar, and the inbox of GitHub issues, which is a part of Chat, has no
 screen in such a layout.
 
-The three switches of the space (`settings.features` of `GET /v1/team/rooms/<space>/settings`, `loadSpaceSettings`;
+The three switches of the company (`settings.features` of `GET /v1/team/rooms/<company>/settings`, `loadSpaceSettings`;
 the phone keeps the parts that are off in `spaceOff`): `ai_spend` off shows no AI spend on Finance and reads none;
 `group_chats` off shows no New chat in the bar of Chat and no group chat in the list, in Recent or in a search;
 `chat_costs` off shows no cost under a reply and none in the bar of a chat. A Mac without the route has none off.
 
-In the fixture the space's file is `layout` of `team-preview.json`, with four layouts: Default (Finance, Product and
+In the fixture the layouts of the company are `layout` of `team-preview.json`, with four layouts: Default (Finance, Product and
 Support with the keys `grow`, `ship` and `support`, then Chat), Support desk (six tabs, with Chat third under the name
-"Team chat"), No chat (the three page tabs alone) and One bar. A test chooses one with
+"Our chats"), No chat (the three page tabs alone) and One bar. A test chooses one with
 `stored arrangementJson "{\"layout\":\"<id>\"}"`. The pages of Finance, Product and Support are `assets/fixture/pages/preview-grow.html`,
 `preview-support.html` and `preview-ship.html`: boards of the coconut guide (`skills/coconut/references/board.html`) with
 made-up figures, which `scripts/fixture_boards.py` bakes together with Revenue by category, so that the figures of the
@@ -171,30 +171,30 @@ has no key, so it cannot be a tab.
 
 ### What another member sees
 
-Each member of a space can see what another member of it sees (the owner, 2026-12-13: "being able to see what others see
+Each member of a company can see what another member of it sees (the owner, 2026-12-13: "being able to see what others see
 to know. since if you don't know, hard to have empathy and manage well", and "anyone can see anyone else's, managing up
 is more impt than managing down"). It is a view: it reads and writes nothing.
 
 Where the eye is. Settings has a section **People** under Layout (`settings-members`; it is no row to the page People
-and agents, which stays a page of All pages), with one row for each other member of the space: the
-name, a quiet line with the layout of the member ("Support desk · chosen", "Default · the default of the space", or
+and agents, which stays a page of All pages), with one row for each other member of the company: the
+name, a quiet line with the layout of the member ("Support desk · chosen", "Default · the company’s default", or
 the name alone for the one bar of before the layouts), and an eye at the right (`symbol:icon.eye`, the eye of Recent on
 Home, which Settings does not show). The row and its eye open the view. The foot of the section says who looked at the
 view of the person last ("Leo looked at your view 2 hr ago") and that each member can see what another sees. The list
-is `GET /v1/team/rooms/<space>/prefs` and the line of the foot the first entry of `GET /v1/team/rooms/<space>/view-as`
+is `GET /v1/team/rooms/<company>/prefs` and the line of the foot the first entry of `GET /v1/team/rooms/<company>/view-as`
 (`loadPeople`). The Mac lists the reader too: the app leaves out the member whose ID the rooms of the Mac name as the
 reader's (`member`), or whose name they do (`member_name`) where a Mac names no ID. A Mac from before these routes
-refuses them, and so does a read that fails: then Settings has no such section. A space with no other member has none.
+refuses them, and so does a read that fails: then Settings has no such section. A company with no other member has none.
 
 The screen (route `view`, `/view/<member ID>`, on the stack over Settings). A tap on the eye sends the start (`POST
-/v1/team/rooms/<space>/view-as` with the member), which the Mac writes as one line of its log, then reads the view
-(`GET /v1/team/rooms/<space>/view-as/<member>`): both in `viewMember`, one answer for each tap. At the top, always, is
+/v1/team/rooms/<company>/view-as` with the member), which the Mac writes as one line of its log, then reads the view
+(`GET /v1/team/rooms/<company>/view-as/<member>`): both in `viewMember`, one answer for each tap. At the top, always, is
 the banner **Viewing as \<name\>** with **Done**, which goes back to Settings. Under it:
 
-- quiet lines: the layout and where it comes from ("Layout: Support desk, chosen by Maya", "the default of the space",
+- quiet lines: the layout and where it comes from ("Layout: Support desk, chosen by Maya", "the company’s default",
   "from before the layouts"), the text size when it is not normal, and the pinned pages of the member;
 - what the tab that shows has. A page tab shows its page as the app shows a page (`openPage`, in a file of its own,
-  `viewFile`, so the page of the person's own tab stays as it is): a page of a space is the same for each member. The
+  `viewFile`, so the page of the person's own tab stays as it is): a page of a company is the same for each member. The
   Chat tab, and Home of a member on the one bar, list the chats of the member, the newest first: a group chat that
   the viewer is in too by its name, and each other chat as a row "Private chat" with a lock and its time. Home also
   lists the pinned pages of the member first;
@@ -209,11 +209,11 @@ link of the page that asks or acts sends nothing; no row of a chat opens, also n
 field of the bar, no composer and no menu. The app does not become the other member: the layout, the tabs and the
 chats of the person stay as they are under the view.
 
-When the Mac refuses the start or the view (403 from another space, 404 for a member that left, 409 for a view with no
+When the Mac refuses the start or the view (403 from another company, 404 for a member that left, 409 for a view with no
 start in the last hour), the screen says why in one line, in the Mac's words, with Done. A view on the stack after a
 relaunch has no answer: "This view has ended. Open it again from Settings."
 
-The log. Each start is one line of `<data>/spaces/<space ID>/view-as.log` of the Mac (the time, the viewer and the
+The log. Each start is one line of `<data>/spaces/<company ID>/view-as.log` of the Mac (the time, the viewer and the
 member; `backend/coconut/view_as.py`), which the operator reads with `coconuts member views` and the member in the foot
 of People. The app keeps no log of its own.
 
@@ -236,8 +236,8 @@ layout had Ask, a button in UIKit's tab bar accessory that opened a field with n
 (`tell-sheet`); it is gone.
 On Android, the keyboard covers the page. The field stays above the keyboard.
 
-One bar is a layout of the space, chosen in the section Layout of Settings, where another layout is the way back (The
-layouts of a space, above). With the tab bar, Settings has a row All pages, and in a layout with no Chat tab a row
+One bar is a layout of the company, chosen in the section Layout of Settings, where another layout is the way back (The
+layouts of a company, above). With the tab bar, Settings has a row All pages, and in a layout with no Chat tab a row
 Chats.
 
 Recent shows the pages that the person opened on this phone, newest first, as a band of tiles that scrolls sideways
@@ -252,43 +252,43 @@ size it was taken in, until the page opens again at its top. The section titles 
 title, the band and the list do. Each row
 of a chat is as high as two lines of its preview. Chats older than the 20 newest need a route of the
 service that does not exist yet. A row has no face (the owner, 2026-12-04). An unread row has a dot of 9 points in
-the tint, centred on the line of the name, in a margin of 24 points; read and unread rows share one text edge. A space has no
+the tint, centred on the line of the name, in a margin of 24 points; read and unread rows share one text edge. A company has no
 chat of people: people write to people in Messages (the owner, 2026-12-03), so there is no Team chat, no direct chat
 of two people, no named chat and no notice board here.
 
 The layout. The person's options are one file of their own: `layout.json` in the folder of the Coconut agent
 (`backend/coconut/arrangement.py`; while it is missing Coconuts reads the older `arrangement.json`, which it never moves
 or deletes), read with `GET /v1/arrangement` and written whole with `PUT /v1/arrangement` (the routes keep their old
-name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `layout`, the ID of the layout of the space that the member chose (above), and keeps the other fields of the Mac's file as they are: each write sends the whole file as the Mac last gave it, with the one field changed. The own `tabs` and `oneBar` of before 2026-12-13 stay in the file: the app changes neither and reads no own `tabs`, and `oneBar` counts only in a file with `"version": 2` and no `layout` (for the service, which then gives the layout `one-bar`, and on a Mac of before the layouts). The Mac of a member of a space also reads `pins` of the member's file (Pin and Unpin of a page). The answer of `GET /v1/arrangement` of a phone member has one more field, `space`: the layouts of the space, the ID of the default and of this member's layout, and for an app of before the layouts the page tabs of that layout as `tabs` (team_phone_files.py, space_settings.py); a Mac of before the layouts gives only those tab names, symbols and keys, or null. `arrangement` is as before, so an older app works. A PUT changes only the member file. The phone sends the member settings it read. If another save changed them, the service returns 409. An
+name and answer, byte for byte, as older apps and Macs call them). The app reads `text`, the text size, and `layout`, the ID of the layout of the company that the member chose (above), and keeps the other fields of the Mac's file as they are: each write sends the whole file as the Mac last gave it, with the one field changed. The own `tabs` and `oneBar` of before 2026-12-13 stay in the file: the app changes neither and reads no own `tabs`, and `oneBar` counts only in a file with `"version": 2` and no `layout` (for the service, which then gives the layout `one-bar`, and on a Mac of before the layouts). The Mac of a member of a company also reads `pins` of the member's file (Pin and Unpin of a page). The answer of `GET /v1/arrangement` of a phone member has one more field, `space`: the layouts of the company, the ID of the default and of this member's layout, and for an app of before the layouts the page tabs of that layout as `tabs` (team_phone_files.py, space_settings.py); a Mac of before the layouts gives only those tab names, symbols and keys, or null. `arrangement` is as before, so an older app works. A PUT changes only the member file. The phone sends the member settings it read. If another save changed them, the service returns 409. An
 older file with `opens`, `preset`, `tabs` whose entries have no `key` (the tab layout before 2026-12-04), or a `oneBar` without `"version": 2` loads with no fault: those fields do nothing, and the app shows the tab bar. The app reads the file each round of the connection and keeps a copy
-(`arrangementJson`, kept with `persist`). The fixture, a read that fails and a space without the ability
+(`arrangementJson`, kept with `persist`). The fixture, a read that fails and a company without the ability
 `layout` keep the layout on the phone. The file is the place for the app's options (the owner, 2026-12-02: "Basically app needs to be like
 tiktok tons of flags and then things can be dynamically changed OTA easily and per user etc"): a new option is a field
 with a default there, not a release.
 
-What the space has (2026-12-05). The app holds no mode. The Mac sends `has` in the answer of `GET /v1/state`, and the
-name that the space button shows in `space_name` (empty: the name of the paired Mac). The app reads no value of `has`:
+What the company has (2026-12-05). The app holds no mode. The Mac sends `has` in the answer of `GET /v1/state`, and the
+name that the company button shows in `space_name` (empty: the name of the paired Mac). The app reads no value of `has`:
 the one service sends all true but `main_agent` (`Service.has`), so the app always uses the layout file, Deleted
 chats, the work hours and All pages, and shows the main agent only in the fixture of the tests. The layout file of a member is
 `<data>/members/<member>/layout.json` on that Mac, and the notifications have only the pause and Agents (`people`,
 `github` and `mail` are null; team_phone_push.py).
 
-The space button (the owner, 2026-12-04: "<company> > personal | settings"). A toolbar row at the top right of Home
-holds a glass capsule with the name of the space and a small chevron (`spaceName`):
-the name that the space gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
+The company button (the owner, 2026-12-04: "<company> > personal | settings"). A toolbar row at the top right of Home
+holds a glass capsule with the name of the company and a small chevron (`spaceName`):
+the name that the company gives (`space_name` of `GET /v1/state`), else the name of the paired Mac
 (`macName` of the pairing), else "Your Mac". The right is the place of an account in Health; the left of iOS is for
 Back. A long name ends in an ellipsis at 12.5 rem. A tap opens a native menu under it, with no title and no icons: the
-present space with a checkmark, a divider, and Settings. There is no "Add a space" (the owner hid it, 2026-12-04): the
+present company with a checkmark, a divider, and Settings. There is no "Add a company" (the owner hid it, 2026-12-04): the
 phone keeps one pairing, and the state of the app, its cache and its files are not kept per Mac, so a second Mac is
 not a small change. The row is 54 points high under the 8-point lead of the list, so "Inbox" is as far under the capsule as "Recent" is under its Back.
 
-Settings: the space menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
+Settings: the company menu opens it on the stack (`/settings`). It replaces the You page (2026-12-04). It shows only what
 works for this phone: the paired Mac and whether the app reads it now, the permission of notifications when iOS has not given it, and the build line on one line ("0.1.0 (1) · update 0": the update number names the
-content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the fixture of the tests. A deleted chat with a space agent comes from the
+content, so there is no content stamp). It also shows Deleted chats, as they have no other place, and the main agent in the fixture of the tests. A deleted chat with an agent of a company comes from the
 list of its chats (`GET .../threads?archived=include`, each with `archived: true`); a Mac that ignores the query lists
 none, and the phone keeps the chats that it deleted itself.
 The main agent is a pop-up of the person's agents; the choice stays on this phone (`mainPick`, kept with `persist`),
-and the bar talks to it when the Mac has no space. People and agents and Spend are not rows: they are pages, and All
+and the bar talks to it when the Mac has no company. People and agents and Spend are not rows: they are pages, and All
 pages opens them. There is no text size row: a sentence in the bar changes the size.
 A page shows its own large title (34 pt, in the weight of the page kit) and the bar has no title; once that title has
 scrolled under the bar, the bar names the page, as Health does (2026-12-02). The change is instant: Exact sets the
@@ -315,7 +315,7 @@ and opens it as a location (warm through `goTo`, cold as the launch location). T
 one item: `/chat/<id>?from=push` with the chat ID of `app.ts` (`push_relay.chat_location`), and `device=<id>` of the
 pairing. A Mac before 2026-12-07 also added `row=<message>` for a reply of an agent, which the app still reads to show
 that row. A Mac before 2026-12-10 also added `card=<id>` for a question to the person: the app does not read it, so
-that notification opens its chat at its end. An agent chat is the agent ID (`bot_id`), a chat with a space
+that notification opens its chat at its end. An agent chat is the agent ID (`bot_id`), a chat with a company
 agent `dm-t-<room>-<entry>`, and `-<thread>` for a further chat with it. A named or inbox chat, a notice,
 GitHub and Gmail have no screen here, so they open the app only. An older Mac (before badb3497) still sends the Team
 chat `team-<room>` or a chat of two people `dm-<room>-<member>`: the chat goes back at once (`goneChat`). With `from=push` on top, once the chat has loaded, `tapFocus` shows the row and `tapRead`
@@ -404,7 +404,7 @@ editorial feel with richer formatting"): plain text on the ground at the full wi
 chat of Home shows them, with the same part (`Bubble`). The person's bubbles of a group sit 6 points apart, and a bubble sits 16 points
 under the agent's words; an agent's row stands 12 points under its own row and 20 under the person's, so a short first
 message and the long one read as one text. In a group chat a row names its writer, and it stands 20 points under the
-row of another writer, so the name reads as the start of a message (the design audit of 2026-12-13). Each space is the same wherever it comes: the foot of a row depends on
+row of another writer, so the name reads as the start of a message (the design audit of 2026-12-13). Each company is the same wherever it comes: the foot of a row depends on
 the row after it (`tail`) and its head on the row before it (`follows`). Rows are 24 points from the edges; a row of the
 person ends 20 points from the right edge, as the bubble of the reference does. A code
 block shows as a page shows it: a quiet surface round at 10 that scrolls sideways; a code line never wraps. A table
@@ -414,7 +414,7 @@ screen edge, so the next column shows cut at the edge; a long cell wraps in its 
 tallest cell. The fixture's Juno chat holds one. A small
 gray time in the middle opens a group, with the day on the first row of each day (`DayPill`) and the time alone
 after a quiet hour; no row has a time under it. The ground covers the header and its "working" line, then fades out
-over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with a space agent, the agent's typing sign is three small dots at the text
+over 12 points, so the first line under it reads in full; UIKit's own edge effect is hidden on the transcript. In a chat with an agent of a company, the agent's typing sign is three small dots at the text
 margin that pulse one after another, with no bubble (`TypingDots`; still under Reduce Motion), the last row of the chat, and "working" shows under the name in
 the header. The sign stays between the agent's short first message and the long one that follows, and each message
 comes in above it. The sign comes from `typing` of the service's `bot_directs` (the seconds left of the sign) through
@@ -438,7 +438,7 @@ message starts where the pressed bubble stood (1.048 from its middle) and grows 
 240 ms ease-out (scale and a move of 4.75% of its width, origin in the middle, so Core Animation runs it); the blur,
 the dim, the reactions and the menu fade in over 200 ms; Reduce Motion plays none of it. It is the app's own overlay: UIKit adds "Ask Siri" to every
 native context menu on a device, and the contract cannot remove it. Reply in its menu quotes it above the field with a cancel (`chat-reply`), and the message sent next answers it: `reply_to_message_id`
-in an agent chat, `reply_to` in a chat with a space agent. In a chat with a space agent a long press on a row of photos replies to it, the quote of a
+in an agent chat, `reply_to` in a chat with an agent of a company. In a chat with an agent of a company a long press on a row of photos replies to it, the quote of a
 reply shows the first photo of the message that it answers (or "Photo" or the name of its file when that message has no words), and a tap on a quote brings that message to the middle of the screen.
 The reply that the agent writes now shows as the last row of the chat (`drafts=1` of the updates) until the whole message takes its place; it takes no reply and no reaction.
 The switch Streaming in Settings (on by default, kept by each app) turns this off: then the app asks for no drafts and shows whole messages only. A drag to the right on a message does nothing, so the swipe back works from anywhere on a chat. A drag of the whole chat to the left shows the short time of each message at the right edge, as
@@ -447,7 +447,7 @@ travel, and the rows spring back when let go (150/24.5/1, Expo's chat-demo). Sen
 message from another side that comes into the open chat plays a soft one, not each streamed piece, not one this
 person sent from another device, not in the background nor for 3 seconds after the app comes back. A reaction shows as a small capsule on the top corner of the bubble that
 faces the middle, as a tapback of Messages, and a tap on it removes it. In a chat of the fixture's agents it stays in
-memory. A chat with a space agent takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos are described below
+memory. A chat with an agent of a company takes the six reactions of the service, one for the person (`PUT <chat>/messages/<entry>/reaction`). Photos are described below
 (Photos). Ask and chat share a plain plus inside the leading edge of the field. The plus and Send each sit in a 48-point square. The single-line field has 24-point corners.
 As the text grows, both controls stay centered on the last line. Send uses
 the system's prominent glass button in the accent (soft black in light, near white in dark), and Stop, while the agent
@@ -457,7 +457,7 @@ light mode until the glass turns dark (then 4.0:1), and 4.5:1 in dark; typed wor
 (measured on 2026-11-30: the field ends at 523 points and the keyboard starts at 539.5 in both apps). Send, and Stop while the agent works (`sendControls`), sit inside the field at its right edge. The plus
 opens Attach file, Photo library, Model and Effort. Model lists the models of the Mac by name and Effort the efforts of
 the model in plain words (Off, Low, Medium, High, Extra high), each with a check on the one in use; a choice changes the
-model or the effort of every chat of the fixture, as `/model` and `/effort` did. A space has no model to choose.
+model or the effort of every chat of the fixture, as `/model` and `/effort` did. A company has no model to choose.
 There is no slash menu: a draft that starts with "/" is a message like any other. The Exact app has no microphone
 (`Dictation` is not ported): the keyboard's own dictation key types into the field.
 
@@ -465,12 +465,12 @@ A notification with a row opens its chat at that row (`ConversationRoute` with a
 end again only when the person scrolls there.
 
 The actions of a page are the menu of `LibraryDocumentView`: the "…" of an open page opens the system menu. First, in
-the fixture of the tests only, Share with or Stop sharing with its space; a page of a space has none. Then Pin or
+the fixture of the tests only, Share with or Stop sharing with its company; a page of a company has none. Then Pin or
 Unpin (`PATCH /v1/documents/<id>` with `pinned`), for every page: the Mac keeps it in `pins` of the member's `layout.json`, a list of at most 20 page keys
 (`team_phone_pages.py`). The pin shows over the field and first in All pages. Then Send a copy…,
 the system share sheet with the page's words (`GET /v1/documents/<id>`, as the Swift app's `ShareLink`); and, in the
-fixture of the tests only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a space has no
-Delete. After a delete the open page goes back. The fixture has the Acme space of its space preview, so Share with
+fixture of the tests only, Delete… in red, which asks "Delete this page?" with the Swift app's sentence. A page of a company has no
+Delete. After a delete the open page goes back. The fixture has the company Acme of its preview, so Share with
 Acme shows there.
 
 All pages (`/library`, as All pages of the Swift app) lists every page of the Library: the pinned ones first, then
@@ -501,7 +501,7 @@ An unknown type or an address that fails a check does nothing. The owner's rule 
 once and its label says what it does; there is no confirmation alert, and an action that can be taken back has Undo.
 
 Delivered and Read (Chat.dc.html). A message sent while the agent works is a normal bubble at once, with no queue box.
-Under the newest message of the person: "Sending…" while it goes, then "Delivered" (a chat with a space agent, and the
+Under the newest message of the person: "Sending…" while it goes, then "Delivered" (a chat with an agent of a company, and the
 fixture). A send that failed says "Not Delivered" in red, and a tap sends the words again; the field keeps them. Under the last message of the person that a task held for its next turn (`queued_messages` of the task, also in its
 `steering` state): "Read" once an agent row came after it, else "Delivered". A Stop cancels the task that held the
 message, and no turn takes it: it stays "Delivered", also after the Mac's notice of the Stop ("Cancelled. …"), which is
@@ -524,7 +524,7 @@ or 40 points). The first action of a screen has the ink as its tint
 (`-exact-glass-tint`). A control that floats over the content (the dots, the Back, the bar field and the menus) is
 the regular glass with the tint `veil()`, a light or dark colour at 55% of the ground, so the words under it blur and
 stay out of the way. The clear glass would show them more, so it is not used. The text field of the bar is the same glass
-(`BarBox`) over the ground at 80% (`fieldFill`), so words behind it never read through its words. Everything else is flat: text, rows and pages. A group has no box: a hairline of 0.5 point and space part its
+(`BarBox`) over the ground at 80% (`fieldFill`), so words behind it never read through its words. Everything else is flat: text, rows and pages. A group has no box: a hairline of 0.5 point and company part its
 rows, and the page row and the file row of a chat are such flat entries.
 At rest nothing lies behind the bar or under a top row: no ground, no fade and no scroll edge effect; the glass floats and the
 rows or the page scroll under it. With the keys up, a band of the ground runs the width of the screen from 32 points over
@@ -544,14 +544,14 @@ pickers, switches, the system alert, the bars of the sheets (Cancel and Save of 
 Create or Save of a group chat, Cancel and Send of the Share sheet, Done of Cost and of Color), the
 list of Settings, and the keyboard.
 
-The Ask and chat fields use equal space above and below the text. The plus and Send align with the last line,
+The Ask and chat fields use equal company above and below the text. The plus and Send align with the last line,
 including when a chip appears above the text.
 
 ## Photos
 
 Photos (`MessagePhotos.swift`). A message of an agent that is one Markdown image, `![caption](address)`, with a web
 address or a file of the Mac (`coconut-file://<artifact id>`), shows the photo, as does the older form (an image
-address with a caption line above it) and an image that the person attached. In a space agent's chat, a picture file
+address with a caption line above it) and an image that the person attached. In the chat of an agent of a company, a picture file
 (`gateway_file`, by its type or its name) is a photo, and the words of its message (one line, at most 300 characters)
 are its caption, not a bubble of their own; a message that is one Markdown image with an https address is a photo
 too. Photos that one agent sent one after another on one day are one row. A photo keeps its own ratio and is never
@@ -560,7 +560,7 @@ cropped, so a chart shows whole: one photo is at most 280 points wide and 300 hi
 one height of 180 points and scroll sideways to the edges of the screen, each with its caption under it and a hairline around it, so a white picture keeps its edge
 on the white page (the Swift tile has none). A tap opens the photos full screen on black, with Close, the
 caption, which one is in view and the next and the last one (`PhotoViewer`, without its zoom and swipe). The row of
-Home reads "Photo: caption". A file of a chat with a space agent comes through the tunnel (its `files/<id>` route), one in
+Home reads "Photo: caption". A file of a chat with an agent of a company comes through the tunnel (its `files/<id>` route), one in
 each answer of `loadMedia`, the newest first, while the chat misses some and the socket is open. The phone keeps a
 tile of 840 pixels and a copy of 2400 for the viewer in `app:/tmp/upload/photos`, which the grants of build 19 name,
 and finds them there after a launch without a download; past 400 files the first look of a launch keeps only the open
@@ -582,7 +582,7 @@ Mac, with options to tap) on Home and in its chat. It no longer does: the inbox 
 of today sends `decisions` as an empty list in `GET /v1/state`, for an app before 2026-12-10, and an older Mac may
 still send some there and in `GET /v1/updates`: the app reads none of it. The Mac of today marks no message and no
 chat with `card`. The rest of this paragraph is what the app does with an older Mac. A chat that holds such a
-question of a space agent (`card: ask` on its message) shows it as the agent's plain words, and the answer that the
+question of an agent of a company (`card: ask` on its message) shows it as the agent's plain words, and the answer that the
 person tapped then (`card: answer`, "Chose: <option>") as the person's plain words, with no buttons. In an agent's
 chat, a message of the kind `decision` without words makes no row, and one with words shows them as plain text. A chat
 that the app once closed by itself after such a question (`card: true` in the Mac's list of chats) and that is
@@ -590,14 +590,14 @@ archived stays out of Deleted chats.
 
 ## Group chats
 
-A member of a space has group chats: a chat with chosen members of the space, with the space agent or with no agent
+A member of a company has group chats: a chat with chosen members of the company, with the company agent or with no agent
 (the owner, 2026-12-10; the service: docs/team-log.md, "Group chats of phone members"). The app shows them only with a
 Mac whose room view has `groups`.
 
 - A group chat is a row of Chat, as each chat: its name, and under it the last message with the name of its writer
   ("Leo: ..."), or who is in it while it has no message. Its id is `dm-g-<room>-<group>`, which a notification opens.
 - New chat, at the top of Chat, opens the sheet "New chat": the name, the agent or "No agent", and the members of the
-  space, each with a check while it is chosen. Create makes the chat on the Mac (`makeGroup`) and opens it. It needs a
+  company, each with a check while it is chosen. Create makes the chat on the Mac (`makeGroup`) and opens it. It needs a
   member, not a name ("Name (optional)"): with no name, the app sends the members line of the chat as its name, the
   person's own name first, then the members, then the agent ("Gianfranco, Maya, Leo and Juno"), cut at a whole name to
   80 characters. The app knows the person's name from `member_name` of the room view; a Mac without it leaves
@@ -608,13 +608,13 @@ Mac whose room view has `groups`.
   (`/do/new-group`, which `goTo` opens), because a bar button of the release binary follows only a link. On the web it is a press
   (`page.platform == "web"`), as the web gives a link to a path that is no route to the browser. The sheet
   opens at half height on glass, as Color and Rename, and a drag makes it tall.
-- The chat is the transcript of a chat with a space agent. Each message of another member, and of the agent, has the
+- The chat is the transcript of a chat with an agent of a company. Each message of another member, and of the agent, has the
   name of its writer over it. The top of the chat shows the name and who is in it. Reply and the six reactions work as
-  in a chat with a space agent, and each member sees a reaction. A group chat takes no photo and no file yet.
+  in a chat with an agent of a company, and each member sees a reaction. A group chat takes no photo and no file yet.
 - The "..." of the chat has Leave chat, and for the person who made the chat also Members: the same sheet with the name
   and the members of the chat, and Save changes them (`changeGroup`). A press on the name at the top of the chat opens
   the same Members, as the name of a group does in Messages.
-- The data module keeps a group chat as a chat with a space agent with `group` (app.ts, `GroupOf`): only its route on
+- The data module keeps a group chat as a chat with an agent of a company with `group` (app.ts, `GroupOf`): only its route on
   the Mac differs (`chatBase`), so a send, a read mark and a reaction take the same path.
 - The fixture has one group chat, Launch week, with Maya, Leo and Juno.
 
@@ -686,7 +686,7 @@ unused. A hand drive has no step that sets a kept state. To see a screen of the 
 and add a `screenshot` step. The fixture's agents do not answer a message.
 
 Some parts show only in the fixture today, by the comments of `app.ts`: the main agent, Model and Effort, Share with
-and Delete of a page, a new chat with an agent of the Mac, Stop, and Edit of a held message. A space has none of
+and Delete of a page, a new chat with an agent of the Mac, Stop, and Edit of a held message. A company has none of
 them. They are older code. Their removal is a change of its own.
 
 ## Live data
@@ -724,7 +724,7 @@ connected with its old pairing.
 
 The screen copies the welcome screen of Fitness (measured, exact-look/metrics.md): the heading "Pair with your Mac" on
 the left in Title 1 medium, then three rows of a symbol in the label colour and a medium title: "Open Coconuts on your Mac"
-with "Start a chat with Coconut. For a shared space, send the command to the person who runs its Mac."; "Send this command" with the command in a cell (monospaced, one line at the
+with "Start a chat with Coconut. To join your company, send the command to the person who runs its Mac."; "Send this command" with the command in a cell (monospaced, one line at the
 usual sizes; a tap on the cell copies it and shows "Copied" in its place for two seconds) and, under it, "Share" and the
 note "Copy and Share give the whole sentence, with the code in it."; "This iPhone connects" with
 the live state ("Waiting for your Mac…" with the spinner, "This code ended.", or what went wrong with its cause). At
@@ -761,23 +761,23 @@ goes while a read of updates waits on the Mac. Both keys number their messages, 
 reads: the reader opens the next message and hands its frame to the request of its stream. Each request waits for
 each frame for its own time, 20 seconds, or 45 for a read of updates; one that runs out sends CANCEL and fails alone,
 and an ended socket fails them all. A write no longer asks for a read after it: the change it makes ends the read that
-waits. A read of the spaces (`readSpaces`) asks for its spaces, agents and chats side by side, at most six requests at
-once, and keeps the order of the Mac's lists. A send in a chat with a space agent and a new chat wait for no read of
-the spaces: the Mac answers the message as the chat of its thread shows it (`tookMessage`). An answer that names no
-thread, as for the words of a page link, waits for a read of the spaces. A read of the spaces that started before a
+waits. A read of the companies (`readSpaces`) asks for its companies, agents and chats side by side, at most six requests at
+once, and keeps the order of the Mac's lists. A send in a chat with an agent of a company and a new chat wait for no read of
+the companies: the Mac answers the message as the chat of its thread shows it (`tookMessage`). An answer that names no
+thread, as for the words of a page link, waits for a read of the companies. A read of the companies that started before a
 write of a chat that the Mac took (a send, a new chat, Delete or Restore: `wrote`) applies nothing, so it cannot undo
-that write on the screen; it reads the spaces again once, because the phone can have seen the event of that write
-already. One read of the spaces runs at a time, and at most one waits behind it: every event, send or page link that
+that write on the screen; it reads the companies again once, because the phone can have seen the event of that write
+already. One read of the companies runs at a time, and at most one waits behind it: every event, send or page link that
 asks for a read meanwhile joins the one that waits. A caller waits for the running read with `await` and starts the
 next read itself, so the next read runs in that caller's answer: a socket sends only in an answer. A read ends only when
 all its requests have ended, also when one of them fails, so two reads never share the six places. A
 reaction that the phone applies to its copy of a chat clears the `changed` of that chat, so the next read asks for its
 page. A read asks for the messages of a chat only when the Mac's list of its chats (`changed`, the unread count) differs from
 the copy that the phone holds, or when the phone holds none; every other chat keeps its messages. A Mac before
-`changed` gets every page, as before. So after a Delete in a space of 28 chats, the read asks for the rooms and the
-list of chats, and for no page; before, it asked for 28 pages. A read of the spaces and a list of pages apply only
-when their read started after the one on the screen. A message to a space agent keeps its rows in `outgoing` while it
-waits, so a rebuild keeps them. A Restore keeps a chat that a read of the spaces listed meanwhile, and keeps the old
+`changed` gets every page, as before. So after a Delete in a company of 28 chats, the read asks for the rooms and the
+list of chats, and for no page; before, it asked for 28 pages. A read of the companies and a list of pages apply only
+when their read started after the one on the screen. A message to an agent of a company keeps its rows in `outgoing` while it
+waits, so a rebuild keeps them. A Restore keeps a chat that a read of the companies listed meanwhile, and keeps the old
 messages when its page fails. A Restore reads only the newest page of its own chat.
 
 At once. A change of the person shows on the screen before the Mac has it, and its request goes after; a refusal puts
@@ -789,8 +789,8 @@ entry. Work hours, notifications and the model keep the state that the Mac last 
 wait (`withPending`): the screen shows the confirmed state with each waiting edit over it, a request sends the
 confirmed state with its own edit only, and a refusal drops only its own edit. A reaction is an entry of its own over
 the message, and each page edit (Pin, a share, Delete) is an entry of its own. Mark read sends the newest message that
-the chat held when the person opened it (`first` for a space agent, `message_id` for an agent of the Mac), and hides
-the unread mark only while no newer message comes; a space agent's chat then shows the unread count of the Mac's
+the chat held when the person opened it (`first` for an agent of a company, `message_id` for an agent of the Mac), and hides
+the unread mark only while no newer message comes; the chat of an agent of a company then shows the unread count of the Mac's
 answer. Before the Mac answers, a refusal puts back the state that the phone kept (`keptSnap`). The next text size
 step starts from the size on the screen, and Undo is off while an Undo waits. What shows at once, and
 where a refusal says why:
@@ -801,7 +801,7 @@ where a refusal says why:
 | Stop, a reaction, Edit and Delete of a held message | Over the composer of the chat |
 | Mark read | Nowhere: the unread mark comes back |
 | Model and Effort | A row of the chat, as before |
-| Pin and Unpin, a share with a space, Delete of a page (after its question) | The page or All pages; else the line of the bar |
+| Pin and Unpin, a share with a company, Delete of a page (after its question) | The page or All pages; else the line of the bar |
 | Text size by a sentence, and its Undo | The line of the bar |
 
 The work hours have no schedule in the answer of `PUT /v1/device/push`, so one read follows it, behind the screen. Only
@@ -847,7 +847,7 @@ the chat. Reading the files needs the grants `fs.read app:/tmp/picked`, `fs.read
 app:/tmp/upload` and `fs.write app:/tmp/upload`, so attachments need a new binary: build 5 keeps its last update.
 
 Cache. The phone keeps the last state of the Mac in SQLite (`app:/data/coconut.db`, one row of the table `snapshot`:
-the route of the Mac and its state as JSON, with the chats with space agents and their newest 50 messages each, kept with
+the route of the Mac and its state as JSON, with the chats with the agents of a company and their newest 50 messages each, kept with
 no typing sign), as the Swift app keeps `snapshot.json`. `loadSaved` of a launch with
 a pairing reads it before the first screen, and `sync` again before the socket opens (three times in all while the storage does not answer). Each waits at most 1.5 seconds for the read, so a slow storage holds neither the first screen nor the connection; a state that comes later shows with the next answer of `sync`. So Home and the
 chats show at once, also without the Mac, with "Connecting to <Mac>…" or the reason that the relay or the Mac does not
@@ -856,7 +856,7 @@ that reason. The first read of the launch still takes the whole state, which rep
 never grows with the updates of earlier launches; the Swift app goes on from the kept cursor instead. While changes
 stream, the state is written at most every 10 seconds of the Mac's clock, because a data module reads no clock, and a
 read that brings no change writes what is left. The first write for another Mac removes the state of the last one, and
-a phone that is no longer paired removes it with the pairing, with the opened space files and the photos. Limit: a
+a phone that is no longer paired removes it with the pairing, with the opened files of the company and the photos. Limit: a
 download of a file or a photo that ends after the unpairing writes its file again. An open database locks its file, so the uses of the cache
 wait for each other. The grant `sqlite.open app:/data/coconut.db` needs a new binary, as the grants of attachments do.
 
@@ -987,7 +987,7 @@ The answer (200):
 The instructions to the model are fixed. The screen and the places go to the model as JSON data in a
 message of their own, because a shared page title is text of another person.
 
-On a Mac with no person, the route answers 409 while the space of the phone is not active.
+On a Mac with no person, the route answers 409 while the company of the phone is not active.
 
 Other answers: 503 when the Mac has no settings file, 400 for a bad request, 401 for a caller that is not paired.
 
@@ -1013,18 +1013,18 @@ has no usage record, so it keeps nothing of a call. The key is in no log, answer
 
 ## One bar
 
-The one bar is the layout of the app with no tab bar (a layout of the space, chosen in the section Layout of Settings; until 2026-12-13 the member's switch One bar), for one agent and one person: no tab bar, a Home, the pages, and one field at
+The one bar is the layout of the app with no tab bar (a layout of the company, chosen in the section Layout of Settings; until 2026-12-13 the member's switch One bar), for one agent and one person: no tab bar, a Home, the pages, and one field at
 the foot of every screen. It is the prototype of the branch `proto-live-layout` (the canvas "Coconut: one bar" v5,
 accepted 2026-12-03), with live data in place of the prototype's own model calls. The owner deleted the tab layout on
 2026-12-04, a tab layout came back that night, it was deleted again on 2026-12-05, and the owner asked for the tabs
-back as the default on 2026-12-09. Since 2026-12-13 a layout of the space with `oneBar: true` is the one bar, and a member has it by choosing that layout; `oneBar: true` in a member's `layout.json` of version 2, from before, puts the member on the layout `one-bar` of the space until the member chooses.
+back as the default on 2026-12-09. Since 2026-12-13 a layout of the company with `oneBar: true` is the one bar, and a member has it by choosing that layout; `oneBar: true` in a member's `layout.json` of version 2, from before, puts the member on the layout `one-bar` of the company until the member chooses.
 
-The agent of the bar is the agent of the person's space: the first space agent of the Mac (`home.spaceAgents`, the space
-agents of `GET /v1/team/rooms`). A Mac with no space gives the person's main agent. No name is in the code.
+The agent of the bar is the agent of the person's company: the first agent of a company on the Mac (`home.spaceAgents`, the company
+agents of `GET /v1/team/rooms`). A Mac with no company gives the person's main agent. No name is in the code.
 
 What each part does:
 
-- Home, as Health's Summary: no title (the owner wants the space, 2026-12-04), so Inbox starts 8 points under the
+- Home, as Health's Summary: no title (the owner wants the company, 2026-12-04), so Inbox starts 8 points under the
   status bar, and nothing lies behind it. Inbox is the section of the Chat tab (Inbox, above): the issues and pull
   requests assigned to the person and the pull requests that wait on their review, the newest change first, each a flat row (`IssueLine`) that opens the issue as a
   page; the row that offers the sign-in to GitHub when the phone is not signed in; and one quiet line when a read of
@@ -1032,7 +1032,7 @@ What each part does:
   each a row of one line with how long it runs ("4 min"), as Health's highlights; the eye at the top left opens
   Recent. 24 points separate the two sections. With neither, a gray "Nothing here yet"
   stands in the middle with "Ask <agent> in the field below." Before the first state of the Mac, the coconut waits.
-- The bar contains a plain plus (Photo library, Attach file), the text field, and Send. The field grows one line at a time to five lines, then scrolls; its inner space stays still outside the
+- The bar contains a plain plus (Photo library, Attach file), the text field, and Send. The field grows one line at a time to five lines, then scrolls; its inner company stays still outside the
   words that scroll, and it shows five whole lines, so no half line shows at its edge. The plus and Send stay on its last
   line. The field floats above the list. Rows can scroll under it to the foot of the screen. A page scrolls under it in the same way. While the field is in use, a soft ground under it fades what
   is behind it. A colour says one thing only: blue is a tap and red a danger. Over the field: the pins (the pages pinned in the Library, All pages, Recent) while the field is in use and
@@ -1052,16 +1052,16 @@ What each part does:
   the chip). After the x of the chip the words search, as on each other screen. Words search only on the screen
   where the person typed them: any way off that screen clears them.
 - Words alone on Home, a page, All pages or Recent go first to the one call of the bar (below). Words in the
-  chat, and words with files, go to the agent at once. A space agent takes files only where its Mac says so
+  chat, and words with files, go to the agent at once. An agent of a company takes files only where its Mac says so
   (`direct_files`, at most 4 in one message, `home.spaceFiles`); elsewhere the bar says so and keeps the words.
 - A send from the bar that ends at the agent (`toAgent`) starts a new chat, with or without files (`startChat`,
   `afterStart`). The chat does not open: the bar stays, empty and in use, and a toast over the field says
   `Sent “<first line>”` (or `Sent your file(s)`) with Open, which opens that chat (`startedChat`, `openStarted`).
   So a person can start several chats in a row. The toast stays while the person types the next words, and goes
-  after 10 seconds, at the next Send, or with another line of the bar. A share still opens its chat. On a Mac of a space agent the words go as
+  after 10 seconds, at the next Send, or with another line of the bar. A share still opens its chat. On a Mac of an agent of a company the words go as
   `POST /v1/team/rooms/<room>/directs/<agent>/messages` with `thread: "new"`, after one upload for each file, which the
   message names in `files`. The Mac answers the new chat and the message as the chat shows it, so the chat opens
-  with no read of the spaces after that one request. The title of the chat is the first line of the words; for files alone it is `Photo` when all
+  with no read of the companies after that one request. The title of the chat is the first line of the words; for files alone it is `Photo` when all
   are pictures, else the name of the first file. A page names itself by one plain line after the words (`aboutLine`). A
   Mac that lists no chats (`direct.thread === ''`) takes the words in its one chat with the agent. A failed start keeps the words and the files in the bar and says so. The fixture's agent
   does not answer. Still in the one chat of the
@@ -1070,7 +1070,7 @@ What each part does:
   plain line after them, `(The person was looking at the page "<title>", key <key>, written by <agent>.)`
   (`aboutLine`); the person's bubble shows only the words with "About: <title>" under it (`aboutOf`), and a tap on that line opens the page.
   A tab that shows its page is a page in the same way (`shownPage`). The page's own
-  bottom space decides whether its last line can scroll clear of the bar.
+  bottom company decides whether its last line can scroll clear of the bar.
 - The page chip: while the field has focus or holds words on a page, the first chip over the words (`PageChip`), in
   the row of the file chips and of their shape: the page's symbol, its title on one line with an ellipsis, and its own
   x inside the chip, 6 points after the title and 18 from the edge as in a file chip, with a 40-point tap area. The chip never grows past the field. Home, Recent, All pages and the
@@ -1089,7 +1089,7 @@ What each part does:
 
 The app has two weights, regular (400) and semibold (600), and four sizes: 28 for a title, 17 for text (body), 15 for
 a second line (subheadline) and 13 for a label (footnote), all Exact roles, so Dynamic Type still counts; the lines of
-28, 17 and 15 are on a step of 4 points. A heading of a native bar is drawn by UIKit. Space comes from one scale: 4, 8, 12, 16,
+28, 17 and 15 are on a step of 4 points. A heading of a native bar is drawn by UIKit. Company comes from one scale: 4, 8, 12, 16,
 24, 32. Every screen has one left margin and one right edge of 24 points: a title, a row, a line of words and a section
 head start on the left one, and a time and a control end on the right one. A time sits in one right column,
 right-aligned with tabular figures. A row has no chevron, and a mark of unread is a dot of 9 points in the left margin. The bar
@@ -1165,7 +1165,7 @@ What the app does with each answer:
 | Answer | The app |
 |---|---|
 | `open` | Opens the page (`pin`, `page`) or the chat (`chat`) |
-| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). The new size shows at once: the step counts from the layout that the phone shows (`decideWords`). Then `saveLayout` writes that size as a value with `PUT /v1/arrangement`, and changes only its own field of the file as the Mac has it just before, so the other fields of `layout.json` stay. When the Mac does not answer that read, answers that it cannot read its file (`error`), or refuses the write, the size goes back, and the bar says why. Undo also shows the old size at once. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A space without the ability `layout` keeps no layout on its Mac: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
+| `layout` | Changes the layout for the one part that the app changes: `text_size` bigger or smaller (the field `text`: smaller, bigger or biggest), and `reset_all` (the normal text). The new size shows at once: the step counts from the layout that the phone shows (`decideWords`). Then `saveLayout` writes that size as a value with `PUT /v1/arrangement`, and changes only its own field of the file as the Mac has it just before, so the other fields of `layout.json` stay. When the Mac does not answer that read, answers that it cannot read its file (`error`), or refuses the write, the size goes back, and the bar says why. Undo also shows the old size at once. Undo changes that one field back, and only while it holds what the phone wrote. Limit: an agent's edit between that read and the write is lost; there is no conflict check. A company without the ability `layout` keeps no layout on its Mac: the phone keeps it. It says "Changed your layout" with Undo for 10 seconds, and otherwise says that the one bar cannot change that part yet. |
 | `ask`, `edit`, `choose` `unsure`, and any other answer (`answer` or `choose` `care` of a Mac before 2026-12-10) | The words go to the agent, as in the chat |
 | `choose` `error` (the model gave nothing) | The app's own match: the keyword matcher of `layout-map.ts` for a layout change, else the words go to the agent |
 | 401, 404, 503, any other failure, or no answer in 2.5 seconds | The words go to the agent |
@@ -1175,7 +1175,7 @@ The fixture answers on the phone, with no Mac: the keyword matcher of `layout-ma
 What the prototype did that the one bar does not do: an answer that a model wrote into the page of the chat
 (figures and a question of its own, `answer.mjs`); an edit of a page by a sentence with Undo; the look of a page by a
 sentence (it needed `page_index.py` and the Library's `page.css`); the rows that typing showed (the `peek` call); the
-spaces and their menu. A question and an edit of a page go to the agent, which does that work in its chat.
+companies and their menu. A question and an edit of a page go to the agent, which does that work in its chat.
 
 ## What was checked, and what was not
 
@@ -1209,7 +1209,7 @@ and options that wait for a preview.
 
 Search, 2026-11-26. `app.ts` under bun against the fixture: "payout" finds the chat Payouts, its two blockers and four
 messages, newest first, the second message of Payouts without its name; "PÁYOUT" and "ｐａｙｏｕｔ" find the same; a
-lone accent, spaces and a word that no text has find nothing. Against the service of this repository in fixture mode,
+lone accent, companies and a word that no text has find nothing. Against the service of this repository in fixture mode,
 through a stand-in tunnel: the hits of the Mac and of the phone merge without a copy, Markdown leaves only its words, a
 message that the phone does not hold comes from the Mac, and a hit in a chat that the phone does not show stays out.
 The local web host at 390 by 844 points, light and dark: the field under the title, the three groups with the words in
@@ -1453,7 +1453,7 @@ its receipt. Native code and a new grant need a new build. The workflow keeps a 
 `share_target` in `exact/app.json` lists Coconuts in the iOS share sheet. Text, links, pictures, videos, audio, PDFs, text
 files, zip, JSON and CSV from any app land at the route `/share`. The share extension (`PlugIns/ExactShare.appex`, id
 `com.gumroad.coconut.share`) links no Exact runtime: it writes the share into an inbox in the App Group and the app claims
-it. The route shows the words to edit, the files, and a picker when the space has more than one agent; Send starts a new
+it. The route shows the words to edit, the files, and a picker when the company has more than one agent; Send starts a new
 chat with the files, as the Send of the bar does. The extension needs the App ID `com.gumroad.coconut.share` with the App
 Group `group.com.gumroad.coconut`, a profile for it (`EXACT_IOS_SHARE_PROFILE`), and a new TestFlight binary (a new
 extension cannot ship as an update). The app gets the App Group only for the inbox: the pinned Exact writes the group
@@ -1678,17 +1678,17 @@ a `push --watch` update.
 - `preview.json` is a copy. An app folder cannot read outside itself, so it must be copied again when the fixture
   changes. The data module reads the fixture's `task_id` links, the phase, detail and `phase_started_at` of a working
   task (else its `updated_at`) and the bots with `chat_of`.
-- The picker of the Swift message box (`NewChatBar`) lists the agents, then the agents of the spaces that the person
+- The picker of the Swift message box (`NewChatBar`) lists the agents, then the agents of the companies that the person
   can write to (Juno), and ends with All agents, and the iPhone shows the box above the tab bar on every tab, with
   an agent and a suggestion of its own (`NewChatPlace`, `NewChatSuggestion`). This one lists the agents and ends
-  with New agent, as asked; the app has no tabs or space chats yet. A message from Home always starts a new chat with
+  with New agent, as asked; the app has no tabs or company chats yet. A message from Home always starts a new chat with
   the agent.
 - The search tab went on 2026-12-04 with the tab layout. Since 2026-12-08 the bar searches: on Home, Recent and All
   pages, its words find chats and pages by name, and the messages that the phone holds (on a member's phone, the
   newest 50 of each chat and the ones that came after). The sections are capped and have no See All. The search does not fold accents and does not ask the Mac
   (`/v1/search`), as `OmniSearch` did. The Ask line at the field sends the words as Send does.
 - The coconut of the working line stays 5 points at every text size, where Swift's grows with the text
-  (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row spaces
+  (`@ScaledMetric`). It stands 6 points from the phase, as the phase does from the rest of the line; Swift's row companies
   its parts by 8. While the agent writes, the line is about 2.8 points taller, as in Swift: the coconut is 22.8 points
   tall.
 - Not ported: the slash commands (new, compact, stop, mute, archive, help; model and effort are the Model and Effort of the + menu), mentions, the access menu, link and GitHub previews,
@@ -1704,7 +1704,7 @@ a `push --watch` update.
   the chats of each (`ChatSectionHeader`) and no number of chats: Working first, with every chat that works or whose
   blocker waits for the person, then Pinned, which holds every chat that the person pinned with a swipe to the right on
   its row, Unread with every unread chat that is not pinned (`ChatList.unreadSection`), then a section for each
-  agent, Coconut first, then Space chats, Other agents and the row Archived last
+  agent, Coconut first, then Company chats, Other agents and the row Archived last
   (`ArchivedChatsRow`). A chat shows once: in Working while it works, else in Pinned, else in Unread until the person
   reads it, as in the Mac sidebar, else in its section (`ChatList.tree`). Archived opens its chats on a page of their
   own (`ChatSectionRoute`), so an archived chat shows only there. The Exact app still lists
@@ -1762,8 +1762,8 @@ and their detail pages, the Inbox stack, the Search tab, the presets and the cho
 `exact/`; the commits that deleted them have the code. A screen for one company is a page that its agent writes
 (AGENTS.md, the design rules), not app code. On 2026-12-10 the page tabs became a setting, `tabs` of the layout:
 the app code names no tab. On 2026-12-13 the owner decided that the company sets what its people see: the tabs are
-layouts of the space, n tabs with Chat as a tab like the others, and a member only chooses among them (The layouts of
-a space, above).
+layouts of the company, n tabs with Chat as a tab like the others, and a member only chooses among them (The layouts of
+a company, above).
 
 From December 14 a new feature of either app is built in `exact/` first, and in Swift only when a release before the
 switch needs it. The Exact Build sign-in of the shared Mac expires on December 17: renew it the week before.
@@ -1772,7 +1772,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 |---|---|---|
 | 1 Live data | `APIClient`, `AppStore` (4,102), `Models`, `TunnelConnection`, `Onboarding`, pairing | Done: the pairing, the tunnel, the state and its updates, the model and effort (Model and Effort of the + menu), attachments and the SQLite cache for a launch without the Mac are in `app.ts`, `tunnel.ts` and `crypto.ts` (see Live data). Attachments and the cache need the binary of their grants |
 | 2 Chat | `ConversationView` (1,642), `Cards`, `MessagePhotos`, `MessageQueue`, `BotMentions`, `ModelSettingsView`, `LiveView`, `OmniSearch`, previews | Rows done: days, the New line, senders and quotes, photos with their viewer, background processes and Library pages (see Photos), the coconut that waits in photos and the working line, and the queue (see Queue). The blockers of `Cards` were ported and went on 2026-12-10: a question for a person is a GitHub issue (see Inbox). Left: the editing, the holding, the search (removed with the tab layout) and the queue in Not ported, `BotMentions`, `LiveView` |
-| 3 Space | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
+| 3 Company | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
 | 4 Business and library | The tabs Finance, Product and Support (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open chats and their deck) | Routes and tabs (`select(nav, name)`); Markdown for pages; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for pages may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
 | 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.gumroad.coconut` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.gumroad.coconut.mac` and ships as `mac-release.yml` ships the Swift one |

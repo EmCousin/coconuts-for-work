@@ -39,14 +39,14 @@ ROOM_ERRORS = (TeamRelayError, TeamHelperError, TeamFormatError, TeamKeysError)
 # that entry. A database failure, for example a full disk, is not here: it stops the answer, so no entry gets lost.
 DATA_ERRORS = (ValueError, TypeError, OverflowError, sqlite3.DataError, sqlite3.InterfaceError)
 # The error of a space that failed for a defect of this code. The log has the reason, and the app needs no more.
-DEFECT = 'Coconuts could not update this team. It tries again later.'
+DEFECT = 'Coconuts could not update this company. It tries again later.'
 # The event of each transaction that changes what the Space screen of the app shows. GET /v1/updates then has
 # `team_changed`.
 TEAM_EVENT = 'team.updated'
 # What a person reads when a space is not active on this Mac.
 INACTIVE = {JOINING: 'This Mac did not finish its join. Join again with the same link.',
-            REMOVED: 'This Mac is no longer in the team.',
-            GONE: 'This team no longer exists.'}
+            REMOVED: 'This Mac is no longer in the company.',
+            GONE: 'This company no longer exists.'}
 
 log = logging.getLogger(__name__)
 
@@ -69,14 +69,14 @@ def room_error(error: Exception) -> str:
     if isinstance(error, (TeamHelperError, TeamFormatError)):
         return 'Coconuts on this Mac could not finish this step. Try again later.'
     if isinstance(error, TeamKeysError):
-        return 'This Mac can no longer read the team. Leave the team on this Mac, then join again.'
+        return 'This Mac can no longer read the company. Leave the company on this Mac, then join again.'
     if isinstance(error, TeamRelayError):
         if error.temporary:
             return 'Coconuts could not reach its server. Try again later.'
         if error.status == 401:
-            return 'This Mac is no longer in the team.'
+            return 'This Mac is no longer in the company.'
         if error.status == 404:
-            return 'This team no longer exists.'
+            return 'This company no longer exists.'
         return 'The Coconuts server refused this step. Try again later.'
     return DEFECT
 

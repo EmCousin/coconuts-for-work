@@ -88,7 +88,7 @@ public enum Skills {
     public static func install(install: Install, folder: URL, fileManager: FileManager = .default) throws -> [Item] {
         var directory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue else {
-            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconuts setup space first, or give --folder.")
+            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconuts setup company first, or give --folder.")
         }
         let names = shipped(install: install)
         guard !names.isEmpty else {
@@ -328,7 +328,7 @@ public struct GitHubFacts: Equatable, Sendable, Encodable {
         }
         var directory: ObjCBool = false
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &directory), directory.boolValue else {
-            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconuts setup space first.")
+            throw TeamFailure("The agent folder \(folder.path) is not there. Run coconuts setup company first.")
         }
         var fields = ProcessFiles.jsonObject(at: file(folder: folder)) ?? [:]
         fields["repository"] = repository
@@ -415,7 +415,7 @@ public enum AgentFolder {
     public static func prepare(status: SetupStatus, install: Install, fileManager: FileManager = .default) throws
         -> (file: URL, made: Bool) {
         guard let folder = status.agentFolder, let agent = status.agent else {
-            throw TeamFailure("This Mac has no agent yet. Run coconuts setup space first.")
+            throw TeamFailure("This Mac has no agent yet. Run coconuts setup company first.")
         }
         guard !status.outsideAdapter else {
             throw TeamFailure("A program of your own runs the agent in \(folder). Coconuts writes nothing into that folder.")
@@ -469,9 +469,9 @@ public enum SetupGuide {
 
     /// The commands of the `coconut` tool that the guide runs, each as it is written there. Claude Code asks the
     /// person before each other command, also before another command of the tool. `--take-over` is in none, and
-    /// `setup space` is alone: with a name or a folder of the person's choice, Claude Code asks.
+    /// `setup company` is alone (and `setup space`, its earlier name): with a name or a folder of the person's choice, Claude Code asks.
     public static let commands = [
-        "setup --json", "setup --json --github", "setup space", "skills install", "skills list", "skills list --json", "agent folder", "agent status",
+        "setup --json", "setup --json --github", "setup company", "setup space", "skills install", "skills list", "skills list --json", "agent folder", "agent status",
         "agent status --json", "agent key --stdin", "agent use claude-code", "github status", "github status --json",
         "github use *",
     ]

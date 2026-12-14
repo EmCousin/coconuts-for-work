@@ -83,7 +83,7 @@ public struct TeamServiceStatus: Codable, Equatable, Sendable {
         var bots: [Bot]
     }
 
-    /// Ask the service with the token of the bridge file, as `coconuts space` does.
+    /// Ask the service with the token of the bridge file, as `coconuts company` does.
     public static func fetch(transport: TeamTransport) async throws -> TeamServiceStatus {
         let tool = TeamTool(transport: transport)
         var status = try JSONDecoder.team.decode(TeamServiceStatus.self, from: try await tool.call("GET", "/v1/team/status"))
@@ -148,10 +148,10 @@ public struct StatusReport: Encodable, Equatable {
 }
 
 extension StatusText {
-    public static let missingHelper = "Coconuts cannot join a space: a part of the app is missing. Run coconuts update."
+    public static let missingHelper = "Coconuts cannot join a company: a part of the app is missing. Run coconuts update."
     public static let noBots = "Agents: none. To add one, run: coconuts agent new <name>"
-    public static let noSpaces = "Spaces: none. To join one, pipe an invite link to: coconuts space join"
-    public static let noAnswer = "Spaces: unknown, because the service does not answer."
+    public static let noSpaces = "Companies: none. To join one, pipe an invite link to: coconuts company join"
+    public static let noAnswer = "Companies: unknown, because the service does not answer."
 
     /// The plain text of `coconuts status`, for a person or an agent in a terminal: the update lines, the service, the
     /// relay, the agents and each space. A line that needs an action says what to run.
@@ -170,7 +170,7 @@ extension StatusText {
                 lines.append(noSpaces)
             }
             for room in answer.rooms {
-                lines.append("Space: \(room.line)")
+                lines.append("Company: \(room.line)")
                 if let error = room.error {
                     lines.append("Sync error: \(error)")
                 }

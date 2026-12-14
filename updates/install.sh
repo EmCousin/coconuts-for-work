@@ -242,7 +242,7 @@ main() {
     say "Automatic updates are on."
   fi
 
-  say "To make your space and pair your iPhone, open $app."
+  say "To set up your company and pair your iPhone, open $app."
   tool="$(printf '%q' "$TOOL")"
   say "Note for the agent:"
   if [ "$automatic" = yes ]; then

@@ -384,7 +384,7 @@ final class SetupModel {
                            detail: "Coconuts runs in the background.", phase: .waiting)
         if service == .running, let unread, unreadCount >= 3, status?.unread != nil {
             // The service runs, and nothing is known about the space: each read failed since the window opened.
-            run.detail = "Coconuts runs, but it could not read your space."
+            run.detail = "Coconuts runs, but it could not read your company."
             run.technical = unread
             run.phase = .failed
             run.actions = [.checkAgain]
@@ -519,7 +519,7 @@ final class SetupModel {
             return
         }
         spacePhase = .working
-        spaceLine = "Making your space."
+        spaceLine = "Setting up your company."
         step = .space
         let names = names, relay = app.preview?.relay
         Task {
@@ -540,7 +540,7 @@ final class SetupModel {
                     ? "Coconuts does not answer. Wait a moment, then try again." : failure.lines.joined(separator: " ")
             } catch {
                 spacePhase = .failed
-                spaceLine = "Coconuts could not make the space. Try again."
+                spaceLine = "Coconuts could not set up your company. Try again."
             }
             await refresh()
         }
@@ -578,9 +578,9 @@ final class SetupModel {
 
     private static func line(_ step: SpaceSetup.Step, _ names: SpaceSetup.Names) -> String {
         switch step {
-        case .space: "Making your space."
+        case .space: "Setting up your company."
         case .agent: "Making the folder of \(names.agent)."
-        case .add: "Adding \(names.agent) to your space."
+        case .add: "Adding \(names.agent) to your company."
         case .chat: "Turning on the chat with \(names.agent)."
         }
     }

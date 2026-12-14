@@ -7,7 +7,7 @@ deployment is in one JSON file, its company file.
 There are two kinds of settings, and they are apart:
 
 - **The company file** says who builds and hosts: this page. It is a setting of a build.
-- **The settings of a space** say what the people of a company see in the app. They are in the service, not in a
+- **The settings of a company in the app** say what the people of a company see in the app. They are in the service, not in a
   build.
 
 ## The file

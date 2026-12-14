@@ -1,6 +1,6 @@
 # A dashboard
 
-A dashboard is one screen of the work of a space: number tiles, then one list of what waits. It is a page of the Library that a member can pin.
+A dashboard is one screen of the work of a company: number tiles, then one list of what waits. It is a page of the Library that a member can pin.
 
 ## Save a dashboard
 
@@ -22,7 +22,7 @@ Save the page with `coconuts page save` (`references/pages.md`), and give the co
 ```
 jq -r .content dashboard-save.json | coconuts page save --home /path/of/your/agent/folder \
   --key "$(jq -r .key dashboard-save.json)" --title "$(jq -r .title dashboard-save.json)" \
-  --format html --audience team --file -
+  --format html --audience people --file -
 ```
 
 Each save replaces the page, so send all the data at each change. A save with equal content writes nothing. The page takes the current `dashboard.html` at each save. A new template reaches a dashboard at its next save.

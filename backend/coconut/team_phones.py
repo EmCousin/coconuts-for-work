@@ -66,9 +66,9 @@ CREATE TABLE IF NOT EXISTS team_phones (room TEXT NOT NULL, member TEXT NOT NULL
     created_at TEXT NOT NULL, PRIMARY KEY (room, member));
 '''
 NO_ROUTE = 'This route was not found.'
-NO_TEAM = 'This phone is not in this team.'
-NOT_ACTIVE = 'This team is not active on this Mac now.'
-NO_PROJECT = 'A new chat may start in a project of this space: name one of its projects, or none.'
+NO_TEAM = 'This phone is not in this company.'
+NOT_ACTIVE = 'This company is not active on this Mac now.'
+NO_PROJECT = 'A new chat may start in a project of this company: name one of its projects, or none.'
 # The messages of one conversation of a chat (`thread`, an empty text for the original one).
 IN_THREAD = f"AND COALESCE({THREAD_OF}, '')=?"
 # The newest replies of a conversation that a turn of GET .../usage can name (usage.CHAT_TURNS turns, each a few).
@@ -152,11 +152,12 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                      if (team is None or team == row[0] or same_name(team, row[1]))
                      and (not given or home and home[0] == row[0])]
             if given and not spaces:
-                raise ServiceError(409, 'No phone member of an active space of this Mac has this member ID. Run '
+                raise ServiceError(409, 'No phone member of an active company of this Mac has this member ID. Run '
                                         'coconuts member.')
             if len(spaces) != 1:
-                raise ServiceError(409, 'Name one active team of this Mac with --team.' if spaces or team is None
-                                   else 'This Mac has no active team with this ID or name.')
+                raise ServiceError(409, 'This Mac has more than one active company. Name one of them.' if spaces
+                                   else 'This Mac has no active company.' if team is None
+                                   else 'This Mac has no active company with this ID or name.')
             space = spaces[0][0]
             phones = db.execute('SELECT member, name FROM team_phones WHERE room=?', (space,)).fetchall()
             note = None
@@ -167,18 +168,18 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
             else:
                 found = [row for row in phones if same_name(row[1], name)]
                 if found:
-                    raise ServiceError(409, f'A phone member of this team has the name {found[0][1]}: member ID '
+                    raise ServiceError(409, f'A phone member of this company has the name {found[0][1]}: member ID '
                                             f'{found[0][0]}. To pair one more phone of that member, give this member ID '
                                             'in place of the name. For another person, choose another name.')
                 # Open with a link (docs/team-log.md, known limits): a failed close, a quote of a copy.
                 linked = of and db.execute('SELECT name FROM team_members WHERE room=? AND member=? AND member!=? '
                                            'AND bot_only=0', (space, of, spaces[0][2])).fetchone()
                 if of and not linked:
-                    raise ServiceError(409, 'No member of this space with a Mac has the member ID of --of.')
+                    raise ServiceError(409, 'No member of this company with a Mac has the member ID of --of.')
                 member = token_hex(32)
                 db.execute('INSERT INTO team_phones (room, member, name, created_at, of) VALUES (?, ?, ?, ?, ?)',
                            (space, member, name, now(), of))
-                note = linked and (f'This phone of {name} is linked to {linked[0]}, a member of this team with a Mac: '
+                note = linked and (f'This phone of {name} is linked to {linked[0]}, a member of this company with a Mac: '
                                    f'it shows once in the list, as {linked[0]}.')
                 # The turn and the quoted context take the name of the person from team_names, as for a member of
                 # the log. The entry is the member ID: no entry of the log has 64 characters.
@@ -302,7 +303,7 @@ class TeamPhones:
             # A device of this Mac always has a member: a code without one (coconuts member pair <code>) pairs nothing.
             member = self.db.execute('SELECT member FROM pairing WHERE hash=?', (digest(str(data['code'])),)).fetchone()
             if member[0] is None:
-                raise ServiceError(409, 'This code names no member of a space. Ask the owner of the Mac to pair your '
+                raise ServiceError(409, 'This code names no member of a company. Ask the owner of the Mac to pair your '
                                         'phone with coconuts member pair <code> <member>.')
             self.db.execute('UPDATE devices SET member=? WHERE id=?', (member[0], device_id))
             # The limit of pair_device counts failed attempts only here: each member of a space pairs at the same time.
@@ -406,7 +407,7 @@ class TeamPhones:
             row = self.team_store.room(space)
             names = self._phone_names(row) if row else {}
         if ids is None or ids[0] != space or ids[1] not in names:
-            raise ServiceError(404, 'This agent is not in this space.')
+            raise ServiceError(404, 'This agent is not in this company.')
         return ids[1]
 
     def _phone_names(self, space: dict) -> dict[str, str]:

@@ -44,7 +44,7 @@ TEAM_ID = re.compile(r't-([a-f0-9]{64})-([a-f0-9]{32})')
 # The longest agent ID that a share takes, so a long value does not reach SQLite. Each is a UUID.
 MAX_BOT_ID = 200
 # The answer of the routes that share one page (team.py).
-NO_PAGE_SHARE = 'Each page of an agent here goes to the spaces of the agent. Save the page with audience "team".'
+NO_PAGE_SHARE = 'Each page of an agent here goes to the people of the companies of the agent. Save the page with audience "people".'
 
 log = logging.getLogger(__name__)
 
@@ -93,7 +93,7 @@ def payload_problem(fields: dict) -> str | None:
     except UnicodeEncodeError:
         return 'The page has text that is not valid Unicode.'
     if size > MAX_PAYLOAD:
-        return (f'The page is too large for the team: it needs {size} bytes, and the limit is {MAX_PAYLOAD}. '
+        return (f'The page is too large to share: it needs {size} bytes, and the limit is {MAX_PAYLOAD}. '
                 'Keep less data in the page.')
     return None
 
@@ -162,10 +162,10 @@ class TeamPages:
             if agent is None or agent.get('_deleted'):
                 raise ServiceError(404, 'This agent is no longer on this Mac.')
             if agent.get('archived'):
-                raise ServiceError(409, 'The agent is archived. Restore it, then add it to the space.')
+                raise ServiceError(409, 'The agent is archived. Restore it, then add it to the company.')
             space = self.team_store.room(room_id)
             if space is None:
-                raise ServiceError(404, 'This Mac is not in this space.')
+                raise ServiceError(404, 'This Mac is not in this company.')
             if (space['layout_agent'] == '' and not self.team_store.shared(bot_id)
                     and not self.team_store.layout_owned_elsewhere(room_id, bot_id)):
                 self._start_space_pages(agent)

@@ -169,7 +169,7 @@ def main(arguments: list[str]) -> int:
             if args.json:
                 print(json.dumps({'members': listed}))
             for item in [] if args.json else listed:
-                print(f"{item['name']} ({item['team'] or 'a team that this Mac left'}), member ID {item['member']}")
+                print(f"{item['name']} ({item['team'] or 'a company that this Mac left'}), member ID {item['member']}")
                 for phone in item['phones'] or [{'id': None}]:
                     print(f"  phone {phone['id']}: {phone['name']}, paired {phone['paired_at']}" if phone['id']
                           else '  no phone')

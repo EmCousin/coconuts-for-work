@@ -1,12 +1,12 @@
 // The `coconuts` tool in Coconut.app/Contents/Helpers. `coconut` is a second name of the same tool. The login item
-// runs `service`. A person or an agent runs the other commands: one noun, then a verb (`coconuts space join`), and the
-// noun alone lists. The nouns are the words that the app shows: space, member, agent, chat, page, spend. A word that is
+// runs `service`. A person or an agent runs the other commands: one noun, then a verb (`coconuts company join`), and the
+// noun alone lists. The nouns are the words that the app shows: company, member, agent, chat, page, spend. A word that is
 // not a command, an unknown flag or a wrong number of arguments prints one line and exits with 64.
 import CoconutKit
 import Foundation
 
 /// One command of the tool: its forms and what it does, one example, and the words that it takes. `flags` nil means
-/// that the command reads its own words (space, member, chat, usage, page, confine).
+/// that the command reads its own words (company, member, chat, usage, page, confine).
 struct Command {
     let name: String
     let text: String
@@ -23,7 +23,7 @@ let commands = [
     Command(name: "status", text: """
           status [--json]
                     Print the version, the update settings, the last update check and error, and the state of the
-                    service, the relay, the agents and each space. --json prints the service state as JSON.
+                    service, the relay, the agents and each company. --json prints the service state as JSON.
         """, example: "coconuts status --json", flags: ["--json"]),
     Command(name: "update", text: """
           update [--wait] [--json]
@@ -38,34 +38,34 @@ let commands = [
           settings automatic-updates on|off [--json]
                     Turn automatic updates on or off. When on, Coconut.app checks every hour and installs.
           settings phones on|off [--json]
-                    Let the phones of the members of the spaces of this Mac pair (coconuts member pair and coconuts
-                    member invite), or stop them. The service starts again, and with the phones on it runs the relay
-                    sidecar. The command waits for that, and exits with 1 when it fails. --json prints phones,
-                    service (already, not_running or restarted) and messages as JSON.
+                    Let the phones of the members of the companies of this Mac pair (coconuts member pair and
+                    coconuts member invite), or stop them. The service starts again, and with the phones on it runs
+                    the relay sidecar. The command waits for that, and exits with 1 when it fails. --json prints
+                    phones, service (already, not_running or restarted) and messages as JSON.
         """, example: "coconuts settings automatic-updates on", flags: ["--json"], arguments: 0...2),
-    Command(name: "space", text: """
-          space [--json]
-                    Print the spaces of this Mac: the name, the state, the admin, the members, the agents and the sync
-                    error. --json prints the answer of the service as JSON.
-          space create <name> [--member-name <text>] [--json]
-                    Make a space. This Mac is its admin. --member-name is your name in the member list. --json prints
-                    the answer of the service as JSON: the new space in room.
-          space join [--name <text>] [--json]
-                    Join a space with the invite link on standard input. The link is a secret: pipe it to the command.
-                    --name is the name of this Mac in the member list. --json prints joined, already_member and
-                    space (id and name) as JSON.
-          space leave [--confirm <name of the space>] [--space <name or ID>] [--json]
-                    Leave the space, and delete its copy and its keys on this Mac. Without --confirm, print what a
-                    leave does and the command for each space, and change nothing. The name after --confirm chooses
-                    the space. --space <ID> is necessary only when two spaces of this Mac have the same name. --json
-                    prints left as JSON, with space after a leave, and with effects and commands without --confirm.
-          space settings [--space <name or ID>] [--json]
-                    Print what the company shows its people in the space: each layout that a member can choose,
-                    with its tabs in their order or the one bar, the default layout, and each feature, on or off.
-                    --json prints the answer of the service as JSON: room, settings (layouts, default, features)
-                    and defaults.
-          space settings set <setting> <value> [<setting> <value>]... [--space <name or ID>] [--json]
-                    Change settings of the space. The phones of its members follow. A setting is:
+    Command(name: "company", text: """
+          company [--json]
+                    Print the companies of this Mac: the name, the state, the admin, the members, the agents and the
+                    sync error. --json prints the answer of the service as JSON.
+          company create <name> [--member-name <text>] [--json]
+                    Make a company. This Mac is its admin. --member-name is your name in the member list. --json
+                    prints the answer of the service as JSON: the new company in room.
+          company join [--name <text>] [--json]
+                    Join a company with the invite link on standard input. The link is a secret: pipe it to the
+                    command. --name is the name of this Mac in the member list. --json prints joined, already_member
+                    and space (the id and the name of the company) as JSON.
+          company leave [--confirm <name of the company>] [--company <name or ID>] [--json]
+                    Leave the company, and delete its copy and its keys on this Mac. Without --confirm, print what a
+                    leave does and the command for each company, and change nothing. The name after --confirm chooses
+                    the company. --company <ID> is necessary only when two companies of this Mac have the same name.
+                    --json prints left as JSON, with space (the company) after a leave, and with effects and commands
+                    without --confirm.
+          company settings [--company <name or ID>] [--json]
+                    Print what the company shows its people: each layout that a member can choose, with its tabs in
+                    their order or the one bar, the default layout, and each feature, on or off. --json prints the
+                    answer of the service as JSON: room, settings (layouts, default, features) and defaults.
+          company settings set <setting> <value> [<setting> <value>]... [--company <name or ID>] [--json]
+                    Change settings of the company. The phones of its members follow. A setting is:
                     layout.<ID> <JSON object>   a new layout, or the layout with this ID as the object says:
                                                 {"name", "oneBar", "tabs"}. A tab is {"kind": "page", "name",
                                                 "symbol", "key"} with the key of a page, or {"kind": "chat",
@@ -73,43 +73,43 @@ let commands = [
                     layout.<ID> remove          the layout goes. Its members are on the default.
                     layouts <ID>,<ID>...        the order of the layouts.
                     default <ID>                the layout of a member who chose none.
-                    project.<ID> '<name>'       a project of the space (such as a business or a product of it),
+                    project.<ID> '<name>'       a project of the company (such as a business or a product of it),
                                                 or its new name. A new chat may start in it, with its own folder
-                                                in the folder of the space. At most 20, an ID of a-z, 0-9 and -.
+                                                in the folder of the company. At most 20, an ID of a-z, 0-9 and -.
                     project.<ID> remove         the project leaves the list. Its folder and its chats stay.
                     feature.<ai_spend|group_chats|chat_costs> on|off
                                                 the AI spend on Finance, the group chats, and what a reply and
-                                                a chat cost, for the whole space.
+                                                a chat cost, for the whole company.
                     The service checks each value, and a refusal changes nothing.
-          space settings reset [--space <name or ID>] [--json]
+          company settings reset [--company <name or ID>] [--json]
                     Put the settings back: each feature on, no project (their folders stay), and the layouts of a
-                    space that set none (Default, with the tabs of the space file, and One bar).
-        """, example: "printf '%s\\n' '<the invite link>' | coconuts space join", flags: nil),
+                    company that set none (Default, with the tabs that the company had, and One bar).
+        """, example: "printf '%s\\n' '<the invite link>' | coconuts company join", flags: nil),
     Command(name: "member", text: """
           member [--json]
-                    Print each phone member of the spaces of this Mac, with the member ID and the ID of each phone.
-          member prefs [<member>] [--space <name or ID>] [--json]
-                    Print what each phone member of the space chose, so that you know what each person sees: the
-                    layout, and whether the member chose it or follows the default of the space, the text size, the
+                    Print each phone member of the companies of this Mac, with the member ID and the ID of each phone.
+          member prefs [<member>] [--company <name or ID>] [--json]
+                    Print what each phone member of the company chose, so that you know what each person sees: the
+                    layout, and whether the member chose it or follows the default of the company, the text size, the
                     notifications, the pins and how many chats have a color. No message and no title of a chat.
                     <member> is a member ID or a name that one member has. --json prints the answer of the service
                     as JSON: room, default, layouts and members.
-          member views [--space <name or ID>] [--json]
-                    Print who looked at the app as which member of the space, and when, the newest first. Each
-                    member of a space can see what another member sees, and each start is one line. --json prints
+          member views [--company <name or ID>] [--json]
+                    Print who looked at the app as which member of the company, and when, the newest first. Each
+                    member of a company can see what another member sees, and each start is one line. --json prints
                     the answer of the service as JSON: room and views.
-          member invite <name> [<space>] [--of <member ID>] [--json]
+          member invite <name> [<company>] [--of <member ID>] [--json]
                     With the phones on: make a one-time pairing link for a phone of this member, and show it as a QR
                     code. The camera of the phone reads the code and opens Coconuts, which pairs. Prints the link,
                     the code, the path of a PNG of the code and the expiry, then waits until the phone pairs. The
                     link works once, for ten minutes: give it only to that member. A new name makes a new member.
-                    For one more phone of a member, give its member ID as <name>. <space> names the space when the
-                    Mac has more than one. --of with the member ID of a member of the space with a Mac links a new
-                    member to that person: the phone is that person in the list of the space, in place of a second
+                    For one more phone of a member, give its member ID as <name>. <company> names the company when
+                    the Mac has more than one. --of with the member ID of a member of the company with a Mac links a
+                    new member to that person: the phone is that person in the member list, in place of a second
                     member. --json prints the link, the PNG path and the expiry as JSON and does not wait.
-          member pair <code> <name> [<space>] [--of <member ID>] [--json]
+          member pair <code> <name> [<company>] [--of <member ID>] [--json]
                     With the phones on: pair the phone that shows this code for this member. The member then writes
-                    to the agents of this Mac in a private chat. <name>, <space> and --of are as in member invite.
+                    to the agents of this Mac in a private chat. <name>, <company> and --of are as in member invite.
                     --json prints no progress: it waits, then prints paired and member as JSON.
           member remove <phone ID or member ID> [--json]
                     Remove one phone, or a member with all of its phones. The phone says at once that it is no
@@ -122,14 +122,14 @@ let commands = [
           agent new <name> [--home <path>] [--json]
                     Declare an agent for the agent folder that it stands for. Without --home, the service takes its
                     own agent folder. --json prints the answer of the service as JSON: the new agent in bot.
-          agent add <agent> [--space <name or ID>] [--json]
-                    Add an agent of this Mac to the space. <agent> is the ID or the name of the agent. --space is
-                    necessary when this Mac is in more than one space. --json prints agent and space (each with id
-                    and name), in_space and changed as JSON.
-          agent remove <agent> [--space <name or ID>] [--json]
-                    Remove an agent of this Mac from the space. --json is as for agent add.
+          agent add <agent> [--company <name or ID>] [--json]
+                    Add an agent of this Mac to the company. <agent> is the ID or the name of the agent. --company is
+                    necessary when this Mac is in more than one company. --json prints agent and space (the company),
+                    each with id and name, in_space and changed as JSON.
+          agent remove <agent> [--company <name or ID>] [--json]
+                    Remove an agent of this Mac from the company. --json is as for agent add.
           agent connect-chat <agent> [--confirm] [--json]
-                    Let the agent answer each member of its spaces who writes to it. Without --confirm, print each
+                    Let the agent answer each member of its companies who writes to it. Without --confirm, print each
                     change in the agent folder of the agent and change nothing. With --confirm, make the changes.
                     Then restart the agent runner of the agent yourself. --json prints agent (id and name),
                     connected and changed as JSON, and without --confirm the command that makes the change.
@@ -155,30 +155,31 @@ let commands = [
                     say so. --take-over hands that agent to the runner of Coconuts: stop your program first.
         """, example: "pbpaste | coconuts agent key --stdin", flags: nil),
     Command(name: "chat", text: """
-          chat [--space <name or ID>] [--json]
-                    With the phones on: print each group chat of the space, with its ID, its members and its agent.
-                    --space is necessary when this Mac is in more than one space. --json prints the answer of the
-                    service as JSON: the chats in groups, and each phone member in people.
+          chat [--company <name or ID>] [--json]
+                    With the phones on: print each group chat of the company, with its ID, its members and its agent.
+                    --company is necessary when this Mac is in more than one company. --json prints the answer of
+                    the service as JSON: the chats in groups, and each phone member in people.
           chat create <name> --creator <member> --with <member>[,<member>]... [--agent <name>]
-                    [--space <name or ID>] [--json]
+                    [--company <name or ID>] [--json]
                     Make a group chat of phone members, as the member after --creator would on the phone. --with
                     names the other members, with a comma between them. A member is a member ID (coconuts member),
-                    or a name that only one phone member of the space has. --agent puts an agent of the space in
-                    the chat, by its name. Without it, the chat has no agent.
+                    or a name that only one phone member of the company has. --agent puts an agent of the company
+                    in the chat, by its name. Without it, the chat has no agent.
         """, example: "coconuts chat create Launch --creator Ada --with Ben,Cleo --agent Juno", flags: nil),
     Command(name: "page", text: """
           page save --home <agent folder> --key <key> --title <title> [--format markdown|html] [--summary <text>]
-                    --audience team --file <path or -> [--json]
+                    --audience people --file <path or -> [--json]
                     For an agent that Coconuts does not run: save a page of the Library for the agent of this agent
                     folder. --file - reads the content from standard input. The same key replaces the page. A save
-                    that changes nothing writes nothing. The service needs --audience team.
+                    that changes nothing writes nothing. The service needs --audience people: the page is for the
+                    people of the company.
           page read --home <agent folder> [--key <key>] [--json]
                     Print the page of the key, with its content and its audience, as JSON. Without --key, print the
                     list of the pages. The service of today refuses it outside a turn. The answer is JSON with and
                     without --json.
           page delete --home <agent folder> --key <key> [--json]
                     Delete the page of the key with all its versions. A key with no page changes nothing.
-        """, example: "coconuts page save --home \"$HOME/agents/care\" --key spend --title Spend --audience team --file spend.md",
+        """, example: "coconuts page save --home \"$HOME/agents/care\" --key spend --title Spend --audience people --file spend.md",
             flags: nil),
     Command(name: "spend", text: """
           spend [--days <N>] [--json]
@@ -209,21 +210,24 @@ let commands = [
     Command(name: "setup", text: """
           setup [--json] [--github]
                     Print where the set-up of this Mac stands, one fact on each line: Python, the install, the
-                    service, the space, the agent, its chat, the phones, the paired phones and Claude Code. On a
+                    service, the company, the agent, its chat, the phones, the paired phones and Claude Code. On a
                     Mac with an agent, then the end of the set-up: the agent folder, the skills, the model, GitHub
                     and the guide that does them. A line that needs an action says what to run. The last line
-                    names the next step: install, space, joining, phone or none. --json prints the same facts as
-                    JSON: "key" says only whether the key of the model is there. --github also asks gh who is signed in. When the service does not answer,
-                    the space and the agent are "unknown", the next step is unknown, and the command exits with 1.
-          setup space [--you <your name>] [--space <name>] [--agent <name>] [--folder <path>] [--json]
-                    Make a space of your own, declare its agent for its folder, add the agent to the space and
+                    names the next step: install, company, joining, phone or none. --json prints the same facts as
+                    JSON, with the names of before: the company is in space, and next_step says space for company.
+                    "key" says only whether the key of the model is there. --github also asks gh who is signed in.
+                    When the service does not answer, the company and the agent are "unknown", the next step is
+                    unknown, and the command exits with 1.
+          setup company [--you <your name>] [--company <name>] [--agent <name>] [--folder <path>] [--json]
+                    Make a company of your own, declare its agent for its folder, add the agent to the company and
                     connect its chat, as the setup window of Coconut.app does. Without an option, the names are the
-                    name of your account, "<first name>'s space" and "Coconut", and the folder is
-                    ~/Coconut Spaces/<space>. A second run is safe: it uses again only an active space with this
-                    name that this Mac made, and only the agent of this folder. It never changes a space of
-                    another person, and it leaves the chat of an agent that was there as it is. --json prints
-                    space (id and name), agent, folder, chat and made (the steps that this run did) as JSON.
-        """, example: "coconuts setup space --you \"Ada Lovelace\"", flags: nil),
+                    name of your account, "<first name>'s company" and "Coconut", and the folder is
+                    ~/Coconut Spaces/<company>. A second run is safe: it uses again only an active company with this
+                    name that this Mac made, and only the agent of this folder. It never changes another person's
+                    company, and it leaves the chat of an agent that was there as it is. --json prints space (the
+                    id and the name of the company), agent, folder, chat and made (the steps that this run did) as
+                    JSON.
+        """, example: "coconuts setup company --you \"Ada Lovelace\"", flags: nil),
     Command(name: "skills", text: """
           skills list [--folder <agent folder>] [--json]
                     Print each skill that this Coconuts ships, and whether the agent folder has it.
@@ -235,9 +239,9 @@ let commands = [
     Command(name: "github", text: """
           github status [--folder <agent folder>] [--json]
                     Print whether gh is on this Mac, the account that it is signed in as, and the repository of
-                    the work of the space. Coconuts signs nobody in: run gh auth login yourself.
+                    the work of the company. Coconuts signs nobody in: run gh auth login yourself.
           github use <owner>/<name> [--folder <agent folder>] [--json]
-                    Write the repository of the work of the space into github.json of the agent folder, where
+                    Write the repository of the work of the company into github.json of the agent folder, where
                     the agent reads it. --folder can name only the folder of the agent of this Mac. --json prints
                     repository and file as JSON.
         """, example: "coconuts github use ada/engine", flags: nil),
@@ -259,7 +263,7 @@ let commands = [
     Command(name: "help", text: """
           help [<command>]
                     Print this list, or the forms of one command. coconuts <command> --help does the same.
-        """, example: "coconuts help space", arguments: 0...1),
+        """, example: "coconuts help company", arguments: 0...1),
     Command(name: "install-source", text: """
           install-source [--if-needed]
                     Install the Coconuts source that this app carries. --if-needed skips an install that is current.
@@ -269,25 +273,31 @@ let commands = [
           service   Run the Coconuts service. The login item uses this command.
         """, example: "coconuts service", appOnly: true),
     // The earlier names. Each does what it did. The words after them are the words of before.
+    Command(name: "space", text: """
+          space     The earlier name of company, with the same words: space [--json], space create, space join,
+                    space leave and space settings are company, company create, company join, company leave and
+                    company settings. --space <name or ID> is --company <name or ID>, also after member, agent
+                    and chat, and setup space [--space <name>] is setup company [--company <name>].
+        """, example: "coconuts company", flags: nil, earlier: true),
     Command(name: "team", text: """
-          team      The earlier name of space, and of five forms of agent. Each form works as before:
-                    team [--json], team create, team join and team leave are space, space create, space join and
-                    space leave. team new-agent, team add-agent and team remove-agent are agent new, agent add and
-                    agent remove. team connect-chat and team disconnect-chat are agent connect-chat and agent
-                    disconnect-chat. --team <name or ID> is --space <name or ID>. Each form takes --json.
-        """, example: "coconuts space", flags: nil, earlier: true),
+          team      The earlier name of company, and of five forms of agent. Each form works as before:
+                    team [--json], team create, team join and team leave are company, company create, company join
+                    and company leave. team new-agent, team add-agent and team remove-agent are agent new, agent add
+                    and agent remove. team connect-chat and team disconnect-chat are agent connect-chat and agent
+                    disconnect-chat. --team <name or ID> is --company <name or ID>. Each form takes --json.
+        """, example: "coconuts company", flags: nil, earlier: true),
     Command(name: "phones", text: """
           phones    The earlier name of member. phones [--json] is member [--json], and phones remove <ID> is
                     member remove <ID>.
         """, example: "coconuts member", flags: ["--json"], arguments: 0...2, earlier: true),
     Command(name: "pair", text: """
           pair      The earlier name of member pair, with the same words:
-                    pair <code> <name> [<space>] [--of <member ID>] [--json]
+                    pair <code> <name> [<company>] [--of <member ID>] [--json]
         """, example: "coconuts member pair <the code on the phone> <name>", flags: ["--json"], arguments: 2...3,
             earlier: true),
     Command(name: "pair-link", text: """
           pair-link The earlier name of member invite, with the same words:
-                    pair-link <name> [<space>] [--of <member ID>] [--json]
+                    pair-link <name> [<company>] [--of <member ID>] [--json]
         """, example: "coconuts member invite <name>", flags: ["--json"], arguments: 1...2, earlier: true),
 ]
 
@@ -300,12 +310,13 @@ let usage = """
     \(commands.filter(\.appOnly).map(\.text).joined(separator: "\n"))
 
     Coconut.app has one window, for the set-up: open the app to see it. Coconut.app --set-up sets up Coconuts without
-    a click. The install script opens the app with it. Coconuts keeps the spaces of this Mac and the pages of its
-    agents, and touches nothing of the harness until coconuts agent connect-chat --confirm or coconuts setup space.
+    a click. The install script opens the app with it. Coconuts keeps the companies of this Mac and the pages of its
+    agents, and touches nothing of the harness until coconuts agent connect-chat --confirm or coconuts setup company.
     Coconut.app --remove removes the install. See docs/install-and-update.md.
 
-    The earlier names still work: coconut for coconuts, and team, phones, pair, pair-link, usage read and settings
-    team-phones. coconuts help <earlier name> says which command it is now.
+    The earlier names still work: coconut for coconuts, and space, --space, setup space, team, --team, phones, pair,
+    pair-link, usage read, settings team-phones and --audience team. coconuts help <earlier name> says which command
+    it is now.
     """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -727,12 +738,12 @@ func serve(_ work: @escaping @Sendable () async -> TeamOutput) -> Never {
     exit(0)
 }
 
-/// `coconuts space` and the agent commands of a space: see TeamTool in CoconutKit. The words are those of
-/// `coconut team`, the earlier name. A refusal names the command that the person typed.
+/// `coconuts company` and the agent commands of a company: see TeamTool in CoconutKit. The words are those of
+/// `coconut team`, the earliest name. A refusal names the command that the person typed.
 func team(_ arguments: [String]) -> Never {
     let request: TeamCommand.Request
     do {
-        request = try TeamCommand.request(arguments, old: typed == "team")
+        request = try TeamCommand.request(arguments, noun: ["team", "space"].contains(typed) ? typed : "company")
     } catch let failure as TeamFailure where failure != .usage {
         fail(failure.lines.joined(separator: "\n"), code: failure.status)
     } catch {
@@ -749,7 +760,7 @@ func team(_ arguments: [String]) -> Never {
     if case .create(_, _, let relay) = command { previewRelay(relay) }
     if case .join = command, PreviewRequest.isMarked(install) {
         // The link names its relay, and the tool cannot hold it to this Mac.
-        fail("This folder is a preview. A preview does not join a space with an invite link.")
+        fail("This folder is a preview. A preview does not join a company with an invite link.")
     }
     let tool = TeamTool(transport: BridgeTransport(install: install, timeout: command.timeout), readLink: readInviteLink)
     serve { await tool.run(request) }
@@ -807,7 +818,7 @@ func agentFolder(_ option: String?, canGive: Bool = true) -> URL {
         fail("Coconuts could not read the agent of this Mac: \(unread)" + (canGive ? " Give --folder." : ""))
     }
     guard let folder = status.agentFolder else {
-        fail("This Mac has no agent yet. Run coconuts setup space first"
+        fail("This Mac has no agent yet. Run coconuts setup company first"
              + (canGive ? ", or give --folder <agent folder>." : "."))
     }
     return URL(fileURLWithPath: folder, isDirectory: true)
@@ -841,7 +852,7 @@ func runner(_ arguments: [String]) -> Never {
 }
 
 let words = Array(CommandLine.arguments.dropFirst())
-/// The command that the person typed, and the command that does the work: an earlier name does the work of `space`, of
+/// The command that the person typed, and the command that does the work: an earlier name does the work of `company`, of
 /// `member` and of five forms of `agent`, with the words of before.
 let typed = words.first ?? ""
 var name = typed
@@ -862,17 +873,17 @@ if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "--help" || $0 == 
 let spaceAgentVerbs = ["new": "new-agent", "add": "add-agent", "remove": "remove-agent", "connect-chat": "connect-chat",
                        "disconnect-chat": "disconnect-chat"]
 switch typed {
-case "space":
-    // `space` has only the forms of a space. The forms of an agent are under `agent`.
+case "company", "space":
+    // `company` has only the forms of a company. The forms of an agent are under `agent`. `space` is its earlier name.
     if let verb = rest.first, !verb.hasPrefix("-"), !["create", "join", "leave", "settings"].contains(verb) {
-        fail("This is not a form of coconuts space. Run coconuts help space.", code: 64)
+        fail("This is not a form of coconuts \(typed). Run coconuts help \(typed).", code: 64)
     }
     if rest.first == "settings" {
         let command: SpaceSettingsCommand
         do {
             command = try SpaceSettingsCommand.parse(Array(rest.dropFirst()))
         } catch {
-            fail(SpaceSettingsCommand.usage.lines.joined(separator: "\n"), code: 64)
+            fail("This is not a form of coconuts \(typed) settings. Run coconuts help \(typed).", code: 64)
         }
         guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
         let tool = TeamTool(transport: BridgeTransport(install: install, timeout: 60))
@@ -1033,8 +1044,8 @@ case "setup":
             status.lines(app: helpers.deletingLastPathComponent().deletingLastPathComponent().path).forEach { print($0) }
         }
         if let unread = status.unread {
-            // Not "no space": the service did not say. An agent must not start a set-up on this answer.
-            fail("Coconuts could not read the space and the agent: \(unread)")
+            // Not "no company": the service did not say. An agent must not start a set-up on this answer.
+            fail("Coconuts could not read the company and the agent: \(unread)")
         }
     case .space(let you, let space, let agent, let folder, let relay, let json):
         var names = SpaceSetup.Names.suggested(fullName: NSFullUserName())
@@ -1173,7 +1184,7 @@ case "github":
         if words.flags.contains("--json") {
             printJSON(RepositoryReport(repository: words.positional[1], file: GitHubFacts.file(folder: folder).path))
         } else {
-            print("The repository of the work of the space is \(words.positional[1]). It is in "
+            print("The repository of the work of the company is \(words.positional[1]). It is in "
                   + "\(GitHubFacts.file(folder: folder).path), where the agent reads it.")
         }
     default:

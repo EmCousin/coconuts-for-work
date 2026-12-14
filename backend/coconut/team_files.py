@@ -28,7 +28,7 @@ SPACE_SECONDS = 90 * 86400
 # A draft that no message used goes this long after its upload.
 DRAFT_SECONDS = 86400
 FILE_SIZE = 'A file must have between 1 byte and 4 MB.'
-SPACE_FULL = ('Your space for files in this team is full. The space of a file is free again 90 days after you sent '
+SPACE_FULL = ('Your space for files in this company is full. The space of a file is free again 90 days after you sent '
               'it.')
 GONE_DRAFT = 'This file is no longer on this Mac. Add it again.'
 GONE_FILE = 'This file is no longer in the chat.'

@@ -34,7 +34,7 @@ from __future__ import annotations
 from .service_base import ServiceError
 from .space_settings import NO_SPACE, member_layout
 
-OTHER_SPACE = 'This phone is not in this space.'
+OTHER_SPACE = 'This phone is not in this company.'
 
 TEXT = ('smaller', 'normal', 'bigger', 'biggest')
 COLORS = ('yellow', 'green', 'teal', 'blue')
@@ -88,7 +88,7 @@ class MemberPrefs:
         if wanted is not None:
             people = [row for row in people if isinstance(wanted, str) and wanted.strip() in (row['member'], row['name'])]
             if len(people) != 1:
-                raise ServiceError(409, f'{wanted!r} is not one phone member of this space. Give a member ID of '
+                raise ServiceError(409, f'{wanted!r} is not one phone member of this company. Give a member ID of '
                                         'coconuts member prefs.')
         config = self.space_layouts(space)
         return {'room': space, 'default': config['default'], 'layouts': config['layouts'],

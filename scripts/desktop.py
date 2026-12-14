@@ -37,7 +37,7 @@ def uninstall(confirmed: bool = False) -> None:
         raise SystemExit("Coconut.app runs this service. Remove it with: pkill -x Coconut; "
                          "open -g /Applications/Coconut.app --args --remove")
     run([sys.executable, "scripts/cleanup.py"])
-    print("This removes the spaces of this Mac, their keys, the agents of this Mac and their pages stored in the local "
+    print("This removes the companies of this Mac, their keys, the agents of this Mac and their pages stored in the local "
           "runtime. The folders of the agents stay.")
     if not confirmed and input("Type DELETE to continue: ").strip() != "DELETE":
         print("The local runtime remains installed.")

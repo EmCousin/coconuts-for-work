@@ -45,10 +45,10 @@ of the direction: build to it, and do not open it again in a pull request.
    tab like the others: the company places it, or leaves it out. The owner (2026-12-13): "entirely custom like n
    tabs including any including chat".
 4. **What each person chose is known and kept.** The service keeps the layout and the choices of each member, and
-   each member of the space can read them. The owner (2026-12-13): "it should be known and saved so it's clear
+   each member of the company can read them. The owner (2026-12-13): "it should be known and saved so it's clear
    what prefs people have".
-5. **Anyone can see what anyone else sees.** The app shows the space as another member has it, to each member of
-   the space and not only to the person who runs it. The owner (2026-12-13): "if you don't know, hard to have
+5. **Anyone can see what anyone else sees.** The app shows the company as another member has it, to each member of
+   the company and not only to the person who runs it. The owner (2026-12-13): "if you don't know, hard to have
    empathy and manage well", and "anyone can see anyone else's, managing up is more impt than managing down".
 6. **Money is in view.** Each chat shows what it cost in dollars, and Finance shows what the agents spend by the hour
    and by the day, with a way down to the single turn. The purpose is to spend fewer tokens and to find waste from
@@ -57,7 +57,7 @@ of the direction: build to it, and do not open it again in a pull request.
 7. **The service first, then the command, then the app.** Each thing that Coconuts can do is in the service, then
    in the `coconuts` command for an agent and an operator, and the app is one client of it. No feature is in the
    app alone (the owner, 2026-12-11).
-8. **A space starts with Finance, Product and Support.** They are pages that the agent writes, and the company can
+8. **A company starts with Finance, Product and Support.** They are pages that the agent writes, and the company can
    change them as it changes any layout. The Product page has a log of releases by default (the owner, 2026-12-13).
 9. **A change that a person can see comes with pictures.** Before and after, in the pull request, and the owner
    reviews it (the owner, 2026-12-10).

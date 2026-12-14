@@ -1,7 +1,7 @@
 import Foundation
 
 /// The calls of `coconuts page` (PageCommand.swift) and `coconuts usage` (UsageRecord.swift) on the main listener, with
-/// the token of `<data>/gateway/bridge.json`, as for `coconuts space` (BridgeTransport).
+/// the token of `<data>/gateway/bridge.json`, as for `coconuts company` (BridgeTransport).
 public struct AgentTool: Sendable {
     let transport: TeamTransport
 

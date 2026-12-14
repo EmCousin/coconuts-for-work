@@ -4,7 +4,7 @@ test "the app opens"
 // The tabs come from the space's layout file when the member's own has no `tabs`: in the fixture, Finance, Product and
 // Support (team-preview.json), then Chat, with Ask above them. The first opens first and shows the page of the Library
 // with its key, `grow`, under its own title.
-test "the app starts on the tabs of the space's layout file and Chat"
+test "the app starts on the tabs of the company's layout file and Chat"
   stored fixture true
   clock data
   clock settle
@@ -132,7 +132,7 @@ test "a layout of six tabs has Chat where the layout puts it"
   expect tree has "tab-page-frame"
   tap "tab-chats"
   clock settle
-  expect text "chats-title" == "Team chat"
+  expect text "chats-title" == "Our chats"
   expect tree has "chat-fixture-coconut"
   tap "tab-slot6"
   clock settle
@@ -223,7 +223,7 @@ test "a layout chosen in Settings moves the check, changes the bar and stays aft
   clock data
   expect text "settings-layout-default-name" == "Default"
   expect text "settings-layout-default-tabs" == "Finance, Product, Support, Chat"
-  expect text "settings-layout-support-desk-tabs" == "Support, Product, Team chat, Finance, Revenue, Week"
+  expect text "settings-layout-support-desk-tabs" == "Support, Product, Our chats, Finance, Revenue, Week"
   expect text "settings-layout-no-chat-tabs" == "Finance, Product, Support"
   expect text "settings-layout-one-bar-tabs" == "One bar"
   expect text "settings-layout-note" == "Acme sets these layouts."
@@ -267,7 +267,7 @@ test "a failed write of the layout puts the check and the bar back"
 
 // A space with one layout gives no choice: Settings has no section Layout. A Mac of before the layouts answers so
 // (space-layouts.ts makes its one layout of the page tabs that it gives, with Chat last).
-test "a space with one layout shows its bar and no choice in Settings"
+test "a company with one layout shows its bar and no choice in Settings"
   stored fixture true
   answer source loadArrangement with {"json": "{}", "textSize": "medium", "oneBar": false, "tabs": ["Finance\tchart.xyaxis.line\tgrow\tpage", "Chat\t\t\tchat"], "read": true, "layouts": [{"id": "default", "name": "Default", "oneBar": false, "words": "Finance, Chat", "tabs": ["Finance\tchart.xyaxis.line\tgrow\tpage", "Chat\t\t\tchat"]}], "mine": "default", "defaultId": "default"}
   clock data
@@ -285,7 +285,7 @@ test "a space with one layout shows its bar and no choice in Settings"
 // People of Settings (the owner, 2026-12-13: each member of a space can see what another member sees): each other
 // member of the space with the layout that the member has, and who looked at the view of the person last. The fixture
 // has Maya, who chose Support desk, Leo on the default and Ines on the one bar (team-preview.json).
-test "Settings lists the people of the space with their layouts"
+test "Settings lists the people of the company with their layouts"
   stored fixture true
   clock data
   clock settle
@@ -296,14 +296,14 @@ test "Settings lists the people of the space with their layouts"
   expect tree has "settings-members"
   expect text "settings-person-maya-name" == "Maya"
   expect text "settings-person-maya-layout" == "Support desk · chosen"
-  expect text "settings-person-leo-layout" == "Default · the default of the space"
+  expect text "settings-person-leo-layout" == "Default · the company’s default"
   expect text "settings-person-ines-layout" == "One bar"
   expect tree has "settings-person-maya-eye"
   expect tree missing "settings-person-sam"
   expect text "settings-members-note" == "Leo looked at your view 2 hr ago. Each member of Acme can see what another member sees."
 
 // The eye opens the view of a member: the banner, the bar of the member in its order (Maya has Support desk: Support,
-// Product, Team chat, Finance, Revenue, Week), and the page of its first tab. The view has no field, no composer and
+// Product, Our chats, Finance, Revenue, Week), and the page of its first tab. The view has no field, no composer and
 // no tab bar of the person, and Done goes back to Settings.
 test "the eye opens the view of a member with the banner and the bar of the member"
   stored fixture true
@@ -322,7 +322,7 @@ test "the eye opens the view of a member with the banner and the bar of the memb
   expect text "view-title" == "Viewing as Maya"
   expect text "view-tab-1-name" == "Support"
   expect text "view-tab-2-name" == "Product"
-  expect text "view-tab-3-name" == "Team chat"
+  expect text "view-tab-3-name" == "Our chats"
   expect text "view-tab-4-name" == "Finance"
   expect text "view-tab-5-name" == "Revenue"
   expect text "view-tab-6-name" == "Week"
@@ -553,7 +553,7 @@ test "the one bar of a file of before the layouts is the layout One bar"
 
 // The switches of the space (`coconuts space settings`): the phone keeps the parts that the space turned off.
 // `ai_spend` off: Finance has no AI spend, and the app does not read it.
-test "a space with the AI spend off shows none on Finance"
+test "a company with the AI spend off shows none on Finance"
   stored fixture true
   stored spaceOff ["ai_spend"]
   clock data
@@ -567,7 +567,7 @@ test "a space with the AI spend off shows none on Finance"
   expect state spendReady == false
 
 // `group_chats` off: Chat has no New chat, and no group chat is in the list, in Recent or in a search.
-test "a space with group chats off shows no New chat and no group chat"
+test "a company with group chats off shows no New chat and no group chat"
   stored fixture true
   stored spaceOff ["group_chats"]
   clock data
@@ -599,7 +599,7 @@ test "a space with group chats off shows no New chat and no group chat"
   expect tree missing "found-chat-dm-g-acme-launch"
 
 // `chat_costs` off: no cost under a reply and none in the bar of the chat.
-test "a space with the costs of a chat off shows no cost in a chat"
+test "a company with the costs of a chat off shows no cost in a chat"
   stored fixture true
   stored spaceOff ["chat_costs"]
   clock data
@@ -1698,7 +1698,7 @@ test "the pin Recent opens Recent, which holds only chats"
   expect tree missing "recent-you"
 
 // The space button at the top of Home names the space, and its menu opens Settings.
-test "the space menu of Home opens Settings"
+test "the company menu of Home opens Settings"
   stored fixture true
   clock data
   clock settle

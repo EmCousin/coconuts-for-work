@@ -1,13 +1,13 @@
 # Pages of the Library
 
-An agent saves a page with `coconuts page save` (`references/cli.md`). The members of its spaces read it in the Library of the app. A page is Markdown or HTML. Coconuts sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
+An agent saves a page with `coconuts page save` (`references/cli.md`). The members of its companies read it in the Library of the app. A page is Markdown or HTML. Coconuts sets the font, the colors and the space of a Markdown page: the agent writes the words, the numbers and the blocks, and the rules below make it look right. An HTML page is a screen that the agent designs itself ("An HTML page").
 
 ## Save a page
 
 - `key`: 1 to 64 lowercase letters, digits and hyphens, for example `signups-daily`. A save with the same key replaces the page and adds a version. Coconuts keeps the newest 10 versions.
 - `title`: at most 120 characters, in sentence case. The Library shows it above the page, so do not start the content with it.
 - `format`: `markdown` or `html`. The content: at most 512 KB. `summary`: one line of at most 200 characters, for example "412 signups today, up 9%".
-- `audience`: always `team`. Each page of an agent is for its spaces.
+- `audience`: always `--audience people`: each page of an agent is for the people of its companies. `--audience team` is the earlier form and still works, and the JSON of a page still says `"audience": "team"`.
 - The command cannot set or clear the end date of a page. A save keeps the end date that the page has.
 - `coconuts page delete` deletes a page with all its versions. Never read the bridge file of Coconuts yourself.
 
@@ -151,7 +151,7 @@ The kit is there when you want it, and it is only a default. The page has d3 and
 9. **At most one chart in a section.** Give it `y_label` (what y counts) and a `title` with the window of the data, for example "Nov 2 to Nov 8". Leave out a series with no data. Write each day as a date.
 10. **Plain words.** Use sentence case, no emoji and no exclamation mark. A heading names a thing in a few words: "Open issues", not "Here are the issues that are still open". A heading does not repeat the title and has no count in it. A time window is fine, for example "Closed in 24 hours".
 11. **One subject, one fixed key.** Use the same key at each update, for example `spend`, never `spend-nov-29`. The new version then replaces the old one.
-12. **For the space only.** Each page is a shared page: each save has `--audience team`, and a save without it fails. Replace your own page with no question. A shared page is for its space only. An agent never makes a page public: only a member does, in the app ("Make public" in the menu of the page), and then the page opens for anyone with its link. That choice is the member's, so do not ask for it, do not set it, and do not copy the link into a public place yourself. Never put a shared page, its content or a link to it in a public place: a public repository, a public issue or pull request, or a public comment. For example, a draft reply that the members check stays a shared page, and the public pull request names no page.
+12. **For the company only.** Each page is a shared page: each save has `--audience people`, and a save without it fails. Replace your own page with no question. A shared page is for its company only. An agent never makes a page public: only a member does, in the app ("Make public" in the menu of the page), and then the page opens for anyone with its link. That choice is the member's, so do not ask for it, do not set it, and do not copy the link into a public place yourself. Never put a shared page, its content or a link to it in a public place: a public repository, a public issue or pull request, or a public comment. For example, a draft reply that the members check stays a shared page, and the public pull request names no page.
 13. **A page is a snapshot.** It cannot read live data or use the network, and a script of an HTML page changes only that page. Only a `coconut://` link acts (Buttons). Never write a form or "tap here".
 14. **Each part stands alone.** A tile, a list, a table, a chart or a "Needs you" block has its own title and its own state. It is complete when a person sees only that part, with no sentence before it. It never shows a running time.
 15. **Check before you finish.** Read your page once against rules 1 to 14, then save.
@@ -162,7 +162,7 @@ A save of a Markdown page always works. When the page breaks one of five rules, 
 
 ## Pages as files
 
-On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the space that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconuts next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconuts page save`.
+On a Mac with the setting `pages_in_files`, each page is a folder `pages/<key>/`: `page.json` (the title, the format, the version and the other fields) and `page.md` or `page.html` (the content). The folder is in the folder of the company that a person set for your agent, else in your agent folder. You can edit `page.md` or `page.html` directly. A direct edit becomes a new version when Coconuts next reads the page: the Library, the apps and the copy of a space then show it. Do not edit `page.json`, and do not add a page folder yourself: save a new page with `coconuts page save`.
 
 ## A guide for one kind of page
 

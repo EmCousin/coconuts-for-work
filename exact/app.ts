@@ -430,9 +430,9 @@ const build = (): State => {
   // A chat that the person started with the space agent, with a question of an earlier version of the app and the answer that the person tapped: plain messages now.
   const offsite = `${FIXTURE_SPACE_AGENT}-fixtureoffsite`;
   chats.set(offsite, {
-    ...(chats.get(FIXTURE_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the team offsite', label: 'Plan the team offsite', unread: 0, thread: 'fixtureoffsite',
+    ...(chats.get(FIXTURE_SPACE_AGENT) as ChatState), id: offsite, title: 'Plan the company offsite', label: 'Plan the company offsite', unread: 0, thread: 'fixtureoffsite',
     messages: [
-      message(`${offsite}-1`, 'text', true, -3 * HOUR, 'Plan the team offsite\nTwo days in May, for 8 people.', { reads: true }),
+      message(`${offsite}-1`, 'text', true, -3 * HOUR, 'Plan the company offsite\nTwo days in May, for 8 people.', { reads: true }),
       message(`${offsite}-2`, 'text', false, -3 * HOUR + MINUTE, 'Two hotels have rooms for 8 on 14 and 15 May. **Lakeside** is quieter, **City Center** is closer to the office.', { author: 'Juno' }),
       message(`${offsite}-3`, 'text', false, -3 * HOUR + MINUTE, 'Which hotel?\n- Lakeside\n- City Center', { author: 'Juno' }),
       message(`${offsite}-4`, 'text', true, -3 * HOUR + 3 * MINUTE, 'Chose: Lakeside', { reads: true }),
@@ -5515,7 +5515,7 @@ const sources: Sources = {
     useLive = live;
     if (!live) {
       const member = fixtureMembers.find((m) => m.member === id);
-      if (!member) return noView(id, '', 'This space has no such phone member.');
+      if (!member) return noView(id, '', 'This company has no such phone member.');
       const prefs = fixturePrefs(member);
       const layout = (fixtureSpace.layout.layouts as { id: string; oneBar: boolean; tabs: unknown[] }[]).find((l) => l.id === member.layout);
       const pages = fixturePages.map((d) => ({ id: d.id, key: d.key, title: d.title, pinned: d.key !== '' && member.pins.includes(d.key ?? '') }));
@@ -5524,7 +5524,7 @@ const sources: Sources = {
     }
     try {
       const room = await viewRoom();
-      if (!room) return noView(id, '', 'Your Mac is in no space.');
+      if (!room) return noView(id, '', 'Your Mac is in no company.');
       const path = `/v1/team/rooms/${encodeURIComponent(room.room)}/view-as`;
       await write('POST', path, { member: id });
       return viewOf(await write('GET', `${path}/${encodeURIComponent(id)}`, new Uint8Array()), id, (at) => parse(typeof at === 'string' ? at : ''));

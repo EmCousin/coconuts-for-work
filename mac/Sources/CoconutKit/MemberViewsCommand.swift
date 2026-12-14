@@ -1,6 +1,6 @@
 import Foundation
 
-/// `coconuts member views`: who looked at the app as which member of a space, and when. Each member of a space can see
+/// `coconuts member views`: who looked at the app as which member of a company, and when. Each member of a company can see
 /// what another member sees (backend/coconut/view_as.py), and each start writes one line. The service reads the log:
 /// `GET /v1/team/rooms/<space>/view-as` on the main listener, with the token of the bridge file.
 public struct MemberViewsCommand: Equatable, Sendable {
@@ -10,7 +10,7 @@ public struct MemberViewsCommand: Equatable, Sendable {
     public static let usage = TeamFailure(lines: ["This is not a form of coconuts member views. Run coconuts help member."],
                                           status: 64)
 
-    /// Read the arguments after `member views`: `--space <name or ID>` and `--json`.
+    /// Read the arguments after `member views`: `--company <name or ID>` (earlier `--space`) and `--json`.
     public static func parse(_ arguments: [String]) throws -> MemberViewsCommand {
         var space: String?, json = false, index = 0
         while index < arguments.count {
@@ -18,7 +18,7 @@ public struct MemberViewsCommand: Equatable, Sendable {
             index += 1
             if argument == "--json" && !json {
                 json = true
-            } else if argument == "--space" && space == nil && index < arguments.count && !arguments[index].isEmpty {
+            } else if ["--company", "--space"].contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
                 space = arguments[index]
                 index += 1
             } else {

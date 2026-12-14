@@ -19,7 +19,7 @@ struct SetupView: View {
                     StepCard(number: 1, title: "Install Coconuts", summary: installSummary, state: state(of: .install)) {
                         InstallStep(model: model)
                     }
-                    StepCard(number: 2, title: "Your space", summary: spaceSummary, state: state(of: .space)) {
+                    StepCard(number: 2, title: "Your company", summary: spaceSummary, state: state(of: .space)) {
                         SpaceStep(model: model)
                     }
                     StepCard(number: 3, title: "Pair your iPhone", summary: phoneSummary, state: state(of: .phone)) {
@@ -52,7 +52,7 @@ struct SetupView: View {
                 Text(model.step == .done ? "Coconuts is set up" : "Set up Coconuts")
                     .font(.system(size: 22, weight: .semibold))
                 Text(model.step == .done ? "It runs in the background on this Mac."
-                     : "Three steps: this Mac, your space, your iPhone.")
+                     : "Three steps: this Mac, your company, your iPhone.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -211,7 +211,7 @@ struct SpaceStep: View {
         if let joining = model.joining {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("This Mac is joining the space \(joining). This window goes on by itself.")
+                Text("This Mac is joining \(joining). This window goes on by itself.")
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -234,13 +234,13 @@ struct SpaceStep: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Coconuts makes a new space for you. A space has its members, one agent and one folder. You can invite other members later.")
+            Text("Coconuts sets up your company, with its agent. You can invite other members later.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 10) {
                 field("Your name", text: $model.names.you)
-                field("Name of the space", text: $model.names.space)
+                field("Name of the company", text: $model.names.space)
                     .onChange(of: model.names.space) { model.spaceNameChanged() }
                 field("Name of the agent", text: $model.names.agent)
                 GridRow {
@@ -264,7 +264,7 @@ struct SpaceStep: View {
                 Notice(phase: .failed, text: model.spaceLine)
             }
             HStack(spacing: 10) {
-                Button(model.spacePhase == .failed ? "Try Again" : "Create Space") { model.createSpace() }
+                Button(model.spacePhase == .failed ? "Try Again" : "Create Company") { model.createSpace() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
@@ -299,7 +299,7 @@ struct ChatOff: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("The agent\u{2019}s chat is off").font(.body.weight(.semibold))
-            Text("When you turn it on, each member of its spaces who names \(model.status?.agent ?? "the agent") in a "
+            Text("When you turn it on, each member of its companies who names \(model.status?.agent ?? "the agent") in a "
                  + "chat drives the agent and its tools on this Mac.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -444,13 +444,13 @@ struct DoneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
-                row("person.2.fill", "Space", spaceLine, done: true) { EmptyView() }
+                row("person.2.fill", "Company", spaceLine, done: true) { EmptyView() }
                 Divider().padding(.leading, 46)
                 row("sparkles", "Agent", agentLine,
                     done: model.status?.agent != nil || model.status?.otherAgent != nil) {
                     // A choice for a Mac in a space with no agent. A space whose agent runs on another Mac has its agent.
                     if model.status?.agent == nil, model.status?.otherAgent == nil {
-                        Button("Create Your Own Space") { model.makeOwnSpace() }
+                        Button("Create Your Own Company") { model.makeOwnSpace() }
                     }
                 }
                 Divider().padding(.leading, 46)

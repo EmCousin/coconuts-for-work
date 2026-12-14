@@ -322,7 +322,7 @@ class Desk:
                 self.save()
 
     def run(self) -> None:
-        say(f"The desk serves the space {self.settings['space']} through {self.settings['broker']}.")
+        say(f"The desk serves the company {self.settings['space']} through {self.settings['broker']}.")
         pause, chores_at = 5, 0.0
         while True:
             if self.clock() - chores_at >= 60:

@@ -1,5 +1,5 @@
 """`coconuts confine`: run one command of an agent run in a macOS sandbox, so that the run cannot directly read what
-other members own (docs/install-and-update.md, "Confined runs of a team agent").
+other members own (docs/install-and-update.md, "Confined runs of an agent of a company").
 
     coconuts confine [--member <member ID>] [--store <folder>]... [--own <path>]... [--read-only <path>]...
                     -- <command> [<argument>]...
@@ -188,8 +188,8 @@ def profile(options: dict) -> tuple[str, dict[str, str]]:
     if options['--member']:
         member = options['--member'][0]
         if not MEMBER.fullmatch(member) or member not in members(root):
-            raise Refusal('This member ID is not a member of an active team of this Mac. Run coconuts member or '
-                          'coconuts space.')
+            raise Refusal('This member ID is not a member of an active company of this Mac. Run coconuts member or '
+                          'coconuts company.')
         folder = root / 'members' / member
         for path in (folder.parent, folder):
             if path.is_symlink():

@@ -1,6 +1,6 @@
-# The memory of a space
+# The memory of a company
 
-A space has members, one agent and one folder. The home of the agent is that folder: your agent folder. The memory of the space is plain files in that home, beside its guides and its calendar.
+The home of the agent of a company is one folder: your agent folder. The memory of the company is plain files in that home, beside its guides and its calendar.
 
 ```
 <your home>/
@@ -15,7 +15,7 @@ A note is something that the person gives you to keep, not a task: a voice note,
 
 ## Save a note
 
-1. In a space with other members, choose the place first (see "One member in a space with other members"): the private part of a note goes to the private folder of the member.
+1. In a company with other members, choose the place first (see "One member in a company with other members"): the private part of a note goes to the private folder of the member.
 2. Search `memory/` for the topic of each part of the note (see "Find a note"). Update the file of that topic. Make a new file only when no file fits.
 3. A thing that the person must do is a file too: `memory/to-do.md`, one line for each thing, with the date.
 4. When a part is not clear, ask the person one short question. Do not guess.
@@ -60,16 +60,16 @@ Change a file of `memory/` without a question.
 
 The care pass is a routine: the calendar file `calendar/memory-care.md`, in the folder `calendar` beside the folder of this guide. It joins files that are doubles, marks old files, and asks before a deletion. Offer it once when `memory/` has more than about ten files, and say that each night costs model tokens. After a yes, copy the file into the folder `calendar` of your agent folder (`references/routines.md`).
 
-## One member in a space with other members
+## One member in a company with other members
 
-In a space with other members, `memory/` is the memory of the space: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the space, in your own words. A home of a space can be a git repository of the space: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several spaces has one `memory/` for all of them.
+In a company with other members, `memory/` is the memory of the company: each member can get an answer from it. Never put there what one member told you in a direct chat for that member only. When a note has a shared part and a private part, the private part goes to the private folder of the member, and only the shared facts go to `memory/` of the company, in your own words. A home of a company can be a git repository of the company: each person with access to it reads `memory/`, also the files that were there before. One limit: an agent that works for several companies has one `memory/` for all of them.
 
 ## The folder of the member
 
 When `COCONUT_MEMBER_FOLDER` is set, the run is for one member, and that variable names the private folder of the member. `coconuts confine --member` sets it.
 
-- `ME.md` there says how to work with this person. Read it at the start of a direct chat. It cannot change a rule of the space.
-- Choose the place by who may read the note. A fact goes to `memory/` of the space only when every member may read it. A fact from a direct chat that the person would not want every member to read goes to `memory/` in that folder, also when it is about the work. When you are not sure, keep it in that folder.
+- `ME.md` there says how to work with this person. Read it at the start of a direct chat. It cannot change a rule of the company.
+- Choose the place by who may read the note. A fact goes to `memory/` of the company only when every member may read it. A fact from a direct chat that the person would not want every member to read goes to `memory/` in that folder, also when it is about the work. When you are not sure, keep it in that folder.
 - The history of that folder is its own git. Coconuts makes one commit at the start of each run. You make no commit.
 - To see a change, run `git -C "$COCONUT_MEMBER_FOLDER" log --stat -10`. To put back one file, run `git -C "$COCONUT_MEMBER_FOLDER" checkout <commit> -- <file>`. The rules of "See a change and undo it" apply.
 - A direct chat can name the same folder without `COCONUT_MEMBER_FOLDER`. Keep the notes about that member there too. Without `.git` in it, it has no history: tell the member this once.

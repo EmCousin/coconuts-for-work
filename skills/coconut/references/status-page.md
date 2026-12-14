@@ -1,6 +1,6 @@
 # The Status page
 
-The Status page shows the members of a space what is true now and stays true for a while: each alarm that is open and each watch or
+The Status page shows the members of a company what is true now and stays true for a while: each alarm that is open and each watch or
 queue that someone looks after. It is an ordinary page of the Library that one agent keeps. A member can pin it. It is
 not a chat: nobody answers a line, and a line goes away when it ends.
 
@@ -9,7 +9,7 @@ not a chat: nobody answers a line, and a line goes away when it ends.
 - A person must act (approve, choose, answer): open a GitHub issue assigned to them (the coconut skill, "What an agent does through Coconuts", gives its form). The person reads it in the inbox of the app, which shows the issues assigned to them.
 - An alarm that is open, or a watch or queue state that repeats: one line on the Status page. Only a critical alarm
   also opens an issue, for the person who must act on it.
-- A finished piece of work, a summary, other news: write it on a page. A space has no chat for everyone.
+- A finished piece of work, a summary, other news: write it on a page. A company has no chat for everyone.
 - Never post the same thing in two places. A line on the Status page is not also an issue.
 
 ## The recipe

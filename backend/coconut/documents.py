@@ -560,17 +560,20 @@ class Documents:
         from .service_base import ServiceError
         from .team_pages import WIDEST, WIDEST_BOT, page_entry, payload_problem
         audience = arguments.get('audience')
+        if audience == 'people':
+            # The word that a person reads and types. The stored value and each answer keep `team`.
+            audience = 'team'
         if audience is None:
             audience = (document or {}).get('audience', 'private')
         elif audience not in AUDIENCES:
-            raise ServiceError(400, 'audience must be private or team.')
+            raise ServiceError(400, 'audience must be private or people.')
         if audience == 'team':
             key, title, page_format, content, summary = page
             # The agent, the version and the end date of the entry are not known yet, so the check takes the longest.
             problem = payload_problem(page_entry(
                 dict(WIDEST, key=key, title=title, format=page_format, summary=summary), content, WIDEST_BOT))
             if problem:
-                raise ServiceError(413, f'Coconuts did not save the page for the team. {problem}')
+                raise ServiceError(413, f'Coconuts did not save the page for the people of the company. {problem}')
         return audience
 
     def _page_is_like(self, page: dict, title: str, page_format: str, content: str, summary: str | None,

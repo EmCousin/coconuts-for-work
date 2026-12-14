@@ -1,6 +1,6 @@
 import Foundation
 
-/// `coconuts space settings`: what the company shows its people in a space. The layouts that its members choose from
+/// `coconuts company settings`: what the company shows its people. The layouts that its members choose from
 /// (the tabs of each, or the one bar) with the default, and the switches for the parts of the app that the space uses
 /// (the AI spend, the group chats, what a chat cost). The service keeps them and checks each change:
 /// `GET`, `PUT` and `DELETE /v1/team/rooms/<space>/settings` on the main listener, with the token of the bridge file
@@ -28,10 +28,10 @@ public enum SpaceSettingsCommand: Equatable, Sendable {
         case removeProject(id: String)
     }
 
-    public static let usage = TeamFailure(lines: ["This is not a form of coconuts space settings. Run coconuts help space."],
+    public static let usage = TeamFailure(lines: ["This is not a form of coconuts company settings. Run coconuts help company."],
                                           status: 64)
 
-    /// Read the arguments after `space settings`.
+    /// Read the arguments after `company settings`. `--space` is the earlier name of `--company`.
     public static func parse(_ arguments: [String]) throws -> SpaceSettingsCommand {
         var positional: [String] = [], space: String?, json = false, index = 0
         while index < arguments.count {
@@ -39,7 +39,7 @@ public enum SpaceSettingsCommand: Equatable, Sendable {
             index += 1
             if argument == "--json" && !json {
                 json = true
-            } else if argument == "--space" && space == nil && index < arguments.count && !arguments[index].isEmpty {
+            } else if ["--company", "--space"].contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
                 space = arguments[index]
                 index += 1
             } else if argument.hasPrefix("--") {
@@ -100,12 +100,12 @@ public enum SpaceSettingsCommand: Equatable, Sendable {
                 if let at = index(id) { layouts[at] = layout } else { layouts.append(layout) }
                 touched = true
             case .remove(let id):
-                guard let at = index(id) else { throw TeamFailure("The space has no layout \(id).") }
+                guard let at = index(id) else { throw TeamFailure("The company has no layout \(id).") }
                 layouts.remove(at: at)
                 touched = true
             case .order(let ids):
                 guard Set(ids).count == ids.count, Set(ids) == Set(layouts.compactMap { $0["id"] as? String }) else {
-                    throw TeamFailure("layouts names each layout of the space once: "
+                    throw TeamFailure("layouts names each layout of the company once: "
                                       + layouts.compactMap { $0["id"] as? String }.joined(separator: ",") + ".")
                 }
                 layouts = ids.compactMap { id in index(id).map { layouts[$0] } }
@@ -114,7 +114,7 @@ public enum SpaceSettingsCommand: Equatable, Sendable {
                 if let at = project(id) { projects[at]["name"] = name } else { projects.append(["id": id, "name": name]) }
                 projectsTouched = true
             case .removeProject(let id):
-                guard let at = project(id) else { throw TeamFailure("The space has no project \(id).") }
+                guard let at = project(id) else { throw TeamFailure("The company has no project \(id).") }
                 projects.remove(at: at)
                 projectsTouched = true
             }
@@ -148,7 +148,7 @@ extension TeamTool {
                         projects: now?["projects"] as? [[String: Any]] ?? []))
                 }
             } catch let failure as TeamFailure where failure == .oldService {
-                throw TeamFailure("The Coconuts service on this Mac has no settings of a space. Run coconuts update, "
+                throw TeamFailure("The Coconuts service on this Mac has no settings of a company. Run coconuts update, "
                                   + "then try again.")
             }
             if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
@@ -168,7 +168,7 @@ extension TeamTool {
     /// One line for the space, one for each layout with its tabs in their order, one for each project, and one for
     /// each switch.
     static func settingsLines(_ settings: [String: Any], space: String) -> [String] {
-        var lines = ["Space: \(space)"]
+        var lines = ["Company: \(space)"]
         let standard = settings["default"] as? String
         for layout in settings["layouts"] as? [[String: Any]] ?? [] {
             let id = layout["id"] as? String ?? "?"

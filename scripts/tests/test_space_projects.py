@@ -57,7 +57,7 @@ class SpaceProjects(unittest.TestCase):
         self.assertEqual(self.threads()[thread]['project'], STORE)
         rules = self.rules(thread)
         folder = self.home / 'projects' / 'store'
-        self.assertIn(f'This chat is in the project Store of the space. Its folder is {folder}', rules)
+        self.assertIn(f'This chat is in the project Store of the company. Its folder is {folder}', rules)
         self.assertTrue(folder.is_dir())
 
     def test_a_new_chat_in_no_project_has_none(self):

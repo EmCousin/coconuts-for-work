@@ -450,7 +450,7 @@ class UsageRecord:
                                'coconuts usage record --agent <ID> with one of these IDs: '
                                + ', '.join(agent[0] for agent in found) + '.')
         if not found:
-            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run coconuts space --json (field '
+            raise ServiceError(404, f'No agent of this Mac has the name or ID {ref}. Run coconuts company --json (field '
                                'mac_bots) to see them.')
         return found[0]
 

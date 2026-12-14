@@ -62,10 +62,10 @@ MAX_NAME = 80
 MAX_MEMBERS = 64
 # The item of a notification of a group chat, in the place of the `bot` entry of a direct chat (TeamPhonePush).
 PUSH_MARK = 'group:'
-NO_GROUP = 'This chat is not in this space, or you are not a member of it.'
+NO_GROUP = 'This chat is not in this company, or you are not a member of it.'
 ONLY_CREATOR = 'Only the member who made this chat changes its name and its members.'
 # The rules of a turn in a group chat (the channel prompt of the harness). `name` wrote the message of the turn.
-RULES_GROUP = ('You are in the group chat {group} of the team {team}, in Coconuts. Its members are: {members}. Each of '
+RULES_GROUP = ('You are in the group chat {group} of {team}, in Coconuts. Its members are: {members}. Each of '
                'them reads your reply. Each message starts with the name of the member who wrote it, and {name} wrote '
                'this one. Do not repeat here what a member wrote to you in a direct chat. Coconuts shows Markdown. When '
                'a member must choose or give a fact, open a GitHub issue and ask there: a ticked checkbox or a comment '
@@ -137,7 +137,7 @@ class TeamGroups:
             found = [row['member'] for row in people
                      if isinstance(value, str) and value.strip() in (row['member'], row['name'])]
             if len(found) != 1:
-                raise ServiceError(409, f'{value!r} is not one phone member of this space. Give a member ID of '
+                raise ServiceError(409, f'{value!r} is not one phone member of this company. Give a member ID of '
                                    '`people` of GET of this route. Nothing changed.')
             return found[0]
         members = data.get('members')
@@ -146,7 +146,7 @@ class TeamGroups:
         agent = data.get('agent')
         if agent is not None:
             if not isinstance(agent, str):
-                raise ServiceError(400, 'Name the agent of the chat by its name or its space agent ID.')
+                raise ServiceError(400, 'Name the agent of the chat by its name or its agent ID in the company.')
             # The name of an agent that the phones of the space see, or its space agent ID.
             agent = agents.get(agent, agent)
         made = self._group_create(space, person(data.get('creator')), dict(
@@ -388,7 +388,7 @@ class TeamGroups:
         chosen = [item for item in dict.fromkeys(value) if item != member]
         known = {row['member'] for row in self._group_people(space, member)}
         if any(item not in known for item in chosen):
-            raise ServiceError(409, 'A member that you chose is not in this space.')
+            raise ServiceError(409, 'A member that you chose is not in this company.')
         if len(chosen) + 1 > MAX_MEMBERS:
             raise ServiceError(400, f'A chat takes at most {MAX_MEMBERS} members.')
         return chosen

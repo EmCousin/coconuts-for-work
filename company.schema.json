@@ -39,7 +39,7 @@
       "properties": {
         "url": { "type": "string", "pattern": "^https://[a-z0-9.-]+$", "description": "The address of the relay (relay/), without a slash at the end." },
         "worker": { "type": "string", "pattern": "^[a-z0-9-]{1,63}$", "description": "The name of its Worker." },
-        "public_pages_domain": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "The zone of the public pages: <space>.<domain>/<page key>." }
+        "public_pages_domain": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "The zone of the public pages: <company>.<domain>/<page key>." }
       }
     },
     "links": {
