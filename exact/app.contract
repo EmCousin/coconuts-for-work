@@ -2608,9 +2608,9 @@ component Coconut
                             // A pull request first says how its checks went, and why it cannot merge now.
                             if it.pullRequest
                               column gap=4 padding-top=16 border-top-width=0.5 border-top-style="solid" border-top-color=hair() testId="issue-pull"
-                                text (pull.id == it.id ? pull.checks : "Reading the checks…") font="-exact-footnote" font-weight=(pull.id == it.id and pull.failing ? 600 : 400) color=(pull.id == it.id and pull.failing ? ink() : quiet()) class=Breaks testId="issue-checks"
+                                text (pull.id == it.id ? pull.checks : "Reading the checks…") font=(android ? "-exact-body" : "-exact-footnote") font-weight=(android or (pull.id == it.id and pull.failing) ? 600 : 400) color=(pull.id == it.id and pull.failing ? (android ? attention() : ink()) : (android ? ink() : quiet())) class=Breaks testId="issue-checks"
                                 if pull.id == it.id and pull.note != ""
-                                  text pull.note font="-exact-footnote" color=quiet() class=Breaks testId="issue-merge-state"
+                                  text pull.note font=(android ? "-exact-subheadline" : "-exact-footnote") color=(android ? ink() : quiet()) class=Breaks testId="issue-merge-state"
                             row flex-wrap="wrap" gap=8 padding-top=(it.pullRequest ? 12 : 16) border-top-width=(it.pullRequest ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
                               Control(first=false, small=true, still=still, disabled=false, pick=openLink(it.url), slop="4px 0px", label="Open on GitHub, opens in the browser", test="issue-open")
                                 row gap=6 align-items="center"
