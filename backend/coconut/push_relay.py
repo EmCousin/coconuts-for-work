@@ -9,8 +9,8 @@ import re
 import subprocess
 from urllib.parse import quote, urlencode, urlsplit
 
-# The release uses one public relay. No user supplies Apple credentials.
-RELAY_URL = 'https://coconut-push.gumroad.workers.dev'
+from . import company
+
 MAX_CONTENT_BYTES = 2200
 
 
@@ -37,10 +37,12 @@ def notification_content(payload):
 class RelayTransport:
     def __init__(self, root):
         self.directory = Path(root) / 'push'
+        # A deployment has one relay, the one of its company file. No user supplies Apple credentials.
+        self.relay_url = company.relay_url(root)
 
     @property
     def configured(self):
-        return bool(RELAY_URL and self._private_file('push-encrypt') and self._private_file('sender.key'))
+        return bool(self.relay_url and self._private_file('push-encrypt') and self._private_file('sender.key'))
 
     def _private_file(self, name):
         path = self.directory / name
@@ -52,7 +54,7 @@ class RelayTransport:
             return {'configured': False}
         result = subprocess.run([str(self.directory / 'push-encrypt'), str(self.directory), 'public'],
                                 capture_output=True, timeout=5, check=True)
-        return {'configured': True, 'relay_url': RELAY_URL, **json.loads(result.stdout)}
+        return {'configured': True, 'relay_url': self.relay_url, **json.loads(result.stdout)}
 
     def seal(self, public_key, payload, notification_id, expires):
         request = dict(publicKey=public_key, id=notification_id, expires=int(expires),
@@ -64,7 +66,7 @@ class RelayTransport:
     def send(self, route, envelope, notification_id, collapse_id, expires):
         if not self.configured:
             return 0, 'PushNotConfigured'
-        url = urlsplit(RELAY_URL)
+        url = urlsplit(self.relay_url)
         if url.scheme != 'https' or not url.hostname or url.username or url.password or url.query or url.fragment:
             return 0, 'InvalidRelay'
         connection = http.client.HTTPSConnection(url.hostname, url.port or 443, timeout=15)

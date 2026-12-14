@@ -52,6 +52,8 @@ public struct LoginItems {
     /// Register each item that is not enabled. An item that waits for approval stays registered, and the person
     /// allows it in System Settings. Return a message for the last item that failed, or nil.
     public func register(_ items: [LoginItem] = LoginItem.allCases) -> String? {
+        // A build of the example company never adds a login item to a Mac.
+        if Company.current.isExample { return Company.exampleRefusal }
         var failure: String?
         for item in items {
             let service = service(item)

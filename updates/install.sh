@@ -1,7 +1,10 @@
 #!/bin/bash
 # Install Coconut.app on this Mac and start Coconuts. It pairs no phone.
 #
-#   curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash [-s <code>]
+#   curl -fsSL <the address of the updates of your company>/install | bash [-s <code>]
+#
+# The three values below are those of the example company (company.example.json). The Worker of the updates serves
+# this script with the values of its company: scripts/mac_feed.py renders it for each release (docs/company.md).
 #
 # The script:
 #   1. downloads the newest notarized Coconut.app from the update feed,
@@ -19,9 +22,10 @@
 
 set -euo pipefail
 
-FEED_URL="${COCONUT_FEED_URL:-https://coconut-updates.gumroad.workers.dev/mac/appcast.xml}"
-BUNDLE_ID="com.gumroad.coconut.mac"
-TEAM_ID="66LJACJ2U7"
+UPDATES_URL="https://coconuts-updates.acme.example"
+FEED_URL="${COCONUT_FEED_URL:-$UPDATES_URL/mac/appcast.xml}"
+BUNDLE_ID="com.acme.coconuts.mac"
+TEAM_ID="A1B2C3D4E5"
 MINIMUM_MACOS=14
 if [ -n "${COCONUT_APP_FOLDERS:-}" ]; then
   IFS=: read -r -a APP_FOLDERS <<<"$COCONUT_APP_FOLDERS"
@@ -106,13 +110,13 @@ status_field() {
   "$TOOL" status --json </dev/null 2>/dev/null | plutil -extract "$1" raw -o - - 2>/dev/null || true
 }
 
-# Check that the app is Coconuts, signed by Gumroad's team and accepted by Gatekeeper (notarized).
+# Check that the app is Coconuts, signed by the team of the company and accepted by Gatekeeper (notarized).
 verify_app() {
   local app="$1" details
   codesign --verify --deep --strict "$app" 2>/dev/null || fail "The downloaded app has an invalid code signature. Nothing was installed."
   details="$(codesign --display --verbose=2 "$app" 2>&1)" || fail "The downloaded app has no code signature. Nothing was installed."
   grep -qx "Identifier=$BUNDLE_ID" <<<"$details" || fail "The downloaded app is not Coconuts. Nothing was installed."
-  grep -qx "TeamIdentifier=$TEAM_ID" <<<"$details" || fail "The downloaded app is not signed by Gumroad. Nothing was installed."
+  grep -qx "TeamIdentifier=$TEAM_ID" <<<"$details" || fail "The downloaded app is not signed by the team $TEAM_ID. Nothing was installed."
   spctl --assess --type execute "$app" 2>/dev/null || fail "Gatekeeper refused the downloaded app. Nothing was installed."
 }
 
@@ -198,6 +202,10 @@ main() {
     fail "This is not a Coconuts pairing code. Copy the message from the iPhone again."
   fi
 
+  # A host of .example is the example company of a clone (company.example.json): it has no app to install.
+  case "$UPDATES_URL" in
+    *.example) fail "This is the install script of the example company. Use the install command of your company (docs/company.md)." ;;
+  esac
   [ "$(uname -s)" = Darwin ] || fail "Coconuts runs on macOS only."
   local major
   major="$(sw_vers -productVersion | cut -d. -f1)"

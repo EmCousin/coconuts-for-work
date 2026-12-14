@@ -28,6 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             startPreview(preview)
             return
         }
+        if Company.current.isExample && !TestIsolation.active {
+            // A clone without a company file builds this app. Outside of a preview it would be a second Coconuts.
+            FileHandle.standardError.write(Data("\(Company.exampleRefusal)\n".utf8))
+            exit(78)
+        }
         updater = Updater()
         let model = AppModel()
         self.model = model

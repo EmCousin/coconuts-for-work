@@ -1,6 +1,6 @@
 import Foundation
 
-/// A preferences domain. The app and the `coconut` tool share `com.gumroad.coconut.mac`, and Sparkle keeps its own
+/// A preferences domain. The app and the `coconut` tool share the id of the bundle (Company.swift), and Sparkle keeps its own
 /// settings there too.
 public protocol PreferenceStore: AnyObject {
     func value(forKey key: String) -> Any?
@@ -76,8 +76,8 @@ public struct UpdatePreferences {
     static let pendingInstallKey = "pendingInstall"
 
     /// Distributed notifications from the tool to the running app.
-    public static let settingsChanged = "com.gumroad.coconut.mac.settingsChanged"
-    public static let checkRequested = "com.gumroad.coconut.mac.checkForUpdates"
+    public static var settingsChanged: String { "\(Company.current.bundleID).settingsChanged" }
+    public static var checkRequested: String { "\(Company.current.bundleID).checkForUpdates" }
 
     public let store: PreferenceStore
 

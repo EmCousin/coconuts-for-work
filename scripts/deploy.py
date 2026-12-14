@@ -38,7 +38,9 @@ SERVICE_MODES = ('managed', 'manual', 'stopped', 'app')
 # Coconut.app sets this variable when it runs the update. A first install then starts the app's login item and writes no
 # LaunchAgent.
 APP_MANAGED = 'COCONUT_APP_MANAGED'
-APP_SERVICE_LABEL = 'com.gumroad.coconut.service'
+# The company file of the deployment that built the package (docs/company.md). The service and the scripts of the
+# install read it there.
+COMPANY_PATH = 'company.json'
 # A preview of Coconut.app (`Coconut.app --preview <folder>`) sets this variable. The install then starts and stops no
 # service and touches no login item: the preview runs the service as its own child. It installs only into a new folder.
 PREVIEW = 'COCONUT_PREVIEW'
@@ -147,6 +149,7 @@ def allowed_path(name):
         return False
     return bool(
         name in {'README.md', 'backend/pyproject.toml', 'backend/coconut/prices.json',
+                 COMPANY_PATH, 'company.example.json', 'company.schema.json',
                  'exact/starter-layout.json',
                  'Start Coconut.command', 'Uninstall Coconut.command'}
         or re.fullmatch(r'backend/coconut/(?:[A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.py', name)
@@ -177,6 +180,53 @@ RETIRED_PATTERN = re.compile(r'hermes_plugin/coconut/(?:[A-Za-z_][A-Za-z0-9_]*\.
 def owned_path(name):
     """Whether a marker or journal may list this path: a current package path or a retired one."""
     return allowed_path(name) or (isinstance(name, str) and (name in RETIRED_PATHS or bool(RETIRED_PATTERN.fullmatch(name))))
+
+
+def company_of(data):
+    """What an install needs of a company file: the prefix of its launchd labels, its relay, and whether it is the
+    example company (a relay on a host of `.example`, scripts/company.py made_up). None for a file that is no company
+    file."""
+    try:
+        company = json.loads(data)
+        found = {'label_prefix': company['mac']['label_prefix'], 'relay': company['relay']['url']}
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not (all(isinstance(value, str) for value in found.values())
+            and re.fullmatch(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+', found['label_prefix'])
+            and re.fullmatch(r'https://[a-z0-9.-]+', found['relay'])):
+        return None
+    return dict(found, example=found['relay'].endswith('.example'))
+
+
+def package_company(root):
+    """The company of the installed source."""
+    try:
+        company = company_of(safe_path(root / COMPANY_PATH, root).read_bytes())
+    except OSError:
+        company = None
+    if company is None:
+        raise DeployError('The installed source has no company file, so its login item has no name.')
+    return company
+
+
+def check_company(package, root, preview):
+    """Refuse a package that must not become the Coconuts of this Mac: one of the example company, which a clone
+    without a company file builds, and one of another company than the one of the install (other login items). A preview takes the
+    example company: it installs only into a new folder and starts no login item."""
+    company = company_of(package.files.get(COMPANY_PATH, b''))
+    if company is None:
+        raise DeployError('This package has no company file. Build it with scripts/mac_app.py (docs/company.md).')
+    if company['example'] and not preview:
+        raise DeployError('This is a build of the example company of company.example.json. It installs only as a '
+                          'preview: build with the company file of your deployment (docs/company.md).')
+    try:
+        installed = company_of((root / COMPANY_PATH).read_bytes())
+    except OSError:
+        return
+    # The labels of the login items say whose install it is. The relay of a company may move with an update.
+    if installed is not None and not installed['example'] and installed['label_prefix'] != company['label_prefix']:
+        raise DeployError('This folder holds the Coconuts of another company (its login items have other names). '
+                          'Nothing was changed.')
 
 
 def file_mode(name):
@@ -413,13 +463,15 @@ class Operations:
         # Git command opens an installation dialog that nobody sees on a Mac without a person.
 
     def helper(self, root, operation, state=None, source=None, timeout=60):
-        program = '''import importlib.util,json,sys
+        program = '''import importlib.util,json,os,sys
 from pathlib import Path
 root=Path(sys.argv[1])
 sys.path.insert(0,str(root/'scripts'))
 spec=importlib.util.spec_from_file_location('coconut_deploy_host',root/'scripts/host.py')
 module=importlib.util.module_from_spec(spec)
 if len(sys.argv)>3:
+    company=Path(sys.argv[3]).with_name('company.json')
+    if company.is_file(): os.environ['COCONUTS_COMPANY']=str(company)
     exec(compile(Path(sys.argv[3]).read_bytes(),str(root/'scripts/host.py'),'exec'),module.__dict__)
 else:
     spec.loader.exec_module(module)
@@ -492,7 +544,8 @@ print('COCONUT_HOST_STATE='+json.dumps(result))
             return 'stopped'
         if os.environ.get(APP_MANAGED) == '1':
             # The app registered its login item before the install. Its tool waits for the source, so start it again now.
-            self.command(['/bin/launchctl', 'kickstart', '-k', f'gui/{os.getuid()}/{APP_SERVICE_LABEL}'], root,
+            label = package_company(root)['label_prefix'] + '.service'
+            self.command(['/bin/launchctl', 'kickstart', '-k', f'gui/{os.getuid()}/{label}'], root,
                          'Login item start', timeout=30)
             return 'app'
         plist = Path.home() / 'Library/LaunchAgents/local.coconut.agent.plist'
@@ -702,6 +755,13 @@ def write_helper(deployment, package):
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, 'wb') as handle:
         handle.write(package.files['scripts/host.py'])
+    # The host.py of the package runs before the folder has the company file of the package (Operations.helper).
+    company = deployment / COMPANY_PATH
+    company.unlink(missing_ok=True)
+    if COMPANY_PATH in package.files:
+        descriptor = os.open(company, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(descriptor, 'wb') as handle:
+            handle.write(package.files[COMPANY_PATH])
     return path
 
 
@@ -741,6 +801,7 @@ def receive(directory, stream, *, home=None, operations=None, wait=LOCK_WAIT_SEC
     home = Path(home or Path.home()).resolve()
     root = destination(directory, home)
     package = validate_package(stream)
+    check_company(package, root, os.environ.get(PREVIEW) == '1')
     deadline = time.monotonic() + wait
     while True:
         if wait_for_deployment(root, deadline):
@@ -815,6 +876,7 @@ def install_package(root, package, *, operations=None):
             raise DeploymentRunning('Another Coconuts deployment is already running.') from None
         helper = write_helper(deployment, package)
         cleanup.callback(helper.unlink, missing_ok=True)
+        cleanup.callback((deployment / COMPANY_PATH).unlink, missing_ok=True)
         if marker is not None:
             if read_marker(root) != marker:
                 raise DeployError('The installation changed while the package was being checked. Retry the update.')

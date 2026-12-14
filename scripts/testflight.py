@@ -18,8 +18,11 @@ import time
 import urllib.parse
 import urllib.request
 
-# The App Store Connect app "Coconuts for Work".
-APP_ID = '6810507745'
+import company as companies
+
+# The iPhone app of the company in App Store Connect (`app_store.app_id` of the company file, docs/company.md). The
+# example company has no app, so a call for it finds nothing.
+APP_ID = companies.values(companies.load()).get('app_store_id', '')
 API = 'https://api.appstoreconnect.apple.com/v1'
 
 
@@ -90,6 +93,11 @@ def main() -> None:
     command.add_argument('--key-id', required=True)
     command.add_argument('--issuer', required=True)
     args = parser.parse_args()
+    try:
+        # The example company has no app in App Store Connect.
+        companies.refuse_example(companies.load(publisher=True), 'App Store Connect')
+    except companies.CompanyError as error:
+        sys.exit(f'company: {error}')
     print(next_build(token(args.key, args.key_id, args.issuer)))
 
 

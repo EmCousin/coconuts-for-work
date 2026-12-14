@@ -30,6 +30,7 @@ import re
 import signal
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / 'company.example.json'
@@ -48,8 +49,18 @@ FILES = {
     'relay/wrangler.toml': ('relay_worker', 'cloudflare_account_id', 'pages_route', 'pages_domain', 'phone_id',
                             'app_ids', 'apple_team_id'),
     'updates/wrangler.toml': ('updates_worker', 'cloudflare_account_id'),
+    'site/wrangler.toml': ('site_worker', 'cloudflare_account_id'),
+    # The script that the Worker of the updates serves at /install. scripts/mac_feed.py renders it for a release.
+    'updates/install.sh': ('updates_url', 'mac_id', 'apple_team_id'),
+    # The host of the web form of an invite link. The source package and Coconut.app carry the rendered file.
+    'tunnel/TeamLog.swift': ('links_host',),
 }
+# The files of FILES that the source package of an install carries with the values of the company (scripts/mac_app.py).
+PACKAGED = ('tunnel/TeamLog.swift',)
 RENDERED_NAME = 'wrangler.company.toml'
+# The Android Firebase client file of a company. The committed one is a stand-in of the example company, with no
+# project behind it. A company keeps its own next to its company file, under the same name.
+FIREBASE = 'exact/google-services.json'
 
 
 class CompanyError(Exception):
@@ -78,8 +89,31 @@ def problems(value, schema: dict, where: str = 'company') -> list[str]:
     return []
 
 
-def read(path: Path) -> dict:
-    """The company of one file, checked against the schema."""
+def missing_for_publisher(company: dict) -> list[str]:
+    """The keys of `x-publisher` of the schema that the file does not have: what a build of the apps and a deploy of
+    the services need beyond the two values of a server."""
+    found = []
+    for name in json.loads(SCHEMA.read_text(encoding='utf-8'))['x-publisher']:
+        value = company
+        for part in name.split('.'):
+            value = value.get(part) if isinstance(value, dict) else None
+        if value is None:
+            found.append(name)
+    return found
+
+
+class Values(dict):
+    """The values of a company. A file of a server only has no value of a publisher, and a consumer that asks for one
+    gets one line that says so."""
+
+    def __missing__(self, name):
+        raise CompanyError(f'The company file has no value for {name}: it describes a server, and this needs the '
+                           'keys of a publisher of the apps (docs/company.md, "Fork the app").')
+
+
+def read(path: Path, publisher: bool = False) -> dict:
+    """The company of one file, checked against the schema. `publisher` also asks for each key that a build of the
+    apps or a deploy of the services needs."""
     try:
         value = json.loads(path.read_text(encoding='utf-8'))
     except OSError as error:
@@ -89,6 +123,9 @@ def read(path: Path) -> dict:
     found = problems(value, json.loads(SCHEMA.read_text(encoding='utf-8')))
     if found:
         raise CompanyError(f'{path} does not fit company.schema.json: ' + '; '.join(found))
+    if publisher and missing_for_publisher(value):
+        raise CompanyError(f'{path} describes a server only. A build of the apps and a deploy of the services also '
+                           f'need: {", ".join(missing_for_publisher(value))} (docs/company.md, "Fork the app").')
     return value
 
 
@@ -109,46 +146,98 @@ def is_example(path: Path) -> bool:
     return path.resolve() == EXAMPLE.resolve()
 
 
-def load(*, release: bool = False, environ=None) -> dict:
-    """The company of this checkout. `release` refuses the example company."""
+def made_up(company: dict) -> bool:
+    """Whether this is the example company, wherever its file is: its relay is a host of `.example`, a name that no
+    real host can have (RFC 2606). The installer, Coconut.app and the service use the same rule, so a build of the
+    example company can never be taken for a deployment."""
+    return (urlsplit(company['relay']['url']).hostname or '').endswith('.example')
+
+
+def refuse_example(company: dict, what: str) -> None:
+    """Stop a step that changes this Mac or a live service when the company is the example."""
+    if made_up(company):
+        raise CompanyError(f'{what} needs the company file of a deployment: this is the example company of '
+                           'company.example.json. Set COCONUTS_COMPANY, or write company.json (docs/company.md).')
+
+
+def installed() -> dict:
+    """The company for a script of a running install (host.py, tunnel.py). It never fails: a file that cannot be read
+    is named once, and the script goes on with the example company, which reaches no service of a deployment."""
+    try:
+        return load()
+    except CompanyError as error:
+        print(f'company: {error} Using the example company.', file=sys.stderr)
+        return read(EXAMPLE)
+
+
+def load(*, release: bool = False, publisher: bool = False, environ=None) -> dict:
+    """The company of this checkout. `publisher` asks for the keys of a company that builds the apps, and `release`
+    asks for them too and refuses the example company."""
     path = source(environ)
     if release and is_example(path):
         raise CompanyError(
             'No company is set: this would build the example company of company.example.json. Set COCONUTS_COMPANY to '
             'the file of this deployment, or write company.json (docs/company.md).')
-    return read(path)
+    return read(path, publisher or release)
 
 
 def values(company: dict, variant: str = 'exact') -> dict[str, str]:
-    """Each value that a consumer reads, by its name. `variant` names the bundle id of exact/app.json."""
-    ids, relay, links, updates = company['bundle_ids'], company['relay'], company['links'], company['updates']
+    """Each value that a consumer reads, by its name. `variant` names the bundle id of exact/app.json. The file of a
+    server has only the values of the relay: each other name then fails when a consumer asks for it (Values)."""
     if variant not in ('exact', 'phone'):
         raise CompanyError(f'No such variant: {variant} (exact or phone)')
-    return {
-        'publisher': company['publisher'],
-        'apple_team_id': company['apple_team_id'],
-        'developer_id': f'Developer ID Application: {company["publisher"]} ({company["apple_team_id"]})',
-        'phone_id': ids['phone'],
-        'exact_id': ids['exact'],
-        'mac_id': ids['mac'],
-        'app_json_id': ids[variant],
+    ids, relay, links = company.get('bundle_ids'), company['relay'], company.get('links')
+    updates, mac, site = company.get('updates'), company.get('mac'), company.get('site')
+    makers = {
+        'publisher': lambda: company['publisher'],
+        'apple_team_id': lambda: company['apple_team_id'],
+        'developer_id': lambda: f'Developer ID Application: {company["publisher"]} ({company["apple_team_id"]})',
+        'phone_id': lambda: ids['phone'],
+        'exact_id': lambda: ids['exact'],
+        'mac_id': lambda: ids['mac'],
+        'app_json_id': lambda: ids[variant],
         # The ids that may register a route at the relay: the TestFlight build and a build with the id of app.json.
-        'app_ids': f'{ids["phone"]},{ids["exact"]}',
-        'cloudflare_account_id': company['cloudflare_account_id'],
-        'relay_url': relay['url'],
-        'relay_socket': 'wss:' + relay['url'][len('https:'):],
-        'relay_worker': relay['worker'],
-        'pages_domain': relay['public_pages_domain'],
-        'pages_route': f'*.{relay["public_pages_domain"]}/*',
-        'links_host': links['host'],
-        'links_zone': links['zone'],
-        'links_route': f'https://{links["host"]}/*',
-        'links_worker': links['worker'],
-        'updates_url': updates['url'],
-        'updates_worker': updates['worker'],
-        'download_url': f'{updates["url"]}/mac/download',
-        'exact_public_key': company['exact_updates']['public_key'],
+        'app_ids': lambda: f'{ids["phone"]},{ids["exact"]}',
+        'cloudflare_account_id': lambda: company['cloudflare_account_id'],
+        'relay_url': lambda: relay['url'],
+        'relay_socket': lambda: 'wss:' + relay['url'][len('https:'):],
+        'relay_worker': lambda: relay['worker'],
+        'pages_domain': lambda: relay['public_pages_domain'],
+        'pages_route': lambda: f'*.{relay["public_pages_domain"]}/*',
+        'links_host': lambda: links['host'],
+        'links_zone': lambda: links['zone'],
+        'links_route': lambda: f'https://{links["host"]}/*',
+        'links_worker': lambda: links['worker'],
+        'updates_url': lambda: updates['url'],
+        'updates_worker': lambda: updates['worker'],
+        'download_url': lambda: f'{updates["url"]}/mac/download',
+        'exact_public_key': lambda: company['exact_updates']['public_key'],
+        # Coconut.app: the feed that Sparkle reads, the key of its archives, and the script of the one-line install.
+        'feed_url': lambda: f'{updates["url"]}/mac/appcast.xml',
+        'install_url': lambda: f'{updates["url"]}/install',
+        'sparkle_public_key': lambda: mac['sparkle_public_key'],
+        # The launchd labels of a Mac: the login items of Coconut.app, and the LaunchAgent of an install without it.
+        'label_prefix': lambda: mac['label_prefix'],
+        'service_label': lambda: f'{mac["label_prefix"]}.service',
+        'relay_label': lambda: f'{mac["label_prefix"]}.relay',
+        'tunnel_label': lambda: f'{mac["label_prefix"]}.tunnel',
+        'app_store_id': lambda: company['app_store']['app_id'],
+        'testflight_group': lambda: company['app_store']['public_testflight_group'],
+        'review_url': lambda: f'https://{links["host"]}/review',
+        'review_health_url': lambda: f'{relay["url"]}/v1/review/health',
+        'site_url': lambda: site['url'],
+        'site_worker': lambda: site['worker'],
+        'support_email': lambda: site['support_email'],
+        'iphone_url': lambda: site['iphone_url'],
     }
+    found = Values()
+    for name, make in makers.items():
+        try:
+            found[name] = make()
+        except (KeyError, TypeError):
+            # A key of a publisher that the file of a server does not have.
+            pass
+    return found
 
 
 def _leaves(value) -> list[str]:
@@ -183,8 +272,45 @@ def render(name: str, text: str, company: dict, variant: str = 'exact', example:
     return result
 
 
+# The values that a guide names in its text: the README, docs/ and the skills hold the ones of the example company.
+TEXT_VALUES = ('updates_url', 'relay_url', 'site_url', 'iphone_url', 'links_host', 'pages_domain', 'support_email',
+               'mac_id', 'exact_id', 'phone_id', 'service_label', 'relay_label', 'tunnel_label', 'apple_team_id')
+
+
+def render_text(text: str, company: dict, example: dict | None = None) -> str:
+    """A guide with the values of the company in place of the ones of the example company, the longest first. The
+    source package of an install carries its guides like this, so the agent of a Mac reads the install command, the
+    labels and the hosts of its own deployment."""
+    old, new = values(read(EXAMPLE) if example is None else example), values(company)
+    swaps = {old[name]: new[name] for name in TEXT_VALUES if name in new}
+    pattern = '|'.join(re.escape(value) for value in sorted(swaps, key=len, reverse=True))
+    return re.sub(pattern, lambda match: swaps[match.group(0)], text)
+
+
 def render_file(name: str, company: dict, variant: str = 'exact') -> str:
     return render(name, (ROOT / name).read_text(encoding='utf-8'), company, variant)
+
+
+def sources(paths: list, scratch: Path, company: dict) -> list:
+    """The Swift sources of a helper for the company: a file of FILES is a rendered copy in `scratch`, and each other
+    path stays. A file that no longer holds the example values stays too: the source package of an install carries
+    it rendered (PACKAGED)."""
+    example, found = read(EXAMPLE), []
+    for path in map(Path, paths):
+        try:
+            name = path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            name = ''
+        text = path.read_text(encoding='utf-8') if name in FILES else ''
+        # The file of a server may lack a value of the file (`links.host`): the committed file then stays as it is.
+        if (name in FILES and all(field in values(company) for field in FILES[name])
+                and all(json.dumps(values(example)[field]) in text for field in FILES[name])):
+            copy = Path(scratch) / 'company' / name
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(render(name, text, company, example=example), encoding='utf-8')
+            path = copy
+        found.append(path)
+    return found
 
 
 def write_wrangler(name: str, company: dict) -> Path:
@@ -197,7 +323,23 @@ def write_wrangler(name: str, company: dict) -> Path:
     return target
 
 
-def with_app_json(command: list[str], company: dict, variant: str, own_id: str | None = None) -> int:
+def firebase_file(company: dict, command: list[str], beside: Path) -> bytes | None:
+    """The Android Firebase file of the company for a build: `google-services.json` next to its company file. None for
+    the example company, which builds with the committed stand-in. An Android build of another company without the
+    file fails: it would carry a file that names no project, and its phones would get no notification."""
+    if made_up(company):
+        return None
+    path = Path(beside).parent / 'google-services.json'
+    if path.is_file():
+        return path.read_bytes()
+    if 'android' in command:
+        raise CompanyError(f'An Android build needs the Firebase file of your company at {path} (google-services.json '
+                           'of your Firebase project, docs/company.md).')
+    return None
+
+
+def with_app_json(command: list[str], company: dict, variant: str, own_id: str | None = None,
+                  company_file: Path | None = None) -> int:
     """Run `command` while the files of exact/ hold the values of the company, and put the committed files back after
     it, also after a failure or a signal. Exact reads the id and the update key only from app.json, and the relay
     only as text of app.ts. `own_id` is a bundle id for a build signed by another Apple team (docs/exact.md,
@@ -207,8 +349,12 @@ def with_app_json(command: list[str], company: dict, variant: str, own_id: str |
             raise CompanyError(f'Not a bundle id: {own_id}')
         company = {**company, 'bundle_ids': {**company['bundle_ids'], variant: own_id}}
     saved = {ROOT / name: (ROOT / name).read_bytes() for name in FILES if name.startswith('exact/')}
-    texts = {path: render(path.relative_to(ROOT).as_posix(), content.decode('utf-8'), company, variant)
+    texts = {path: render(path.relative_to(ROOT).as_posix(), content.decode('utf-8'), company, variant).encode('utf-8')
              for path, content in saved.items()}
+    firebase = firebase_file(company, command, source() if company_file is None else company_file)
+    if firebase is not None:
+        saved[ROOT / FIREBASE] = (ROOT / FIREBASE).read_bytes()
+        texts[ROOT / FIREBASE] = firebase
 
     def stop(number, frame):
         raise KeyboardInterrupt
@@ -217,7 +363,7 @@ def with_app_json(command: list[str], company: dict, variant: str, own_id: str |
         signal.signal(number, stop)
     try:
         for path, text in texts.items():
-            path.write_bytes(text.encode('utf-8'))
+            path.write_bytes(text)
         return subprocess.run(command).returncode
     except KeyboardInterrupt:
         return 130
@@ -233,6 +379,10 @@ def check(release: bool) -> str:
         render(name, (ROOT / name).read_text(encoding='utf-8'), example, example=example)
     path = source()
     company = load(release=release)
+    if missing_for_publisher(company):
+        # The file of a company that uses the standard app: no file of FILES is built from it.
+        return (f'The company file {path} describes a server: its relay is {company["relay"]["url"]}. It has no key '
+                'of a publisher, so it builds no app and deploys no Worker (docs/company.md).')
     for name in FILES:
         for variant in ('exact', 'phone') if name.startswith('exact/') else ('exact',):
             render_file(name, company, variant)

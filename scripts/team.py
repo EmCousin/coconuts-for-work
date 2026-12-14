@@ -27,8 +27,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from urllib.parse import quote, urlsplit
 
+import company as companies
 from host import DEFAULT_DATA, ROOT, private_directory
 from push import compile_swift
 
@@ -59,7 +61,10 @@ def build(data_dir: Path) -> Path:
     directory = team_directory(data_dir)
     if app_helper() is not None:
         return app_helper()
-    compile_swift(SOURCES, directory / 'team-helper', directory / 'helper.sha256')
+    # In a checkout, tunnel/TeamLog.swift holds the host of the invite links of the example company.
+    with tempfile.TemporaryDirectory() as scratch:
+        compile_swift(companies.sources(SOURCES, Path(scratch), companies.installed()), directory / 'team-helper',
+                      directory / 'helper.sha256')
     return directory / 'team-helper'
 
 

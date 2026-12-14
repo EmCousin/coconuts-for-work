@@ -34,12 +34,22 @@ import time
 import urllib.error
 import urllib.request
 
+import company as companies
+
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def default_broker() -> str | None:
+    """The relay of the company file of this folder (docs/company.md), or None for the example company, whose relay
+    does not exist: desk.json must then name the broker."""
+    company = companies.installed()
+    return None if companies.made_up(company) else companies.values(company)['relay_url']
+
 
 # The settings of desk.json and their defaults. None means that the file must name it.
 SETTINGS = {
-    # The relay with the review desk.
-    'broker': 'https://coconut-push.gumroad.workers.dev',
+    # The relay with the review desk. Without it in the file: the relay of the company file (default_broker).
+    'broker': None,
     # The `coconut` tool, and the install folder of the review service (COCONUT_INSTALL_DIR).
     'coconut': '/Applications/Coconut.app/Contents/Helpers/coconut',
     'install': '~/Coconut',
@@ -106,6 +116,8 @@ class Desk:
         if unknown:
             raise SystemExit(f'desk.json has settings that the desk does not know: {", ".join(unknown)}.')
         self.settings = {**SETTINGS, **given}
+        if not self.settings['broker']:
+            self.settings['broker'] = default_broker()
         missing = sorted(name for name, value in self.settings.items() if value in (None, ''))
         if missing:
             raise SystemExit(f'desk.json must name: {", ".join(missing)}.')

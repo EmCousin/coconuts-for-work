@@ -1,7 +1,7 @@
 # coconut-updates
 
 The Cloudflare Worker `coconut-updates` serves the Sparkle feed of Coconut.app at
-`https://coconut-updates.gumroad.workers.dev/mac/appcast.xml`. It serves static assets only: the appcast and the archives that it names.
+`https://coconuts-updates.acme.example/mac/appcast.xml`. It serves static assets only: the appcast and the archives that it names.
 
 The **Mac release** workflow builds `public/` with `scripts/mac_feed.py`, then runs `wrangler deploy` with this folder's `wrangler.toml`.
 The Worker keeps no files between deployments, so each release downloads the archives that it keeps from the live feed.
@@ -9,7 +9,7 @@ The feed keeps its newest five archives. Cloudflare accepts at most 25 MiB for e
 
 The Worker also serves two files for one-screen onboarding:
 
-- `/install` is `updates/install.sh`. `curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` installs the newest notarized Coconut.app and starts Coconuts. It pairs no phone: its last line gives the pair command. An older message of the iPhone adds `-s <code>`, and the script puts that code in the pair command. It holds no secret.
+- `/install` is `updates/install.sh`. `curl -fsSL https://coconuts-updates.acme.example/install | bash` installs the newest notarized Coconut.app and starts Coconuts. It pairs no phone: its last line gives the pair command. An older message of the iPhone adds `-s <code>`, and the script puts that code in the pair command. It holds no secret.
 - `/mac/download` (`_redirects`) points to the newest archive. The iPhone shows this link for a manual install.
 
 A change to `install.sh` goes live with the next Mac release, because the release deploys this Worker.

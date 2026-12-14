@@ -47,7 +47,7 @@ The iPhone opens odd stream numbers. Each stream starts with a window of 1 MB, s
 
 ## Mac tunnel sidecar
 
-`scripts/tunnel-sidecar.swift` is the Mac end of the tunnel. `scripts/tunnel.py` compiles it with `tunnel/Noise.swift`, `tunnel/TunnelFrames.swift`, and `scripts/tunnel-events.swift`, and installs it as the LaunchAgent `com.gumroad.coconut.tunnel`.
+`scripts/tunnel-sidecar.swift` is the Mac end of the tunnel. `scripts/tunnel.py` compiles it with `tunnel/Noise.swift`, `tunnel/TunnelFrames.swift`, and `scripts/tunnel-events.swift`, and installs it as the LaunchAgent `com.acme.coconuts.login.tunnel`.
 
 ```bash
 python3 scripts/tunnel.py install
@@ -58,7 +58,7 @@ python3 scripts/tunnel.py install
 - `uninstall` stops the LaunchAgent. The identity key and the route stay.
 - `rebuild` is the last step of each deploy. It runs only after the update is complete, so a rollback never leaves a newer sidecar running. When the sidecar is installed and its sources changed, it compiles the sidecar again and restarts it. A failed restart removes the build receipt, so the next `rebuild` tries again. When the deploy reports a failed sidecar build, the host update stays installed. To try again, run `python3 scripts/tunnel.py rebuild`. A Mac without the sidecar gets it, unless `uninstall` removed it.
 
-The deploy package carries `tunnel/*.swift`, so the live install can compile the sidecar. Coconut.app runs its own signed sidecar with the login item `com.gumroad.coconut.relay` instead (`mac/README.md`).
+The deploy package carries `tunnel/*.swift`, so the live install can compile the sidecar. Coconut.app runs its own signed sidecar with the login item `com.acme.coconuts.login.relay` instead (`mac/README.md`).
 
 The sidecar keeps one WebSocket to the relay. When a socket that was up for more than 60 seconds ends, the sidecar connects again at once. When an attempt fails, it waits 1 second, then up to 60 seconds. A network change or a wake from sleep starts a new connection after 0.2 seconds. The sidecar sends a text `ping` after 20 silent seconds, and ends a socket that stays silent for 45 seconds.
 
@@ -240,7 +240,7 @@ The app shows these connection states:
 
 The phone's static key and the relay client token live in the Keychain (`local.coconut.tunnel`). Each pairing makes a new key. `pairing.json` holds `{version: 2, relay, route, macKey, deviceId, macName}`.
 
-`pairing.json` and the saved state have complete file protection. A locked iPhone refuses to read them, and a Mac with a locked screen too. An update often starts the Mac app again behind a locked screen. An app that starts then keeps its pairing and shows no pairing page. It reads the files again each second, and it connects when the read works. The app writes each such start to the system log (subsystem `com.gumroad.coconut`, category `pairing`).
+`pairing.json` and the saved state have complete file protection. A locked iPhone refuses to read them, and a Mac with a locked screen too. An update often starts the Mac app again behind a locked screen. An app that starts then keeps its pairing and shows no pairing page. It reads the files again each second, and it connects when the read works. The app writes each such start to the system log (subsystem `com.acme.coconuts`, category `pairing`).
 
 ## Backend listeners
 

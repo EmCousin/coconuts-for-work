@@ -25,7 +25,7 @@ function relay() {
     return sites.get(slug);
   };
   const env = {
-    PUBLIC_DOMAIN: 'workcoconut.com',
+    PUBLIC_DOMAIN: 'pages.acme.example',
     PUBLISHED: { idFromName: (name) => name, get: (slug) => ({ fetch: (request) => make(slug).fetch(request) }) },
   };
   const verify = async (request, room) => request.headers.get('authorization') === 'Bearer ' + { [ROOM]: TOKEN, [OTHER]: OTHER_TOKEN }[room];
@@ -35,7 +35,7 @@ function relay() {
   }), env, verify);
   const put = (slug, key, html = HTML, room = ROOM, options) =>
     call('PUT', `https://relay/v1/rooms/${room}/published/${slug}/${key}`, { body: { html }, ...options });
-  const read = (slug, key, method = 'GET') => call(method, `https://${slug}.workcoconut.com/${key}`, { token: null });
+  const read = (slug, key, method = 'GET') => call(method, `https://${slug}.pages.acme.example/${key}`, { token: null });
   return { put, read, call };
 }
 
@@ -100,5 +100,5 @@ test('a page over the limit and a bad slug or key are refused', async () => {
 test('a request that is no public page is not handled here', async () => {
   const r = relay();
   assert.equal(await r.call('GET', 'https://relay/v1/rooms/' + ROOM + '/members'), null);
-  assert.equal((await r.call('POST', 'https://acme.workcoconut.com/finance', { token: null })).status, 405);
+  assert.equal((await r.call('POST', 'https://acme.pages.acme.example/finance', { token: null })).status, 405);
 });

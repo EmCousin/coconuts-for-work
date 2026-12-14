@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build, install, and inspect Coconuts' tunnel sidecar, which connects this Mac to the relay.
 
-The sidecar (scripts/tunnel-sidecar.swift) runs as the LaunchAgent com.gumroad.coconut.tunnel. It forwards each
-iPhone request from the relay to the backend's loopback listener on 127.0.0.1:8961. See docs/relay-transport.md.
+The sidecar (scripts/tunnel-sidecar.swift) runs as the LaunchAgent `<mac.label_prefix>.tunnel` of the company file
+(docs/company.md). It forwards each iPhone request from the relay to the backend's loopback listener on
+127.0.0.1:8961. See docs/relay-transport.md.
 """
 from pathlib import Path
 import argparse
@@ -11,13 +12,15 @@ import os
 import subprocess
 import sys
 
-from host import DEFAULT_DATA, ROOT, TUNNEL_PORT, private_directory, write_agent
+from host import (DEFAULT_DATA, ROOT, TUNNEL_LABEL, TUNNEL_PORT, deployment, private_directory, refuse_example,
+                  write_agent)
 from push import build_encryption, compile_swift
 
-LABEL = 'com.gumroad.coconut.tunnel'
+LABEL = TUNNEL_LABEL
 # Coconut.app runs its own signed sidecar with this login item. Its `coconut` tool names that binary in COCONUT_SIDECAR.
-APP_LABEL = 'com.gumroad.coconut.relay'
-RELAY_URL = 'https://coconut-push.gumroad.workers.dev'
+APP_LABEL = deployment()['label_prefix'] + '.relay'
+# The relay of the company file. A Mac with a saved route keeps the relay of that route (saved_relay).
+RELAY_URL = deployment()['relay']
 SOURCES = [ROOT / 'scripts/tunnel-sidecar.swift', ROOT / 'tunnel/Noise.swift', ROOT / 'tunnel/TunnelFrames.swift',
            ROOT / 'scripts/tunnel-events.swift']
 
@@ -70,6 +73,7 @@ def uninstalled_marker(data_dir: Path) -> Path:
 
 
 def install(data_dir: Path, relay: str) -> None:
+    refuse_example('The LaunchAgent of the tunnel')
     data_dir = data_dir.resolve()
     uninstalled_marker(data_dir).unlink(missing_ok=True)
     route = setup(data_dir, relay)

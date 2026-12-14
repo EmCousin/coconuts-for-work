@@ -23,6 +23,7 @@ import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from . import company
 from .service_base import ServiceError
 from .app_updates import AppUpdates
 from .team_files import FileContent
@@ -413,6 +414,8 @@ def main(argv=None):
         print(f'Coconuts is listening on 127.0.0.1:{args.port}. Its runner runs the agents on {harness}.', flush=True)
     else:
         print(f'Coconuts is listening on 127.0.0.1:{args.port}. It runs no agent.', flush=True)
+    # Which company this service belongs to, and so where it makes a new company and sends a notification.
+    print(company.describe(service.root), flush=True)
     if tunnel:
         threading.Thread(target=tunnel.serve_forever, kwargs={'poll_interval': .2}, name='tunnel-listener',
                          daemon=True).start()

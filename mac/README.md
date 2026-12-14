@@ -5,12 +5,12 @@ Coconut.app runs the Coconuts service of the companies of a Mac. It has one wind
 This package (`mac/Package.swift`) has the app (`mac/Sources/CoconutApp`), `CoconutKit` and the `coconut` tool. The app registers the login items, installs the source that it carries, and runs Sparkle. A person who opens the app from Finder or the Dock sees the setup window. See [The setup window](#the-setup-window).
 
 - The app (`SMAppService.mainApp`) opens at login. Then Sparkle, which runs in the app, checks for updates after a restart of the Mac.
-- `com.gumroad.coconut.service` runs `coconuts service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder. While the phones of the members are on, the service runs the bundled relay sidecar as its child.
+- `com.acme.coconuts.login.service` runs `coconuts service`. The tool finds a Python 3.11 or later and starts `host.py serve` from the install folder. While the phones of the members are on, the service runs the bundled relay sidecar as its child.
 
 The install folder is `~/Coconut`. The app and its login items read another folder from the app's preferences:
 
 ```sh
-defaults write com.gumroad.coconut.mac InstallDirectory /path/to/folder
+defaults write com.acme.coconuts.mac InstallDirectory /path/to/folder
 ```
 
 `COCONUT_INSTALL_DIR` changes the folder for one `coconut` command in Terminal. The folder must be inside the home folder.
@@ -127,7 +127,7 @@ build/mac/Coconut.app/Contents/MacOS/Coconut --preview-fixture phone:link --prev
 - `--preview-appearance light|dark` sets the appearance. `--preview-snapshot <file>.png` writes a picture of a fixture and quits. With a folder, it writes the picture at each `kill -USR1` of the app. It never writes over a file that exists: it prints one line and writes nothing.
 - `--preview-auto` presses the main button of each step by itself, so the whole set-up of a preview runs with no click. On the last page it presses **Start** once. For a test, put a stand-in `claude` first on the PATH of the login shell of a scratch `HOME`: the window starts the `claude` that it finds.
 
-Do not open a local build with `open` or from Finder on a Mac that runs Coconuts: without `--preview`, it is the app of that Mac, with the same preferences and login items.
+Do not open a local build of the company of a Mac with `open` or from Finder on that Mac: without `--preview`, it is the app of that Mac, with the same preferences and login items. A build of the example company, which a clone without a company file makes, prints one line and quits without `--preview`.
 
 ## Build
 
@@ -139,8 +139,8 @@ The build makes the app and the tool with `swift build` in `mac/.build`, and wri
 
 ## Updates
 
-Coconut.app updates itself with Sparkle 2.10.0. The feed is `https://coconut-updates.gumroad.workers.dev/mac/appcast.xml`.
-`FEED_URL` in `scripts/mac_app.py` is the only place that names it. `SUPublicEDKey` names the key that signs each archive.
+Coconut.app updates itself with Sparkle 2.10.0. The feed is `https://coconuts-updates.acme.example/mac/appcast.xml`.
+The feed and `SUPublicEDKey`, the key that signs each archive, come from the company file (`updates.url` and `mac.sparkle_public_key`, [docs/company.md](../docs/company.md)). Each host, id and label on this page is the one of the example company: `scripts/mac_app.py` builds the app with the values of the company file, and a build of the example company runs only as a preview.
 
 - **Automatic updates** is on by default. Then the app checks the feed every hour, the shortest interval that Sparkle allows, and installs an update without a question. The setting is Sparkle's `SUEnableAutomaticChecks` and `SUAutomaticallyUpdate`. Info.plist sets both, so Sparkle never asks at the first start, and a Mac that nobody watches never waits on a dialog.
 - The feed has one channel. Its items have no `sparkle:channel`, so every app sees every build, and Sparkle takes the newest one.

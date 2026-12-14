@@ -36,7 +36,8 @@ import urllib.request
 import xml.etree.ElementTree as ElementTree
 import zipfile
 
-from mac_app import ED_PUBLIC_KEY, FEED_URL, MINIMUM_SYSTEM, ROOT
+import company as companies
+from mac_app import COMPANY, ED_PUBLIC_KEY, FEED_URL, MINIMUM_SYSTEM, ROOT
 
 SPARKLE = 'http://www.andymatuschak.org/xml-namespaces/sparkle'
 ElementTree.register_namespace('sparkle', SPARKLE)
@@ -171,7 +172,8 @@ def publish(archive: Path, signature: str, output: Path, *, feed: bytes | None =
     folder = output / 'mac'
     folder.mkdir(parents=True)
     shutil.copy2(ROOT / 'updates/_headers', output / '_headers')
-    shutil.copy2(ROOT / 'updates/install.sh', output / 'install')
+    # The script with the feed, the bundle id and the team of this company (updates/install.sh holds the example's).
+    (output / 'install').write_text(companies.render_file('updates/install.sh', COMPANY), encoding='utf-8')
     (output / '_redirects').write_text(redirects(items))
     # Clients can keep the earlier appcast for its cache time. The archives that it names stay until the next release,
     # also the ones that the new appcast drops.
@@ -215,7 +217,7 @@ def public_key(private_key: str) -> str:
 def check_key(private_key: str) -> None:
     """Stop a release whose signing key does not match SUPublicEDKey. Sparkle would refuse each of its updates."""
     if public_key(private_key) != ED_PUBLIC_KEY:
-        raise SystemExit('SPARKLE_ED_PRIVATE_KEY does not belong to SUPublicEDKey in scripts/mac_app.py.')
+        raise SystemExit('SPARKLE_ED_PRIVATE_KEY does not belong to mac.sparkle_public_key of the company file.')
 
 
 def latest_build(feed: bytes | None) -> int:
@@ -229,6 +231,11 @@ def main() -> None:
     parser.add_argument('--signature', help='publish: the EdDSA signature of the archive (sign_update -p).')
     parser.add_argument('--output', type=Path, default=ROOT / 'updates/public', help='publish: the assets folder.')
     args = parser.parse_args()
+    try:
+        # The feed of the example company does not exist, and no key signs for it.
+        companies.refuse_example(COMPANY, 'The update feed')
+    except companies.CompanyError as error:
+        raise SystemExit(str(error)) from None
     if args.command == 'check-key':
         check_key(sys.stdin.read())
         print('The Sparkle key matches SUPublicEDKey.')

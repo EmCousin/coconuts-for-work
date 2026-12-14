@@ -1,4 +1,5 @@
-"""Pages that a member marked public: they open for anyone with the link, at `<space>.workcoconut.com/<page key>`.
+"""Pages that a member marked public: they open for anyone with the link, at `<space>.<zone>/<page key>`. The zone
+is the one of the public pages of the company file (company.py, `relay.public_pages_domain`).
 
 The rule: only a member of the space makes a page public, with the app (`PATCH /v1/documents/<id>` with `{public}`,
 team_phone_pages.py). An agent has no route for it, and a save of a page, by an agent or by a tool of this Mac, never
@@ -24,13 +25,13 @@ import hashlib
 import logging
 import re
 
+from . import company
 from .team_relay import TeamRelayError
 from .team_store import ACTIVE
 from .service_base import ServiceError
 
 log = logging.getLogger(__name__)
 
-DOMAIN = 'workcoconut.com'
 # Hosts of the domain that another Worker answers (www is the site), so a space never gets them (relay RESERVED_SLUGS).
 RESERVED_SLUGS = {'www'}
 # The limit of the relay (relay/src/published.js MAX_HTML), in bytes.
@@ -51,7 +52,7 @@ def space_slug(name: str) -> str:
 
 
 def public_url(name: str, key: str) -> str:
-    return f'https://{space_slug(name)}.{DOMAIN}/{key}'
+    return f'https://{space_slug(name)}.{company.pages_domain()}/{key}'
 
 
 class PublicPages:

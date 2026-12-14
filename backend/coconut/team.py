@@ -49,8 +49,8 @@ import threading
 import time
 import unicodedata
 
+from . import company
 from . import team_keys
-from .push_relay import RELAY_URL
 from .team_helper import TeamFormatError, TeamHelper, TeamHelperError
 from .team_directs import TeamDirects, member_id
 from .team_epochs import TeamEpochs
@@ -353,7 +353,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         name = checked_name(data.get('name'), 'the name of the company', person=False)
         profile = member_profile(data)
         try:
-            relay = relay_origin(data.get('relay') or RELAY_URL)
+            relay = relay_origin(data.get('relay') or company.relay_url(self.root))
         except ValueError:
             raise ServiceError(400, 'Use the HTTPS address of a Coconuts server, without a path.') from None
         with self._team_operation, team_errors():

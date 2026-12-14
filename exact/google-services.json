@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "816109437677",
-    "project_id": "coconut-84ae6",
-    "storage_bucket": "coconut-84ae6.firebasestorage.app"
+    "project_number": "100000000000",
+    "project_id": "acme-coconuts-example",
+    "storage_bucket": "acme-coconuts-example.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:816109437677:android:b6d36d33f20f569b1f82e4",
+        "mobilesdk_app_id": "1:100000000000:android:0000000000000000000000",
         "android_client_info": {
-          "package_name": "com.gumroad.coconut.exact"
+          "package_name": "com.acme.coconuts.exact"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDM9pB5AK9ZoninwDodoMJ-YJqC5GJegx0"
+          "current_key": "the-example-company-has-no-firebase-key"
         }
       ],
       "services": {

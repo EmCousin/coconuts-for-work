@@ -12,12 +12,14 @@ enum TeamLog {
     static let version: UInt8 = 1
     /// The version of an invite link.
     static let linkVersion: UInt8 = 1
-    /// The web form of an invite link: `https://coconut.gumroad.com/i/<token>`. It opens the app through the
+    /// The web form of an invite link: `https://<host>/i/<token>`. It opens the app through the
     /// associated domain, and its page tells a person without the app what to install. A person shares this form,
     /// because a mail or a chat keeps an https link (docs/team-log.md, "Invite and join").
-    static let webHost = "coconut.gumroad.com"
+    /// The host is the one of the example company: a build has `links.host` of its company file in its place
+    /// (scripts/company.py, FILES).
+    static let webHost = "coconuts.acme.example"
     static let webPath = "/i/"
-    static let webPrefix = "https://coconut.gumroad.com/i/"
+    static let webPrefix = "https://" + webHost + webPath
     /// A room ID, a member ID (the public member key), a room key and an invite secret have 32 bytes.
     static let longLength = 32
     static let entryLength = 16
@@ -259,7 +261,7 @@ enum TeamLog {
         return linkPrefix + base32(packed)
     }
 
-    /// The web form of the link of an invite: `https://coconut.gumroad.com/i/<token>`. A person shares this one, and
+    /// The web form of the link of an invite: `https://<host>/i/<token>`. A person shares this one, and
     /// `invite(link:)` reads it back, so the app, the tool and the service take either form.
     static func webLink(_ invite: Invite) throws -> String {
         try webPrefix + String(try link(invite).dropFirst(linkPrefix.count))

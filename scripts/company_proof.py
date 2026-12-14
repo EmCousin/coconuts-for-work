@@ -16,6 +16,14 @@ stream depend on each value, so this script compares what the company file resol
   the links Worker    each page and the associated domains file, byte for byte, from both versions of the script
   the workflows       the bundle id and the signing identities that the old workflows named
 
+Against a commit that has the loader already (the first step is merged), it compares what was left in the code then:
+
+  Coconut.app         each key of the Info.plist that scripts/mac_app.py writes, the login item byte for byte, and the
+                      labels, the preference domain and the notification names that the Swift sources named
+  an install          the labels and the relay that host.py, tunnel.py and deploy.py named, and what the service of a
+                      scratch install with the source package reads: the relay and the zone of the public pages
+  what is served      updates/install.sh, the site, the listing of the App Store, the Android Firebase file
+
 It needs git, bun and node. It writes only to a temporary folder.
 """
 from __future__ import annotations
@@ -180,6 +188,135 @@ def workflows(ref: str, company: dict) -> None:
          re.search(r'Apple Distribution: \.\*\\\((\w+)\\\)', text).group(1), now['apple_team_id'])
 
 
+def literal(ref: str, name: str, pattern: str) -> str:
+    """The one value that the file of the commit had as text."""
+    found = re.findall(pattern, old(ref, name).decode(), re.M)
+    if len(set(found)) != 1:
+        raise Different(f'{name} of {ref} has {len(set(found))} values for {pattern!r}, not one.')
+    return found[0]
+
+
+def shell_values(script: str) -> list[str]:
+    """What the install script would use: its feed, its bundle id and its team, as bash reads the lines that set them."""
+    lines = [line for line in script.splitlines() if re.match(r'(UPDATES_URL|FEED_URL|BUNDLE_ID|TEAM_ID)=', line)]
+    program = '\n'.join(['set -eu', 'unset COCONUT_FEED_URL', *lines, 'printf "%s\\n" "$FEED_URL" "$BUNDLE_ID" "$TEAM_ID"'])
+    return subprocess.run(['bash', '-c', program], check=True, capture_output=True, text=True).stdout.split()
+
+
+def mac(ref: str, company: dict) -> None:
+    """Coconut.app: the Info.plist that scripts/mac_app.py writes, its login item, and what the Swift sources named."""
+    import mac_app
+    now, info = companies.values(company), mac_app.info_plist('1', '1')
+    app = 'scripts/mac_app.py'
+    same('Coconut.app, CFBundleIdentifier', literal(ref, app, r"^BUNDLE_ID = '([^']+)'"), info['CFBundleIdentifier'])
+    same('Coconut.app, SUFeedURL', literal(ref, app, r"^FEED_URL = '([^']+)'"), info['SUFeedURL'])
+    same('Coconut.app, SUPublicEDKey', literal(ref, app, r"^ED_PUBLIC_KEY = '([^']+)'"), info['SUPublicEDKey'])
+    same('Coconut.app, CoconutPushRelayURL', literal(ref, app, r"'CoconutPushRelayURL': '([^']+)'"), info['CoconutPushRelayURL'])
+    # The whole Info.plist: the function of the commit, run with its own three values, against the one of now.
+    source = old(ref, app).decode()
+    scope: dict = {}
+    exec(re.search(r'^(BUNDLE_ID = .*?)^# The source of the app icon', source, re.M | re.S).group(1)
+         + re.search(r'^def info_plist\(.*?(?=^def )', source, re.M | re.S).group(0), scope)
+    before = scope['info_plist']('1', '1')
+    same('Coconut.app, each key of Info.plist that the commit wrote', before, {key: info[key] for key in before})
+    same('Coconut.app, the keys of Info.plist that are new', sorted(set(info) - set(before)), ['CoconutLabelPrefix', 'CoconutPhoneAppURL'])
+    same('CoconutApp, where the setup window sends a person for the iPhone app',
+         literal(ref, 'mac/Sources/CoconutApp/SetupModel.swift', r'static let iPhoneApp = "([^"]+)"'), info['CoconutPhoneAppURL'])
+    listed = git('ls-tree', '--name-only', ref, 'mac/LaunchAgents/').decode().split()
+    name, content = mac_app.login_item()
+    same('Coconut.app, the file name of its login item', [Path(path).name for path in listed], [name])
+    same('Coconut.app, its login item (bytes)', old(ref, listed[0]), content)
+    kit = 'mac/Sources/CoconutKit/'
+    same('CoconutKit, the label of the service', literal(ref, kit + 'Agents.swift', r'case service = "([^"]+)"'), now['service_label'])
+    same('CoconutKit, the labels of an install without the app',
+         literal(ref, kit + 'Agents.swift', r'static let labels = \[(.+)\]'), f'"local.coconut.agent", "{now["tunnel_label"]}"')
+    same('CoconutKit, the preference domain', literal(ref, kit + 'Install.swift', r'preferencesDomain = "([^"]+)"'), now['mac_id'])
+    for word, suffix in (('settingsChanged', 'settingsChanged'), ('checkRequested', 'checkForUpdates')):
+        same(f'CoconutKit, the notification {word}',
+             literal(ref, kit + 'UpdatePreferences.swift', rf'static let {word} = "([^"]+)"'), f'{now["mac_id"]}.{suffix}')
+    # What the Swift code reads at run time is the Info.plist above: the id of the bundle and CoconutLabelPrefix.
+    same('CoconutKit, the label prefix in Info.plist gives the label of the service',
+         info['CoconutLabelPrefix'] + '.service', now['service_label'])
+
+
+def service(ref: str, company: dict, source: Path, scratch: Path) -> None:
+    """The scripts and the service of an install: labels, relay, zone of the public pages, and the source package."""
+    import mac_app
+    now = companies.values(company)
+    same('host.py, the login item of the service', literal(ref, 'scripts/host.py', r'^LOGIN_ITEM_LABEL = "([^"]+)"'), now['service_label'])
+    same('host.py, the LaunchAgent of the tunnel', literal(ref, 'scripts/host.py', r'^TUNNEL_LABEL = "([^"]+)"'), now['tunnel_label'])
+    same('deploy.py, the login item that it starts', literal(ref, 'scripts/deploy.py', r"^APP_SERVICE_LABEL = '([^']+)'"), now['service_label'])
+    same('tunnel.py, its LaunchAgent', literal(ref, 'scripts/tunnel.py', r"^LABEL = '([^']+)'"), now['tunnel_label'])
+    same('tunnel.py, the login item of the sidecar', literal(ref, 'scripts/tunnel.py', r"^APP_LABEL = '([^']+)'"), now['relay_label'])
+    same('tunnel.py, the relay', literal(ref, 'scripts/tunnel.py', r"^RELAY_URL = '([^']+)'"), now['relay_url'])
+    same('review_desk.py, the relay of the desk', literal(ref, 'scripts/review_desk.py', r"'broker': '([^']+)'"), now['relay_url'])
+    same('appstore.py, the health of the review desk', literal(ref, 'scripts/appstore.py', r"^REVIEW_HEALTH = '([^']+)'"), now['review_health_url'])
+    same('testflight.py, the app of App Store Connect', literal(ref, 'scripts/testflight.py', r"^APP_ID = '([^']+)'"), now['app_store_id'])
+    same('appstore.py, the public TestFlight group', literal(ref, 'scripts/appstore.py', r"^PUBLIC_GROUP = '([^']+)'"), now['testflight_group'])
+    same('TeamLog.swift, the host of an invite link', literal(ref, 'tunnel/TeamLog.swift', r'static let webHost = "([^"]+)"'), now['links_host'])
+    same('TeamLog.swift, the start of an invite link', literal(ref, 'tunnel/TeamLog.swift', r'static let webPrefix = "([^"]+)"'),
+         f'https://{now["links_host"]}/i/')
+    # The source package of an install, and what the scripts and the service of that install read from it. Each runs
+    # as its own process in a scratch folder with a scratch HOME, as on a Mac: no variable names the company file.
+    files = mac_app.source_files()
+    same('the source package, its company file', json.loads(files['company.json']), company)
+    same('the source package, TeamLog.swift names the host of the company',
+         re.findall(r'static let webHost = "([^"]+)"', files['tunnel/TeamLog.swift'].decode()), [now['links_host']])
+    install, home = scratch / 'install', scratch / 'home'
+    for name in ('company.json', 'company.example.json', 'company.schema.json', 'scripts/host.py', 'scripts/company.py',
+                 'backend/coconut/company.py'):
+        (install / name).parent.mkdir(parents=True, exist_ok=True)
+        (install / name).write_bytes(files[name])
+    (install / 'backend/coconut/__init__.py').write_text('')
+    home.mkdir()
+    environment = {'HOME': str(home), 'PATH': os.environ['PATH']}
+    seen = json.loads(subprocess.run(
+        [sys.executable, '-c', 'import host, json; print(json.dumps([host.LOGIN_ITEM_LABEL, host.TUNNEL_LABEL, '
+         'host.deployment()["relay"], host.deployment()["example"]]))'],
+        cwd=install / 'scripts', env=environment, check=True, capture_output=True, text=True).stdout)
+    same('an install, what its host.py reads', seen, [now['service_label'], now['tunnel_label'], now['relay_url'], False])
+    seen = json.loads(subprocess.run(
+        [sys.executable, '-c', 'from coconut import company; import json; '
+         'print(json.dumps([company.relay_url("."), company.pages_domain(), company.made_up()]))'],
+        cwd=install / 'backend', env=environment, check=True, capture_output=True, text=True).stdout)
+    same('an install, the relay of a new company and of the notifications',
+         [literal(ref, 'backend/coconut/push_relay.py', r"^RELAY_URL = '([^']+)'"),
+          literal(ref, 'backend/coconut/public_pages.py', r"^DOMAIN = '([^']+)'"), False], seen)
+
+
+def served(ref: str, company: dict, source: Path, scratch: Path) -> None:
+    """What the Workers serve and what goes to App Store Connect: the install script, the site, the listing."""
+    import appstore
+    import company_site as sites
+    now = companies.values(company)
+    before, after = old(ref, 'updates/install.sh').decode(), companies.render_file('updates/install.sh', company)
+    same('install.sh as served, its feed, bundle id and team', shell_values(before), shell_values(after))
+    removed = [line for line in before.splitlines() if line not in after.splitlines()]
+    # The lines that differ are text: the usage line, the line of the feed, and two lines that named the signer.
+    same('install.sh as served, the count of lines of the commit that changed', len(removed), 4)
+    same('install.sh as served, each changed line named the feed or the signer',
+         [line for line in removed if not re.search(r'curl -fsSL|^FEED_URL=|signed by', line)], [])
+    same('the listing of the App Store', json.loads(old(ref, 'app-store/listing.json')), appstore.listing_text(company))
+    config = sites.build(scratch / 'site', company)
+    for name in ('index.html', 'privacy.html'):
+        same(f'site/{name} (bytes)', old(ref, f'site/{name}'), (config.parent / name).read_bytes())
+    same('site/_redirects, with the new line of /install',
+         old(ref, 'site/_redirects').decode() + f'/install {now["install_url"]} 302\n', (config.parent / '_redirects').read_text())
+    same('site/wrangler.toml, parsed', tomllib.loads(old(ref, 'site/wrangler.toml').decode()), tomllib.loads(config.read_text()))
+    firebase = source.parent / 'google-services.json'
+    if not firebase.is_file():
+        raise Different(f'{firebase} is missing: the Android Firebase file of the deployment, which the commit had as '
+                        f'exact/google-services.json (git show {ref}:exact/google-services.json > {firebase}).')
+    same('the Android Firebase file that a build reads (bytes)', old(ref, 'exact/google-services.json'),
+         companies.firebase_file(company, ['android'], source))
+
+
+def rest(ref: str, company: dict, source: Path, scratch: Path) -> None:
+    mac(ref, company)
+    service(ref, company, source, scratch)
+    served(ref, company, source, scratch)
+
+
 def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('--against', required=True, help='the commit whose files held the values of the deployment')
@@ -187,11 +324,17 @@ def main(arguments: list[str]) -> int:
     try:
         company, source = companies.load(release=True), companies.source().resolve()
         with tempfile.TemporaryDirectory() as scratch:
-            app_json(options.against, company, source, Path(scratch))
-            app_ts(options.against, company)
-            variables = workers(options.against, company)
-            pages(options.against, company, variables, Path(scratch))
-            workflows(options.against, company)
+            # A commit with the loader is past the first step: its files of the tools hold the example company
+            # already, and what is left to compare is Coconut.app, the service, the installer and the site.
+            if subprocess.run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{options.against}:scripts/company.py'],
+                              capture_output=True).returncode == 0:
+                rest(options.against, company, source, Path(scratch))
+            else:
+                app_json(options.against, company, source, Path(scratch))
+                app_ts(options.against, company)
+                variables = workers(options.against, company)
+                pages(options.against, company, variables, Path(scratch))
+                workflows(options.against, company)
     except (Different, companies.CompanyError) as error:
         print(f'DIFFERENT  {error}', file=sys.stderr)
         return 1

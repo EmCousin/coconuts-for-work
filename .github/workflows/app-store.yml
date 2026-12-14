@@ -56,6 +56,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The app in App Store Connect and the review page of the listing are the ones of the company.
+      - uses: ./.github/actions/company
+        with:
+          json: ${{ vars.COCONUTS_COMPANY_JSON }}
       - name: Write the App Store Connect API key
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

@@ -5,11 +5,11 @@ client to Exact, Exact Build and AppDrop. The former Swift app (`ios/` and `mac/
 in `backend/` is unchanged.
 
 - Exact: github.com/expo/exact at `88fa1f1818895e776f6268caa9503b89ddf2e97b` (2026-11-25). Build with that value as `exact`.
-- Name Coconuts. The iPhone app on TestFlight has the bundle id `com.gumroad.coconut`, the id of the Swift iPhone app,
+- Name Coconuts. The iPhone app on TestFlight has the bundle id `com.acme.coconuts`, the id of the Swift iPhone app,
   so it replaces that app for testers. `exact-testflight.yml` gives it that id through `scripts/exact-own-id.sh`. The
-  Mac build, a cable build and AppDrop use `com.gumroad.coconut.exact`, the id in `app.json`. Never
-  `com.gumroad.coconut.mac`, the id of the Swift Mac app. Phase 6 below still plans the Exact Mac app as
-  `com.gumroad.coconut.mac`. That conflicts with this rule and is not settled.
+  Mac build, a cable build and AppDrop use `com.acme.coconuts.exact`, the id in `app.json`. Never
+  `com.acme.coconuts.mac`, the id of the Swift Mac app. Phase 6 below still plans the Exact Mac app as
+  `com.acme.coconuts.mac`. That conflicts with this rule and is not settled.
 - Data: the Mac's Coconuts once the phone is paired, read through the relay with the tunnel of the Mac (see Live data).
   Before a pairing the app shows only the pairing screen. The tests read `exact/preview.json`, a copy of the preview fixture of the former Swift app,
   and the company Acme of its preview (`exact/team-preview.json`): see "The fixture of the tests".
@@ -347,7 +347,7 @@ pinned Exact gives the extension the app's Keychain group only when the app has 
 Activity. The app has neither (below), so the patch `.github/exact-patches/notification-service-keychain-group.patch`
 gives the extension the app's application identifier, `<prefix>.<bundle id>`, as its Keychain group. The app keeps
 its items in that group, because it is the app's default group. A build with no team prefix gets no group from the
-patch. The App Store profile of `com.gumroad.coconut.notifications` must allow Keychain Sharing (`<prefix>.*`), or
+patch. The App Store profile of `com.acme.coconuts.notifications` must allow Keychain Sharing (`<prefix>.*`), or
 Exact refuses the build. Each time the app gains or loses the App Group, its files and kept states change place, and
 the pinned Exact moves nothing: the cache of the Mac's state (`coconut.db`) and the kept states (`mainPick`,
 `arrangementJson`) start empty or as an older binary left them, and the Mac fills the cache again.
@@ -1428,8 +1428,10 @@ Native libraries can contain absolute paths to the sources and generated JavaScr
 directories without private names for the app, the SDK and `CARGO_HOME`, then inspect the APK before sharing.
 The default APK is for arm64. The Gradle lock and verification files pin the native libraries.
 `google-services.json` is the Android Firebase client configuration. It gives the app no server credentials.
-It names the package of one deployment, so the build runs through `scripts/exact-own-id.sh`, which gives `app.json`
-the id of the company (`bundle_ids.exact`, [company.md](company.md)).
+It names the package and the Firebase project of one company, so the committed file is a stand-in of the example
+company with no project behind it. A company keeps its own `google-services.json` next to its company file, and
+`scripts/exact-own-id.sh` puts it in place for the build, with the id of the company in `app.json`
+(`bundle_ids.exact`, [company.md](company.md)). An Android build of a company without that file fails with one line.
 Android uses the registration token from `@exact/push`. Settings can also request a subscription on a phone
 that already grants permission. A Mac that supports Android advertises `fcm` in `GET /v1/push/config`. The phone
 uses the relay's project number to request a Standard Play Integrity proof. The proof covers the challenge,
@@ -1466,10 +1468,10 @@ existing deployment, your company file needs the `relay.url` of that deployment:
 What follows the id, and what does not:
 
 - Exact derives the App Group, the data folders and the update store from the id. Your build is a second app on the
-  phone, with its own data, so pair it again. Over-the-air updates of the TestFlight app (`com.gumroad.coconut`) do not
+  phone, with its own data, so pair it again. Over-the-air updates of the TestFlight app (`com.acme.coconuts`) do not
   reach it.
 - The relay refuses the build: its App Attest names your team and id, and `relay/wrangler.toml` admits only
-  `com.gumroad.coconut` and `com.gumroad.coconut.exact` of team `APPLE_TEAM_ID`. The app then registers its token with
+  `com.acme.coconuts` and `com.acme.coconuts.exact` of team `APPLE_TEAM_ID`. The app then registers its token with
   the Mac with no relay route (`relayOrDirect` in `exact/push.ts`).
 - A Mac sends nothing to a token without a route. Since 2026-12-05 a Mac has no path to Apple of its own (no APNs key,
   no `apns-provider`). A cable build has a development token and no route, so no notification reaches it. The Mac
@@ -1492,10 +1494,10 @@ its receipt. Native code and a new grant need a new build. The workflow keeps a 
 
 `share_target` in `exact/app.json` lists Coconuts in the iOS share sheet. Text, links, pictures, videos, audio, PDFs, text
 files, zip, JSON and CSV from any app land at the route `/share`. The share extension (`PlugIns/ExactShare.appex`, id
-`com.gumroad.coconut.share`) links no Exact runtime: it writes the share into an inbox in the App Group and the app claims
+`com.acme.coconuts.share`) links no Exact runtime: it writes the share into an inbox in the App Group and the app claims
 it. The route shows the words to edit, the files, and a picker when the company has more than one agent; Send starts a new
-chat with the files, as the Send of the bar does. The extension needs the App ID `com.gumroad.coconut.share` with the App
-Group `group.com.gumroad.coconut`, a profile for it (`EXACT_IOS_SHARE_PROFILE`), and a new TestFlight binary (a new
+chat with the files, as the Send of the bar does. The extension needs the App ID `com.acme.coconuts.share` with the App
+Group `group.com.acme.coconuts`, a profile for it (`EXACT_IOS_SHARE_PROFILE`), and a new TestFlight binary (a new
 extension cannot ship as an update). The app gets the App Group only for the inbox: the pinned Exact writes the group
 to the app as `ExactShareGroup` (`host/apple/extensions.mjs`, `shareInfo`), and only `ExactAppGroup`, which a widget or
 a Live Activity gives, moves the app's stores into the group (`WidgetContainer.swift`). So the share sheet moves no
@@ -1508,14 +1510,14 @@ the sheet with these three, and a share that starts the app cold with the tab ba
 ### TestFlight for the Exact app
 
 The workflow `Exact TestFlight` (`.github/workflows/exact-testflight.yml`) builds the iPhone app under
-`com.gumroad.coconut` and uploads it to the App Store Connect record of the Swift iPhone app (app 6810507745). It has
+`com.acme.coconuts` and uploads it to the App Store Connect record of the Swift iPhone app (`app_store.app_id` of the company file). It has
 not run yet.
 
-- The ids. The app is `com.gumroad.coconut`. Exact derives the others from it: the notification service
-  `com.gumroad.coconut.notifications`, the widgets `com.gumroad.coconut.widgets` and the App Group
-  `group.com.gumroad.coconut`. While the app has no widget, the build uses neither the widgets id nor the App Group,
+- The ids. The app is `com.acme.coconuts`. Exact derives the others from it: the notification service
+  `com.acme.coconuts.notifications`, the widgets `com.acme.coconuts.widgets` and the App Group
+  `group.com.acme.coconuts`. While the app has no widget, the build uses neither the widgets id nor the App Group,
   and Exact ignores the widgets profile. `app.json` keeps the id of the example company, and `scripts/exact-own-id.sh` puts
-  the id of the company in its place for the build only (`COCONUT_EXACT_VARIANT=phone`). The Mac build has `com.gumroad.coconut.exact`.
+  the id of the company in its place for the build only (`COCONUT_EXACT_VARIANT=phone`). The Mac build has `com.acme.coconuts.exact`.
 - For testers. TestFlight updates the Swift app to the Exact app. Each tester pairs again: the Exact app keeps its
   pairing in its own store, not in the Keychain items of the Swift app. The Swift widgets and the share extension go
   away, because the Exact app has neither.
@@ -1533,7 +1535,7 @@ not run yet.
   cryptography. A yearly self-classification report to the U.S. government is a separate duty of the team.
 - The binary starts its own update stream (`EXACT_UPDATE_GENESIS=1`). The artifact `coconut-exact-testflight-receipt`
   keeps its receipt. `push` of `exact-updates.yml` builds with the same id and reads the newest such receipt, so the
-  first push after a TestFlight build starts that binary's stream. AppDrop binaries of `com.gumroad.coconut.exact` are
+  first push after a TestFlight build starts that binary's stream. AppDrop binaries of `com.acme.coconuts.exact` are
   on other streams, and `push` no longer reaches them.
 - A limit of the updates: a new TestFlight binary starts at sequence zero, also when its stream already has a head
   from an earlier `push` (code that changes no native part keeps the compatibility id). The binary can then take that
@@ -1545,11 +1547,11 @@ not run yet.
 Before the first run, a person with the Admin role does these steps once. "Code" means that the code shows the need.
 "Assumption" means that I did not check it.
 
-1. Developer account: the App IDs of team `66LJACJ2U7`. `com.gumroad.coconut` exists (the Swift app) and needs Push
-   Notifications, App Attest and the App Group `group.com.gumroad.coconut`. Code: the grants `device.push` and
-   `device.attestation` in `exact/app.ts`, and "Build for your own phone". `com.gumroad.coconut.widgets` exists (the
-   Swift widgets) and needs the same App Group. `com.gumroad.coconut.notifications` is new (the Swift notification
-   service is `com.gumroad.coconut.notification-service`) and needs the same App Group.
+1. Developer account: the App IDs of team `A1B2C3D4E5`. `com.acme.coconuts` exists (the Swift app) and needs Push
+   Notifications, App Attest and the App Group `group.com.acme.coconuts`. Code: the grants `device.push` and
+   `device.attestation` in `exact/app.ts`, and "Build for your own phone". `com.acme.coconuts.widgets` exists (the
+   Swift widgets) and needs the same App Group. `com.acme.coconuts.notifications` is new (the Swift notification
+   service is `com.acme.coconuts.notification-service`) and needs the same App Group.
 2. Developer account: make an Apple Distribution certificate, and export it with its private key as a `.p12`. Code:
    Exact signs with an identity in a keychain. Assumption: the cloud-managed certificate of `testflight.yml` cannot be
    exported.
@@ -1557,7 +1559,7 @@ Before the first run, a person with the Admin role does these steps once. "Code"
    Store", "Coconut Exact Notifications App Store" and "Coconut Exact Widgets App Store". Make a profile again after a
    change of the capabilities of its App ID. Code: Exact refuses an app profile without `aps-environment` or App
    Attest, and finds the profiles of the extensions in `EXACT_PROFILE_DIR`.
-4. App Store Connect: nothing. The record 6810507745 of `com.gumroad.coconut` exists. Code: `altool` uploads to the
+4. App Store Connect: nothing. The record of `com.acme.coconuts` exists (`app_store.app_id`). Code: `altool` uploads to the
    record of the bundle id.
 5. App Store Connect: an internal TestFlight group with automatic distribution gets the build. Assumption: the group
    of the Swift app does this.
@@ -1566,8 +1568,8 @@ Before the first run, a person with the Admin role does these steps once. "Code"
    Store", `EXACT_IOS_NOTIFICATIONS_PROFILE` holds "Coconut Exact Notifications App Store", and
    `EXACT_IOS_WIDGETS_PROFILE` holds "Coconut Exact Widgets App Store". The job uses the existing `ASC_KEY_ID`,
    `ASC_ISSUER_ID` and `ASC_KEY_P8`.
-7. Relay: nothing. `APP_BUNDLE_IDS` in `relay/wrangler.toml` admits `com.gumroad.coconut`, and the app sends the id of
-   the installed binary (`pushSubscription().apple.appId`). The relay already sends to the topic `com.gumroad.coconut`
+7. Relay: nothing. `APP_BUNDLE_IDS` in `relay/wrangler.toml` admits `com.acme.coconuts`, and the app sends the id of
+   the installed binary (`pushSubscription().apple.appId`). The relay already sends to the topic `com.acme.coconuts`
    for the Swift app.
 
 What such a build has, and what to expect on a phone:
@@ -1797,7 +1799,7 @@ sooner once its parts are ready, and the Mac keeps December 31.
 | Nov 26–30 | Exact from the pin of Nov 17 to main, then a new binary from CI on the phones |
 | Dec 1–6 | The rest of phase 2: editing, holding, `BotMentions`, `LiveView` and the chat's part of Not ported; the four tabs of phase 4 |
 | Dec 7–12 | Phase 3, the rest of phase 4, and the widgets, the share extension and the notification service of the iPhone |
-| Dec 13–16 | Phase 6 for the iPhone: the Exact app under `com.gumroad.coconut` on TestFlight, tried on two phones, then the Swift iPhone app stops shipping |
+| Dec 13–16 | Phase 6 for the iPhone: the Exact app under `com.acme.coconuts` on TestFlight, tried on two phones, then the Swift iPhone app stops shipping |
 | Dec 17–31 | Phase 5, the Mac, then its part of phase 6: the Swift Mac app stops shipping |
 
 The tabs (the owner, 2026-12-01): the Exact app first kept the four tabs of the Swift app, Finance, Product, Support and Chat
@@ -1821,7 +1823,7 @@ switch needs it. The Exact Build sign-in of the shared Mac expires on December 1
 | 3 Company | `TeamChat` (2,093), `TeamChatView` (1,710), `TeamViews`, `Team`, `PeopleView` | A second family of chats and a notice board, over the same list |
 | 4 Business and library | The tabs Finance, Product and Support (`BusinessHomeView`, `BusinessWorkspaceView`, `HomeLaunchView(part: .product)`), `BusinessDashboard` and the other Business files, `Library`, `DocumentPage`, `UsageViews`, `DecisionInboxView`, `AgentProject`, `Bento`, `ChatDeckView`, `SupportDeck` (the rows of Support's open chats and their deck) | Routes and tabs (`select(nav, name)`); Markdown for pages; charts as `svg`. Since 2026-11-30 a page of the Library already renders through the page kit in a web view (see Pages), so Markdown for pages may not be needed |
 | 5 Mac | `CoconutMac` (1,599: the window, the sidebar, ⌘K, the inbox), `CoconutApp` (992: the menu bar, Sparkle), `CoconutKit` (2,166: login items, the install, pairing, the service), `CoconutTool` (428), and `ios/Coconut` as the Mac compiles it | `host.macos` in `app.json`; a layout for a wide window with the sidebar of the Swift app; the native parts below. Exact Build builds iOS only, so the Mac app builds on CI |
-| 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.gumroad.coconut` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.gumroad.coconut.mac` and ships as `mac-release.yml` ships the Swift one |
+| 6 Release | Bundle ids, signing, TestFlight, Sparkle | Name the app `com.acme.coconuts` so it replaces the Swift app; sign the IPA on CI as `testflight.yml` does (Exact has an EAS and a CI recipe); keys and a channel for updates. The Mac app keeps `com.acme.coconuts.mac` and ships as `mac-release.yml` ships the Swift one |
 
 Native parts:
 
@@ -1840,6 +1842,6 @@ Decisions the first builds should settle: whether Exact Build takes `deploy.stor
 notification service and the share extension, and what a build of this app costs in worker time.
 
 Decisions the Mac phase should settle: `app.id` names the Apple bundle on both hosts, while the Mac's defaults, Keychain
-items and login items are under `com.gumroad.coconut.mac`, so the Mac build needs a variant with `idSuffix` `.mac` or
+items and login items are under `com.acme.coconuts.mac`, so the Mac build needs a variant with `idSuffix` `.mac` or
 its own manifest; whether `host.macos.resources` can place the plists where `SMAppService` reads them
 (`Contents/Library/LaunchAgents`); and how the Exact Mac app is signed and notarized for Sparkle.

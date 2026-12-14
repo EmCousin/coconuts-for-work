@@ -204,8 +204,14 @@ class Phone:
 class Scratch:
     """A scratch service with the phones on and no runner, in a new temporary folder."""
 
-    def __init__(self):
+    # In a company file of a test: the address of the stand-in relay of this service, which it has only once it runs.
+    STAND_IN = 'the stand-in relay'
+
+    def __init__(self, company: dict | None = None):
         self.base = safe_folder(tempfile.mkdtemp(prefix='coconuts-e2e-'))
+        # The company file of the deployment of this service (docs/company.md). Without one, the service is the
+        # example company of a clone.
+        self.deployment = company
         # The layout of an install, so that the command finds the data: <install>/.runtime/host.
         self.install = self.base / 'install'
         self.data = safe_folder(self.install / '.runtime/host')
@@ -216,8 +222,12 @@ class Scratch:
         self.printed: list[str] = []
         self.phones = 0
 
+    def relay_first(self) -> None:
+        """Start the stand-in relay before the service, for a test that writes its address into the data folder."""
+        self.relay = Relay()
+
     def start(self) -> 'Scratch':
-        self.data.mkdir(parents=True, mode=0o700)
+        self.data.mkdir(parents=True, mode=0o700, exist_ok=True)
         self.home.mkdir()
         # The command asks only whether this file is there (Install.isInstalled). No test runs it: a command that
         # starts Python from the install (member, agent connect-chat) is not part of these tests.
@@ -234,12 +244,20 @@ class Scratch:
         else:
             helper.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(STAND_IN_HELPER))}\n')
         helper.chmod(0o700)
-        self.relay = Relay()
+        self.relay = self.relay or Relay()
         self.environment = {
             'HOME': str(self.home), 'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'PYTHONUNBUFFERED': '1',
             'PYTHONDONTWRITEBYTECODE': '1', 'COCONUT_TEAM_HELPER': str(helper), 'COCONUT_INSTALL_DIR': str(self.install),
             'COCONUT_AGENTS_HOME': str(self.home / 'agents'), 'TMPDIR': str(self.base), 'LC_ALL': 'C',
         }
+        if self.deployment is not None:
+            if self.deployment['relay']['url'] == self.STAND_IN:
+                self.deployment = dict(self.deployment, relay=dict(self.deployment['relay'], url=self.relay.url))
+            (self.base / 'company.json').write_text(json.dumps(self.deployment))
+            self.environment['COCONUTS_COMPANY'] = str(self.base / 'company.json')
+        else:
+            # Named, so that a company.json in the checkout of a developer is not the company of a test.
+            self.environment['COCONUTS_COMPANY'] = str(ROOT / 'company.example.json')
         # A test run that ends without the teardown of its class still stops the service.
         atexit.register(self.stop)
         # Another process can take a spare port between the look for it and the start of the service. The service

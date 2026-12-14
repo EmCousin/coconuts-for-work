@@ -8,13 +8,17 @@ The bundle:
   Contents/Helpers/tunnel-sidecar             the relay sidecar (scripts/tunnel-sidecar.swift)
   Contents/Helpers/team-helper                the helper of the team log (scripts/team-helper.swift)
   Contents/Frameworks/Sparkle.framework       the updater, which reads FEED_URL
-  Contents/Library/LaunchAgents/*.plist       the login items (mac/LaunchAgents)
+  Contents/Library/LaunchAgents/*.plist       the login item of the service (login_item())
   Contents/Resources/coconut-source.tar.gz    the source package (package()), which `coconuts update` installs
   Contents/Resources/package.json             its package ID
   Contents/Resources/deploy.py                the scripts/deploy.py that installs it
   Contents/Resources/Coconut.icns             the app icon, made from mac/icon.png (scripts/mac-icon.swift)
 
 Each binary is universal (arm64 and x86_64). Without --identity, the bundle has an ad-hoc signature.
+
+The bundle belongs to one company (docs/company.md): its id, its login item, its update feed and key, its relay, and
+the company file in its source package all come from the company file. A clone without one builds the example
+company, which only runs as a preview (`Coconut.app --preview <folder>`) and takes no signing identity.
 
 A release signs the bundle with the Developer ID Application certificate, notarizes it with `notarytool` and an App
 Store Connect API key, staples the ticket, and makes the zip archive that Sparkle downloads:
@@ -40,21 +44,27 @@ import tarfile
 import tempfile
 import time
 
+import company as companies
 from team import SOURCES as TEAM_HELPER_SOURCES
 from tunnel import SOURCES as SIDECAR_SOURCES
 
 ROOT = Path(__file__).resolve().parents[1]
 MAC = ROOT / 'mac'
-BUNDLE_ID = 'com.gumroad.coconut.mac'
+try:
+    # A build of the app needs the keys of a publisher, not only the relay of a server.
+    COMPANY = companies.load(publisher=True)
+except companies.CompanyError as error:
+    raise SystemExit(f'company: {error}') from None
+VALUES = companies.values(COMPANY)
+BUNDLE_ID = VALUES['mac_id']
 MINIMUM_SYSTEM = '15.0'
 ARCHITECTURES = ('arm64', 'x86_64')
 # The update feed serves each archive as a Workers Static Asset, and Cloudflare accepts at most 25 MiB per file.
 ARCHIVE_LIMIT = 25 * 1024 * 1024
-# The Sparkle feed: the Worker coconut-updates (updates/) serves the appcast and the archives next to it. This is the only
-# place that names it.
-FEED_URL = 'https://coconut-updates.gumroad.workers.dev/mac/appcast.xml'
+# The Sparkle feed: the Worker of the updates (updates/) serves the appcast and the archives next to it.
+FEED_URL = VALUES['feed_url']
 # The public half of the EdDSA key in the secret SPARKLE_ED_PRIVATE_KEY. Sparkle installs only archives that it signed.
-ED_PUBLIC_KEY = 'bsZLk/GXxQHmjyBDgQ/RY31DmKYvGBLPmJhzOFCkAWE='
+ED_PUBLIC_KEY = VALUES['sparkle_public_key']
 # The source of the app icon. scripts/app-icon.py draws it.
 ICON_SOURCE = MAC / 'icon.png'
 # SwiftPM keeps its build and the downloaded packages here. The release takes sign_update from
@@ -107,8 +117,28 @@ def info_plist(version: str, build: str) -> dict:
         'SUAllowsAutomaticUpdates': True,
         'SUScheduledCheckInterval': 3600,
         # The relay that keeps a pairing code until the Mac answers it (PairingCode.swift).
-        'CoconutPushRelayURL': 'https://coconut-push.gumroad.workers.dev',
+        'CoconutPushRelayURL': VALUES['relay_url'],
+        # The start of the launchd labels of this company (mac/Sources/CoconutKit/Company.swift). The app and its tool
+        # read it here, and the id of the bundle is their preference domain.
+        'CoconutLabelPrefix': VALUES['label_prefix'],
+        # Where the setup window sends a person for the iPhone app.
+        'CoconutPhoneAppURL': VALUES['iphone_url'],
     }
+
+
+def login_item() -> tuple[str, bytes]:
+    """The launch agent of the service, which the app registers with SMAppService: its file name and its content."""
+    label = VALUES['service_label']
+    return f'{label}.plist', plistlib.dumps({
+        'Label': label,
+        'BundleProgram': 'Contents/Helpers/coconut',
+        'ProgramArguments': ['coconut', 'service'],
+        'AssociatedBundleIdentifiers': [BUNDLE_ID],
+        'RunAtLoad': True,
+        'KeepAlive': True,
+        'ThrottleInterval': 5,
+        'ProcessType': 'Interactive',
+    }, sort_keys=False)
 
 
 def swift_products() -> Path:
@@ -153,10 +183,10 @@ def assemble(output: Path, version: str, build: str) -> Path:
         add_sparkle(built / 'Sparkle.framework', contents / 'Frameworks/Sparkle.framework')
         compile_helper(SIDECAR_SOURCES, contents / 'Helpers/tunnel-sidecar', scratch)
         # The service of a Mac without the Command Line Tools uses this helper (backend/coconut/team_helper.py).
-        compile_helper(TEAM_HELPER_SOURCES, contents / 'Helpers/team-helper', scratch)
+        compile_helper(companies.sources(TEAM_HELPER_SOURCES, scratch, COMPANY), contents / 'Helpers/team-helper', scratch)
         make_icon(contents / 'Resources/Coconut.icns', scratch)
-    for agent in sorted((MAC / 'LaunchAgents').glob('*.plist')):
-        shutil.copy2(agent, contents / 'Library/LaunchAgents' / agent.name)
+    name, agent = login_item()
+    (contents / 'Library/LaunchAgents' / name).write_bytes(agent)
     bundle_source(contents / 'Resources')
     with (contents / 'Info.plist').open('wb') as handle:
         plistlib.dump(info_plist(version, build), handle)
@@ -200,6 +230,8 @@ def source_files() -> dict[str, bytes]:
     # The guides are .md files. A guide can name one .html template that the agent reads (a dashboard page). Nothing serves it.
     candidates += [path for path in (ROOT / 'skills').rglob('*') if path.suffix in ('.md', '.html')]
     candidates.append(ROOT / 'exact/starter-layout.json')
+    # The loader of the company file (scripts/company.py) reads these two.
+    candidates += [ROOT / 'company.example.json', ROOT / 'company.schema.json']
     files = {}
     for path in sorted(candidates):
         relative = path.relative_to(ROOT)
@@ -210,6 +242,15 @@ def source_files() -> dict[str, bytes]:
         if not path.is_file():
             raise SystemExit('A required source file is missing.')
         files[relative.as_posix()] = path.read_bytes()
+    # The company of this build: the service and the scripts of the install read it (backend/coconut/company.py), and
+    # scripts/deploy.py refuses a package of the example company outside of a preview.
+    files['company.json'] = (json.dumps(COMPANY, indent=2) + '\n').encode()
+    for name in files:
+        # A guide names the hosts and the ids of the example company. The install gets the ones of its own.
+        if name.endswith('.md') and not name.startswith('vendor/'):
+            files[name] = companies.render_text(files[name].decode('utf-8'), COMPANY).encode('utf-8')
+    for name in companies.PACKAGED:
+        files[name] = companies.render(name, files[name].decode('utf-8'), COMPANY).encode('utf-8')
     return files
 
 
@@ -316,6 +357,11 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=True)
     output = args.output.resolve()
     if args.command == 'build':
+        if args.identity != '-':
+            try:
+                companies.refuse_example(COMPANY, 'A signed Coconut.app')
+            except companies.CompanyError as error:
+                raise SystemExit(str(error)) from None
         app = assemble(output, args.version or version(), args.build or build_number())
         sign(app, args.identity)
         print(app)

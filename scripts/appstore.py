@@ -43,6 +43,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import company as companies  # noqa: E402
 import testflight  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -353,7 +354,7 @@ def editable_version(api: Api) -> dict:
 
 # The review desk of the relay says when the review Mac last asked it for work (relay/src/review.js). App Review gets
 # into the app only through that Mac (docs/review-instance.md).
-REVIEW_HEALTH = 'https://coconut-push.gumroad.workers.dev/v1/review/health'
+REVIEW_HEALTH = companies.values(companies.load())['review_health_url']
 # The variables with the sign-in information of the review: the user name, and the password of the review page.
 DEMO_NAME, DEMO_PASSWORD = 'APP_REVIEW_DEMO_NAME', 'APP_REVIEW_DEMO_PASSWORD'
 
@@ -458,9 +459,9 @@ def submit(api: Api, number: int | None, wait: bool = False) -> None:
           f"{attributes.get('submittedDate')}. Apple releases it after approval.")
 
 
-# The external TestFlight group "Public". Anyone can join it through https://testflight.apple.com/join/BftxmcBQ, and
+# The external TestFlight group "Public". Anyone can join it through its public link (`site.iphone_url` of the company file), and
 # its testers get each build of the group that TestFlight App Review approved.
-PUBLIC_GROUP = '5415faea-f406-477b-be44-5b3d068355a8'
+PUBLIC_GROUP = companies.values(companies.load()).get('testflight_group', '')
 # Apple processes an upload for 5 to 20 minutes before a group or a review takes it.
 PROCESSING_MINUTES = 60
 # Apple takes no new submission while another build of the version waits for TestFlight App Review. It answers 422
@@ -702,6 +703,17 @@ def change(api: Api, what: str, kind: str, item: dict, wanted: dict, secret: boo
     print(f"  {what}: wrote {', '.join(sorted(different))}.")
 
 
+def listing_text(company: dict | None = None) -> dict:
+    """The text of app-store/listing.json for the company. The file names the review page of the example company, and
+    this puts the one of the company in its place (`links.host` of the company file)."""
+    example = companies.values(companies.read(companies.EXAMPLE))['review_url']
+    review = companies.values(companies.load() if company is None else company)['review_url']
+    text = LISTING.read_text()
+    if example not in text:
+        sys.exit(f'{LISTING.name} does not name the review page of the example company, {example}.')
+    return json.loads(text.replace(example, review))
+
+
 def listing(api: Api) -> None:
     """Puts the text of app-store/listing.json into the en-US listing of the version that can still change, and into
     TestFlight. A part that the file does not have stays as it is. Review notes are no personal data: the contact of
@@ -709,7 +721,7 @@ def listing(api: Api) -> None:
 
     The sign-in information of the review comes from the two variables of the environment, never from the file: the
     file and the logs of this repository are public. Without both variables it stays as it is."""
-    text = json.loads(LISTING.read_text())
+    text = listing_text()
     name, password = os.environ.get(DEMO_NAME, '').strip(), os.environ.get(DEMO_PASSWORD, '').strip()
     sign_in = {'demoAccountRequired': True, 'demoAccountName': name, 'demoAccountPassword': password}
     if not (name and password):
@@ -771,6 +783,11 @@ def main() -> None:
         parser.error('rename needs --name.')
     if args.action == 'processed' and args.build is None:
         parser.error('processed needs --build.')
+    try:
+        # The example company has no app in App Store Connect.
+        companies.refuse_example(companies.load(publisher=True), 'App Store Connect')
+    except companies.CompanyError as error:
+        sys.exit(f'company: {error}')
     api = Api(args.key, args.key_id, args.issuer)
     if args.action == 'status':
         status(api)

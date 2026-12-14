@@ -3,7 +3,7 @@
   "agent_home": "~/Coconut Spaces/App Review",
   "install": "~/Coconut",
   "coconut": "/Applications/Coconut.app/Contents/Helpers/coconut",
-  "broker": "https://coconut-push.gumroad.workers.dev",
+  "broker": "https://coconuts-relay.acme.example",
   "pages": "~/Coconut/review/pages",
   "member_prefix": "Reviewer",
   "expire_hours": 48,

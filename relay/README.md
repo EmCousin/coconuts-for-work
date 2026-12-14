@@ -50,7 +50,7 @@ npm test     # the tests of the desk
 
 ## Public pages
 
-`src/published.js` serves a page that a member marked public in the app: `https://<company>.workcoconut.com/<page key>`
+`src/published.js` serves a page that a member marked public in the app: `https://<company>.pages.acme.example/<page key>`
 opens for anyone with the link. It is the second exception to the rules below, and it holds only the HTML of pages that
 a member chose (`backend/coconut/public_pages.py`).
 
@@ -60,9 +60,9 @@ a member chose (`backend/coconut/public_pages.py`).
 - No list, no index at the root of a slug: a page is found by its link only. The answer says `noindex` and sets the
   same content security policy as the file on the Mac (no network load, no outside file).
 - At most 1.5 MB for a page and 100 pages for a slug.
-- `wrangler.toml` routes `*.workcoconut.com/*` to this Worker. The zone and its wildcard DNS record must exist in the
+- `wrangler.toml` routes `*.pages.acme.example/*` to this Worker. The zone and its wildcard DNS record must exist in the
   same Cloudflare account first: a route to a zone the account lacks fails the whole deploy, and with it the push relay.
-  `workcoconut.com` and `www.workcoconut.com` are custom domains of the site Worker and win over the route, so the
+  `pages.acme.example` and `www.pages.acme.example` are custom domains of the site Worker and win over the route, so the
   relay refuses the slug `www`.
 
 ```sh

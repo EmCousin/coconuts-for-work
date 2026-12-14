@@ -24,25 +24,10 @@ WORDS = ('gumroad', 'antiwork', 'gumclaw', 'slavingia', 'sahil')
 
 # Each allowed use: a name, a pattern, why the product needs it, and the files where it may stand (a path, or a folder
 # that ends with a slash). The check removes each match from a line of such a file and then looks for WORDS in what is
-# left. The values of a deployment now come from a company file (scripts/company.py, docs/company.md), so the lists of
-# files only get shorter: a file that reads the company file leaves its list, and no new file joins one.
+# left. No entry is a value of a deployment: each bundle id, host, key and address comes from a company file
+# (scripts/company.py, docs/company.md), and the files hold the example company. What is left names this repository,
+# its owner, its license and the harness. The lists of files only get shorter, and no new file joins one.
 ALLOWED = (
-    ('bundle-id', r'(?:group\.)?com\.gumroad\.coconut[\w.-]*',
-     'The bundle IDs and the App Group of the apps, where a file does not read the company file yet.',
-     ('docs/exact.md', 'docs/install-and-update.md', 'docs/iphone-install.md', 'docs/relay-transport.md',
-      'docs/review-instance.md', 'exact/google-services.json', 'mac/',
-      'scripts/deploy.py', 'scripts/host.py', 'scripts/mac_app.py', 'scripts/tunnel-sidecar.swift', 'scripts/tunnel.py',
-      'updates/install.sh')),
-    ('service-host', r'[\w-]+\.gumroad\.workers\.dev',
-     'The hosts of the relay and of the updates, where a file does not read the company file yet.',
-     ('README.md', 'backend/coconut/push_relay.py', 'docs/install-and-update.md', 'docs/review-instance.md',
-      'mac/README.md', 'review/desk.example.json', 'scripts/appstore.py',
-      'scripts/mac_app.py', 'scripts/review_desk.py', 'scripts/tunnel.py', 'skills/coconut/references/pairing.md',
-      'updates/README.md', 'updates/install.sh')),
-    ('domain', r'(?:[\w-]+\.)*gumroad\.com',
-     'A web address or a mail address of the publisher, where a file does not read the company file yet.',
-     ('app-store/listing.json', 'docs/install-and-update.md', 'docs/review-instance.md', 'docs/team-log.md',
-      'scripts/tests/test_appstore_review.py', 'site/privacy.html', 'tunnel/TeamLog.swift')),
     ('repository', r'antiwork/(?:coconuts-for-work|coconut|exact\w*)(?![\w-])',
      'This repository, under its name of today and its name of before, and the Exact toolchain.',
      ('.github/exact-patches/', '.github/pull_request_template.md', 'docs/review-instance.md', 'site/index.html',
@@ -53,9 +38,9 @@ ALLOWED = (
     ('code-owner', r'@slavingia',
      'The code owner of the direction (.github/CODEOWNERS).',
      ('.github/CODEOWNERS',)),
-    ('publisher', r"Gumroad, Inc\.?|Gumroad's team|signed by Gumroad",
-     'The legal publisher: the license, and the signing team that the installer checks.',
-     ('LICENSE.md', 'docs/iphone-install.md', 'updates/install.sh')),
+    ('publisher', r"Gumroad, Inc\.?",
+     'The legal publisher of the code: the copyright line of the license.',
+     ('LICENSE.md',)),
     ('rule', r'specific to Gumroad or Antiwork',
      'The sentence of CONTRIBUTING.md and AGENTS.md that states this rule.',
      ('AGENTS.md', 'CONTRIBUTING.md')),

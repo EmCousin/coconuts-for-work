@@ -2,9 +2,11 @@ import Foundation
 
 /// The login item of the service of Coconut.app: a launch agent plist in `Contents/Library/LaunchAgents`, which the
 /// app registers with `SMAppService.agent(plistName:)`. It starts `Contents/Helpers/coconut service`.
-public enum Agent: String, CaseIterable, Sendable {
-    case service = "com.gumroad.coconut.service"
+public enum Agent: CaseIterable, Sendable {
+    case service
 
+    /// The launchd label: `<mac.label_prefix>.service` of the company of this bundle (Company.swift).
+    public var rawValue: String { "\(Company.current.labelPrefix).service" }
     public var plistName: String { "\(rawValue).plist" }
 }
 
@@ -12,7 +14,7 @@ public enum Agent: String, CaseIterable, Sendable {
 /// exists, it runs Coconuts, and the app does not register its own login items: two copies of the service would share
 /// one database.
 public enum LegacyAgents {
-    public static let labels = ["local.coconut.agent", "com.gumroad.coconut.tunnel"]
+    public static var labels: [String] { ["local.coconut.agent", "\(Company.current.labelPrefix).tunnel"] }
 
     public static func present(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                                fileManager: FileManager = .default) -> [String] {

@@ -46,7 +46,7 @@ enum PhoneStage: Equatable {
 @Observable
 final class SetupModel {
     /// Where a person gets the iPhone app (README.md).
-    static let iPhoneApp = "https://testflight.apple.com/join/BftxmcBQ"
+    static var iPhoneApp: String { Company.current.phoneApp }
     static let pythonPage = URL(string: "https://www.python.org/downloads/macos/")!
 
     var step: SetupStatus.Step = .install

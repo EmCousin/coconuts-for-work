@@ -14,6 +14,8 @@ import threading
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# The example company, also on a Mac with the company file of a deployment (docs/company.md).
+os.environ['COCONUTS_COMPANY'] = str(Path(__file__).resolve().parents[2] / 'company.example.json')
 import appstore  # noqa: E402
 
 PASSWORD = 'four plain review words'
@@ -95,7 +97,7 @@ class ReviewAccessTest(unittest.TestCase):
         text = appstore.LISTING.read_text()
         self.assertEqual(set(json.loads(text)) - set(appstore.LISTING_LIMITS), set())
         self.assertNotIn('demoAccount', text)
-        self.assertIn('https://coconut.gumroad.com/review', json.loads(text)['reviewNotes'])
+        self.assertIn('https://coconuts.acme.example/review', json.loads(text)['reviewNotes'])
         self.assertEqual(json.loads(text)['reviewNotes'], json.loads(text)['testflightReviewNotes'])
         self.assertNotIn('Try the demo', text)
 

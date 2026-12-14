@@ -1,7 +1,10 @@
-# workcoconut.com: the static site of this folder, with no script. Deploy it by hand with Wrangler. The Workers
-# subdomain stays off, because the two custom domains are the site.
-name = "workcoconut"
-account_id = "7c48de80b2886bfac114048cdb29febb"
+# The public site of a deployment: static files, with no script. The Workers subdomain stays off, because the custom
+# domains are the site.
+#
+# The values here are those of the example company (company.example.json). `python3 scripts/company_site.py build` writes
+# the site of your company, with this file in it, and `python3 scripts/company_site.py deploy` deploys that (docs/company.md).
+name = "acme-coconuts-site"
+account_id = "00000000000000000000000000000000"
 compatibility_date = "2026-11-01"
 workers_dev = false
 preview_urls = false

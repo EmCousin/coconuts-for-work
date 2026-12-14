@@ -5,11 +5,12 @@ import Foundation
 /// The default is `~/Coconut`, the folder that the setup command and the docs use. To use another folder, set it in
 /// the preferences of the app, which the app and its login items both read:
 ///
-///     defaults write com.gumroad.coconut.mac InstallDirectory /path/to/folder
+///     defaults write <the id of Coconut.app> InstallDirectory /path/to/folder
 ///
 /// `COCONUT_INSTALL_DIR` overrides it for one command in Terminal. launchd gives the login items no such variable.
 public struct Install: Equatable, Sendable {
-    public static let preferencesDomain = "com.gumroad.coconut.mac"
+    /// The id of the bundle of this company (Company.swift).
+    public static var preferencesDomain: String { Company.current.bundleID }
     public static let preferenceKey = "InstallDirectory"
 
     public let root: URL

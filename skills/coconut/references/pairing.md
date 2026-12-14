@@ -26,7 +26,7 @@ When the person cannot bring you a code, make the link on this Mac instead:
 
 It prints a one-time link (`coconut://pair/…`), the link as a QR code in the terminal, and the path of a PNG of the code, then waits for the phone. Show the PNG in the chat (`MEDIA:` its path) or the link as text: the person pastes it into "Or paste a link from your Mac" on the pairing screen, taps **Scan a code** there and points the camera at the QR code, or points the iOS camera at the code, which opens Coconuts with the link. `--json` prints the link, the PNG path and the expiry without waiting, for a chat or a page. The link works once, for ten minutes, and it needs the phones on, with the same refusal as `coconuts member pair`. Send it only to that member: it is the whole setup of the pairing.
 
-If this Mac has no Coconuts, install it first with `curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash`, in a shell. The script pairs no phone. Its last lines are a note for you: tell the person how to turn automatic updates off, and run the command that it prints.
+If this Mac has no Coconuts, install it first with `curl -fsSL https://coconuts-updates.acme.example/install | bash`, in a shell. The script pairs no phone. Its last lines are a note for you: tell the person how to turn automatic updates off, and run the command that it prints.
 
 ## Who you pair
 

@@ -23,6 +23,50 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA = ROOT / ".runtime/host"
 LABEL = "local.coconut.agent"
+# What this script reads of company.example.json, for a folder without the file (scripts/tests/test_company.py keeps
+# the two the same).
+EXAMPLE_COMPANY = {"label_prefix": "com.acme.coconuts.login", "relay": "https://coconuts-relay.acme.example"}
+
+
+def company_file() -> Path | None:
+    """The company file of this install or checkout (docs/company.md), from the places of scripts/company.py."""
+    named = os.environ.get("COCONUTS_COMPANY")
+    if named:
+        return Path(named).expanduser()
+    home = Path(os.environ.get("HOME") or Path.home())
+    for path in (ROOT / "company.json", home / ".config/coconuts/company.json", ROOT / "company.example.json"):
+        if path.is_file():
+            return path
+    return None
+
+
+def deployment() -> dict:
+    """The launchd label prefix and the relay of the company of this install, and whether it is the example company.
+
+    This script reads the file itself and imports nothing: an update runs the host.py of the new package while the
+    folder still holds the scripts of the earlier one (scripts/deploy.py, Operations.helper). A file that is missing
+    or wrong gives the example company, whose labels and relay belong to no install.
+    """
+    try:
+        company = json.loads(company_file().read_text(encoding="utf-8"))
+        # The file of a server only has no `mac`: its labels are then the ones of the example, which no app has.
+        prefix = (company.get("mac") or {}).get("label_prefix", EXAMPLE_COMPANY["label_prefix"])
+        found = {"label_prefix": prefix, "relay": company["relay"]["url"]}
+        if not (all(isinstance(value, str) for value in found.values())
+                and re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", found["label_prefix"])
+                and re.fullmatch(r"https://[a-z0-9.-]+", found["relay"])):
+            raise ValueError
+    except (AttributeError, OSError, ValueError, KeyError, TypeError):
+        found = dict(EXAMPLE_COMPANY)
+    # A host of `.example` is no real host (RFC 2606): the rule of scripts/company.py made_up.
+    return dict(found, example=found["relay"].endswith(".example"))
+
+
+def refuse_example(what: str) -> None:
+    """Stop a step that writes a login service of this Mac when the company is the example."""
+    if deployment()["example"]:
+        raise SystemExit(f"{what} needs the company file of a deployment: this is the example company of "
+                         "company.example.json. Set COCONUTS_COMPANY, or write company.json (docs/company.md).")
 
 
 def port_setting(name: str, default: int) -> int:
@@ -275,8 +319,8 @@ def owned_agent(data_dir: Path | None = None) -> tuple[Path, bool]:
     return path, True
 
 
-# Coconut.app runs the service as this login item (mac/LaunchAgents). Its tool names the label in COCONUT_LOGIN_ITEM.
-LOGIN_ITEM_LABEL = "com.gumroad.coconut.service"
+# Coconut.app runs the service as this login item (scripts/mac_app.py, login_item). Its tool names the label in COCONUT_LOGIN_ITEM.
+LOGIN_ITEM_LABEL = deployment()["label_prefix"] + ".service"
 
 
 def launchd_pid(label: str) -> int | None:
@@ -289,7 +333,7 @@ def launchd_pid(label: str) -> int | None:
 def managed_current_process(data_dir: Path | None = None) -> bool:
     """Return True when launchd runs this process and starts it again after it exits, so a bot can ask for a restart."""
     if os.environ.get('COCONUT_LOGIN_ITEM') == LOGIN_ITEM_LABEL:
-        # The login item keeps KeepAlive on (mac/LaunchAgents). The variable alone proves nothing, so launchd decides.
+        # The login item keeps KeepAlive on (scripts/mac_app.py). The variable alone proves nothing, so launchd decides.
         return launchd_pid(LOGIN_ITEM_LABEL) == os.getpid()
     try:
         path, loaded = owned_agent(data_dir)
@@ -568,7 +612,8 @@ def stop_for_app_update() -> dict:
     return {"mode": "app", "project": str(ROOT), "data_dir": str(DEFAULT_DATA)}
 
 
-TUNNEL_LABEL = "com.gumroad.coconut.tunnel"
+# The LaunchAgent of the tunnel sidecar of an install without the app (scripts/tunnel.py).
+TUNNEL_LABEL = deployment()["label_prefix"] + ".tunnel"
 
 
 def migrate_to_app() -> Path:
@@ -677,6 +722,7 @@ def restart(args: argparse.Namespace) -> None:
 
 
 def install(args: argparse.Namespace) -> None:
+    refuse_example("A login service")
     service_args(args)
     private_directory(args.data_dir)
     command = [sys.executable, str(Path(__file__).resolve()), "serve", "--data-dir", str(args.data_dir),

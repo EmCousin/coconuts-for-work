@@ -1,9 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "The company that builds and hosts one deployment of Coconuts",
-  "description": "Who signs the apps and where its services are. Nothing here is a secret: each value is in a shipped app or in a public address. company.example.json is the example company that a fresh clone builds with. docs/company.md says where the file of a real deployment goes.",
+  "title": "The company of one deployment of Coconuts: its server, and the apps and services of a company that publishes its own",
+  "description": "Two things, apart. A server: the Coconuts service on the Macs of a company reads `relay.url` and `relay.public_pages_domain`, the relay that its phones reach, and its helper is built with `links.host`, the host of its invite links. A company that uses the standard app fills in nothing else, and takes these two values from the publisher of that app. A publisher: a company that builds its own apps (a fork) and hosts their services fills in each key of `x-publisher` too: who signs, the ids of the apps, the feed of the updates, the Workers. A new key is a new key at the top: an earlier commit accepts a file with a top key that it does not know, and no new key inside an object that it knows. Nothing here is a secret: each value is in a shipped app or in a public address. company.example.json is the example company that a fresh clone builds with. docs/company.md says where the file of a real deployment goes.",
   "type": "object",
-  "required": ["publisher", "apple_team_id", "bundle_ids", "cloudflare_account_id", "relay", "links", "updates", "exact_updates"],
+  "required": ["relay"],
+  "x-publisher": ["publisher", "apple_team_id", "bundle_ids", "cloudflare_account_id", "relay.worker", "links.host", "links.zone", "links.worker", "updates", "exact_updates", "mac", "app_store", "site"],
   "properties": {
     "$schema": { "type": "string" },
     "publisher": {
@@ -35,19 +36,19 @@
     "relay": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["url", "worker", "public_pages_domain"],
+      "required": ["url", "public_pages_domain"],
       "properties": {
-        "url": { "type": "string", "pattern": "^https://[a-z0-9.-]+$", "description": "The address of the relay (relay/), without a slash at the end." },
-        "worker": { "type": "string", "pattern": "^[a-z0-9-]{1,63}$", "description": "The name of its Worker." },
-        "public_pages_domain": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "The zone of the public pages: <company>.<domain>/<page key>." }
+        "url": { "type": "string", "pattern": "^https://[a-z0-9.-]+$", "description": "Server. The address of the relay (relay/), without a slash at the end: where this Mac makes a new company, registers the route of its phones and sends notifications. The app of a phone reaches one relay only, the one of its publisher." },
+        "worker": { "type": "string", "pattern": "^[a-z0-9-]{1,63}$", "description": "Publisher. The name of its Worker." },
+        "public_pages_domain": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "Server. The zone of the public pages, which the relay serves: <company>.<domain>/<page key>." }
       }
     },
     "links": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["host", "zone", "worker"],
+      "required": ["host"],
       "properties": {
-        "host": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "The host of the invite links (links/) and of the associated domains of the apps." },
+        "host": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "Server and publisher. The host of the invite links (links/) and of the associated domains of the apps. A server names the host of the publisher of its app, so the web form of its invite links opens that app." },
         "zone": { "type": "string", "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "The Cloudflare zone of that host." },
         "worker": { "type": "string", "pattern": "^[a-z0-9-]{1,63}$", "description": "The name of its Worker." }
       }
@@ -67,6 +68,37 @@
       "required": ["public_key"],
       "properties": {
         "public_key": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$", "description": "The public half of the Ed25519 key that signs the over-the-air updates of the Exact app (deploy.signing.keys.coconut of exact/app.json)." }
+      }
+    },
+    "mac": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label_prefix", "sparkle_public_key"],
+      "description": "Coconut.app of mac/ and its login items.",
+      "properties": {
+        "label_prefix": { "type": "string", "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", "description": "The start of each launchd label of a Mac: <prefix>.service is the login item of the service, <prefix>.relay the one of the sidecar, <prefix>.tunnel the LaunchAgent of an install without the app. A change leaves the login item of each installed Mac behind." },
+        "sparkle_public_key": { "type": "string", "pattern": "^[A-Za-z0-9+/]{43}=$", "description": "The public half of the EdDSA key that signs each archive of the update feed (SUPublicEDKey of Coconut.app). An installed app takes only an update that this key signed." }
+      }
+    },
+    "app_store": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["app_id", "public_testflight_group"],
+      "properties": {
+        "app_id": { "type": "string", "pattern": "^[0-9]{6,12}$", "description": "The id of the iPhone app in App Store Connect." },
+        "public_testflight_group": { "type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "description": "The id of the external TestFlight group that anyone can join through the public link." }
+      }
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "worker", "support_email", "iphone_url"],
+      "description": "The public site of the deployment (site/).",
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://[a-z0-9.-]+$", "description": "The address of the site, without a slash at the end." },
+        "worker": { "type": "string", "pattern": "^[a-z0-9-]{1,63}$", "description": "The name of its Worker." },
+        "support_email": { "type": "string", "pattern": "^[A-Za-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)+$", "description": "Where a person writes about privacy or the deletion of data. The privacy page names it." },
+        "iphone_url": { "type": "string", "pattern": "^https://[A-Za-z0-9./_?=&%-]+$", "description": "Where /iphone of the site sends a person for the iPhone app: its page in the App Store or in TestFlight." }
       }
     }
   }

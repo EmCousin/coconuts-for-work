@@ -18,7 +18,7 @@ The owner decided this on 2026-12-10:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| The page | `links/src/worker.js`, `https://coconut.gumroad.com/review` | Asks for the password. Shows the link as a button "Open Coconuts" and as text. |
+| The page | `links/src/worker.js`, `https://coconuts.acme.example/review` | Asks for the password. Shows the link as a button "Open Coconuts" and as text. |
 | The desk of the relay | `relay/src/review.js`, routes `/v1/review/*` | Checks the password. Holds the request until the review Mac answers. Keeps the limits. |
 | The desk of the Mac | `scripts/review_desk.py` | Asks the relay for requests. Makes each link with `coconuts member invite`. Writes the first messages, removes old members, saves the sample pages. |
 | The agent folder | `review/agent/` | The template of the agent: `config.json`, `SOUL.md`, and `layout.json` of the company, with the tabs Finance, Product and Support. |
@@ -90,6 +90,15 @@ on purpose: the Mac that App Review uses changes only when a person changes it.
 sudo -u $REVIEW_USER -H git clone https://github.com/antiwork/coconuts-for-work.git "$INSTALL"
 ```
 
+A checkout has no company file, so it is the example company and reaches no relay. Give the checkout the company
+file of the deployment before the service starts, and before each `git pull` of a checkout from before the company
+file ([company.md](company.md)):
+
+```sh
+sudo -u $REVIEW_USER -H cp company.json "$INSTALL/company.json"
+sudo -u $REVIEW_USER -H $PYTHON "$INSTALL/scripts/company.py" check    # names the company and the file
+```
+
 `scripts/review_desk.py`, `review/agent` and `review/pages` are in the checkout only. An install from Coconut.app
 does not carry them.
 
@@ -123,14 +132,14 @@ $AS_REVIEW COCONUT_TUNNEL_PORT=8981 COCONUT_SIDECAR=$HELPERS/tunnel-sidecar COCO
 It prints "Coconuts is listening on 127.0.0.1:8980" and "The phones of the members connect through the relay
 sidecar". `$DATA/tunnel/status.json` then says `"state":"connected"`. Stop it with Control-C.
 
-To keep it running, give launchd this file as `/Library/LaunchDaemons/com.gumroad.coconut.review.plist` (owner
+To keep it running, give launchd this file as `/Library/LaunchDaemons/com.acme.coconuts.review.plist` (owner
 `root:wheel`, mode 644), with the paths written out:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.gumroad.coconut.review</string>
+  <key>Label</key><string>com.acme.coconuts.review</string>
   <key>UserName</key><string>coconutreview</string>
   <key>WorkingDirectory</key><string>/Users/coconutreview/Coconut</string>
   <key>ProgramArguments</key><array>
@@ -159,15 +168,15 @@ To keep it running, give launchd this file as `/Library/LaunchDaemons/com.gumroa
 
 ```sh
 sudo -u $REVIEW_USER -H mkdir -p "$DATA/logs"
-sudo launchctl bootstrap system /Library/LaunchDaemons/com.gumroad.coconut.review.plist
-sudo launchctl print system/com.gumroad.coconut.review | grep -E "state|pid"
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.acme.coconuts.review.plist
+sudo launchctl print system/com.acme.coconuts.review | grep -E "state|pid"
 ```
 
 Nobody ran this file under launchd yet. If the service does not start, read `$DATA/logs/error.log`.
 
 The helpers are the ones of the Coconut.app of this Mac, so they change when that app updates. The service starts
 its sidecar again only at its own start. After an update of Coconut.app, start the review service again:
-`sudo launchctl kickstart -k system/com.gumroad.coconut.review`.
+`sudo launchctl kickstart -k system/com.acme.coconuts.review`.
 
 ### 5. The company and the agent
 
@@ -236,7 +245,7 @@ Deploy the relay before the secrets, and the page after the relay:
 (cd links && npm ci && npm run deploy)        # adds /review, the binding RELAY and one rate limit
 ```
 
-`https://coconut.gumroad.com/review` needs no new DNS record and no new route: the route of `links/wrangler.toml`
+`https://coconuts.acme.example/review` needs no new DNS record and no new route: the route of `links/wrangler.toml`
 already covers each path of the host.
 
 Then give the password to App Store Connect. It goes through two secrets of the environment `mac-release`
@@ -262,13 +271,13 @@ sudo -u $REVIEW_USER -H $PYTHON "$INSTALL/scripts/review_desk.py" once --data "$
 Edit `$DESK/desk.json` first if you chose other names. `once` saves the three pages, removes old members and asks
 the relay one time. It prints one line for each thing that it did, and one line for each thing that failed.
 
-To keep it running, `/Library/LaunchDaemons/com.gumroad.coconut.review-desk.plist` (owner `root:wheel`, mode 644):
+To keep it running, `/Library/LaunchDaemons/com.acme.coconuts.review-desk.plist` (owner `root:wheel`, mode 644):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.gumroad.coconut.review-desk</string>
+  <key>Label</key><string>com.acme.coconuts.review-desk</string>
   <key>UserName</key><string>coconutreview</string>
   <key>ProgramArguments</key><array>
     <string>/opt/homebrew/bin/python3</string>
@@ -291,7 +300,7 @@ To keep it running, `/Library/LaunchDaemons/com.gumroad.coconut.review-desk.plis
 ```
 
 ```sh
-sudo launchctl bootstrap system /Library/LaunchDaemons/com.gumroad.coconut.review-desk.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.acme.coconuts.review-desk.plist
 ```
 
 What the desk does:
@@ -313,15 +322,15 @@ What the desk does:
 ### 9. Check without a phone
 
 ```sh
-curl -s https://coconut-push.gumroad.workers.dev/v1/review/health     # {"ok":true,"seen":...,"age":<under 90>}
-curl -s -o /dev/null -w '%{http_code}\n' https://coconut.gumroad.com/review     # 200
+curl -s https://coconuts-relay.acme.example/v1/review/health     # {"ok":true,"seen":...,"age":<under 90>}
+curl -s -o /dev/null -w '%{http_code}\n' https://coconuts.acme.example/review     # 200
 sudo -u $REVIEW_USER -H tail "$DESK/desk.log"
 ```
 
 ### 10. Check with a test phone
 
 1. Install the build that goes to review. Open it: it shows "Pair with your Mac".
-2. In Safari on that iPhone open `https://coconut.gumroad.com/review` and enter the password.
+2. In Safari on that iPhone open `https://coconuts.acme.example/review` and enter the password.
 3. Tap "Open Coconuts". The phone pairs. If the app does not open, copy the link and paste it under "Or paste a link
    from your Mac".
 4. Finance, Product and Support show the sample pages. Chat has the chat with Demo and its first messages.
@@ -337,8 +346,8 @@ Mac asked the relay for work in the last 90 seconds, and that the review details
 - At once, for everyone: `(cd relay && npx wrangler secret delete REVIEW_KEY_HASH --config wrangler.company.toml)`. Each route of the desk then
   answers 503 `{"error": "off"}`, and the page says that the review is closed. A new `wrangler secret put` turns it
   on again, also with a new password.
-- The desk of the Mac: `sudo launchctl bootout system/com.gumroad.coconut.review-desk`.
-- The service: `sudo launchctl bootout system/com.gumroad.coconut.review`. The paired phones then say that the Mac
+- The desk of the Mac: `sudo launchctl bootout system/com.acme.coconuts.review-desk`.
+- The service: `sudo launchctl bootout system/com.acme.coconuts.review`. The paired phones then say that the Mac
   is offline.
 - One phone: `$AS_REVIEW $HELPERS/coconuts member remove <member ID>`.
 - The spend: lower the limit of the API key, or delete the key.
@@ -349,8 +358,8 @@ A phone that paired stays paired after the password changes, until its member is
 
 ```sh
 sudo -u $REVIEW_USER -H git -C "$INSTALL" pull --ff-only
-sudo launchctl kickstart -k system/com.gumroad.coconut.review
-sudo launchctl kickstart -k system/com.gumroad.coconut.review-desk
+sudo launchctl kickstart -k system/com.acme.coconuts.review
+sudo launchctl kickstart -k system/com.acme.coconuts.review-desk
 ```
 
 A turn that runs at the restart starts again (docs/architecture.md, "Recovery of a turn").

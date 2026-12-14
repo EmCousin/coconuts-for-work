@@ -128,8 +128,8 @@ people, their agents, their customers, their numbers, their internal issues. Her
 decides, "Acme" for a company in an example and "Juno" for an agent in an example.
 
 The check `generic` (`scripts/generic_check.py`) fails a pull request with a line that names the company outside of an
-allowed use. An allowed use is structural (a bundle ID, a host of the service, this repository, the publisher of the
-license), and the script lists each one with its reason. A new kind of use needs a new entry there, in a pull request
+allowed use. An allowed use is structural (this repository, its code owner, the harness, the publisher of the
+license), and the script lists each one with its reason. No value of a deployment is one: not a bundle ID, not a host. A new kind of use needs a new entry there, in a pull request
 that says why. Run the check on each commit with `git config core.hooksPath .githooks`, once for each clone. That
 also turns on the hook of the check `provenance`.
 

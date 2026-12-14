@@ -5,6 +5,7 @@ The app reaches the Mac through Coconuts' relay, end-to-end encrypted. The relay
 The Mac needs no VPN and no open port: Coconuts listens only on `127.0.0.1`, and a sidecar keeps an outgoing connection to the relay.
 
 To install Coconuts, see [Set up a Mac for a company](#set-up-a-mac-for-a-company).
+Each host, bundle ID and label on this page is the one of the example company "Acme" (`company.example.json`). The ones of a deployment come from its company file, and a Mac with Coconuts has this page with its own values: see [the company of a deployment](company.md).
 The source package never includes keys, agent data, logs, or builds.
 FileVault or a restart can require login before the service becomes available.
 
@@ -26,7 +27,7 @@ A Mac with no person at it can join a company from a message, as `coconuts membe
 | `coconuts agent key --stdin [--json]` | Keeps the key of a model for the harness, read from standard input. `--remove` removes it. |
 | `coconuts agent use <harness> [--json]` | Chooses the harness of this Mac (`mote`, `claude-code` or `off`), and starts the service again after its running turns. `coconuts agent status` shows each harness. |
 | `coconuts github status`, `coconuts github use <owner>/<name>` | Shows `gh`, its account and the repository of the work of the company, and sets that repository in `github.json` of the agent folder. |
-| `coconuts company join [--name <text>] [--json]` | Joins a company with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconut.gumroad.com/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
+| `coconuts company join [--name <text>] [--json]` | Joins a company with the invite link on standard input, in the form of the app (`coconut://team/<token>`) or its web form (`https://coconuts.acme.example/i/<token>`). `--name` is the name of this Mac in the member list. Without it, the service uses "Member". |
 | `coconuts agent new <name> [--home <path>] [--json]` | Declares an agent for the agent folder that it stands for. See [Set up a Mac for a company](#set-up-a-mac-for-a-company). |
 | `coconuts agent add <agent> [--company <name or ID>] [--json]` | Adds an agent of this Mac to the company. `<agent>` is the ID or the name of the agent. Case does not matter. |
 | `coconuts agent remove <agent> [--company <name or ID>] [--json]` | Removes an agent of this Mac from the company. |
@@ -118,7 +119,7 @@ The code works once, for ten minutes, and only for the phone that made it. The p
 
 To unpair a phone, tap **Unpair this iPhone** at the end of Settings on the phone. The chats leave the phone and stay on the Mac, and the phone shows a new code. The Mac keeps its row of the phone, but the phone no longer has the key. `docs/relay-transport.md`, "Pairing code from the iPhone", describes the protocol.
 
-`curl -fsSL https://coconut-updates.gumroad.workers.dev/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconuts. It pairs no phone. Its last lines say to open Coconuts, and give the two commands above for an agent.
+`curl -fsSL https://coconuts-updates.acme.example/install | bash` (`updates/install.sh`) installs Coconut.app and starts Coconuts. It pairs no phone. Its last lines say to open Coconuts, and give the two commands above for an agent.
 
 ## Set up a Mac for a company
 
@@ -137,7 +138,7 @@ You work in a terminal on that Mac, for example over SSH. In the steps, `coconut
 
 ### Install
 
-1. Download Coconut.app from `https://coconut-updates.gumroad.workers.dev/mac/download`, unzip it, and move it to `/Applications`.
+1. Download Coconut.app from `https://coconuts-updates.acme.example/mac/download`, unzip it, and move it to `/Applications`.
 2. Run `open -g /Applications/Coconut.app --args --set-up`.
 3. Wait one or two minutes. Then run `coconuts status`. Expect `Service: running (/Users/<you>/Coconut)`.
 
@@ -147,7 +148,7 @@ If macOS asks to allow Coconuts in Login Items, allow it in System Settings → 
 
 For a new company of your own, run `coconuts setup company` in place of the three steps below. `coconuts setup` then shows where the set-up stands.
 
-1. Run `coconuts company join --name "Reporter Mac"`, then paste the invite link when the command asks for it. An agent pipes the link to the command instead. The link comes as a `coconut://team/<token>` link or as its web form, `https://coconut.gumroad.com/i/<token>`: on an iPhone, tapping that link opens Coconuts on the join sheet. Expect `This Mac joined Acme.`
+1. Run `coconuts company join --name "Reporter Mac"`, then paste the invite link when the command asks for it. An agent pipes the link to the command instead. The link comes as a `coconut://team/<token>` link or as its web form, `https://coconuts.acme.example/i/<token>`: on an iPhone, tapping that link opens Coconuts on the join sheet. Expect `This Mac joined Acme.`
 2. Run `coconuts agent new Reporter --home <agent folder>`. Give the full path of the agent folder of your agent.
 3. Run `coconuts agent add Reporter`. When this Mac is in more than one company, add `--company "Acme"`.
 
@@ -253,7 +254,7 @@ A confined run can leave code or text that a later process runs or reads outside
 
 - The shell start files, such as `~/.zprofile`. The coconut tool reads the PATH of the login shell (`LoginEnvironment.loginPath()` in `Launch.swift`).
 - The native libraries that Python loads, for example the SQLite library of Homebrew.
-- The preference that names the install folder of Coconuts (`defaults write com.gumroad.coconut.mac InstallDirectory`, `Install.swift`).
+- The preference that names the install folder of Coconuts (`defaults write com.acme.coconuts.mac InstallDirectory`, `Install.swift`).
 - A symbolic link between the path of Python and the real file, which the tool does not keep read-only.
 - The skills, the scripts, the rules and the shared memory of the agent. A run of member A can write an instruction there that a later run of member B follows.
 
