@@ -37,6 +37,14 @@ name: Exact updates
 # push-platforms.patch): the old AppDrop iPhone binaries of that id stay as they are. Without a Mac receipt the step
 # does nothing.
 #
+# The Android app has the same id as the Mac app, and this Mac builds it (docs/exact.md, Android), not a workflow. Its
+# signed release starts its own stream (EXACT_UPDATE_GENESIS=1), and the asset android-aarch64-linux-android.build.json of
+# the pre-release exact-android-receipt keeps that build's receipt (target/bake/<key>/<id>/production/ of the build).
+# An asset does not expire as an artifact does, and a variable cannot hold a receipt of 3 MB. Once a push has written
+# the stream's head, later pushes find the stream on the origin; a new Android build that changes native code replaces
+# the asset. After the Mac, push and check run once more for Android streams only. Without the asset the step does
+# nothing.
+#
 # The channel is "appdrop": AppDrop's origin for the signing key, with no server and no account. The private key is the
 # secret EXACT_SIGNING_KEY of the environment exact-updates (main only); its public half is deploy.signing.keys.coconut
 # in exact/app.json, and a binary takes only updates signed by it.
@@ -325,6 +333,45 @@ jobs:
         run: |
           set -euo pipefail
           sh ../scripts/exact-own-id.sh deploy ${YES:+"$YES"} --platform macos --dirty
+
+      # The Android steps run also after a failed iPhone or Mac push: the streams are apart.
+      - name: Restore the receipt of the Android binary
+        if: ${{ !cancelled() && inputs.action != 'build' && !startsWith(inputs.action, 'deploy') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-android
+        run: |
+          set -euo pipefail
+          mkdir -p "$EXACT_BAKE_OUTPUT"
+          receipt=android-aarch64-linux-android.build.json
+          if ! gh release download exact-android-receipt --repo "$GITHUB_REPOSITORY" --pattern "$receipt" \
+              --dir "$RUNNER_TEMP/android-receipt"; then
+            echo "No Android receipt: no Android app takes updates yet."
+            exit 0
+          fi
+          file="$RUNNER_TEMP/android-receipt/$receipt"
+          if [ "$(jq -r '.compat.inputs.platform' "$file")" != android ] || [ "$(jq -r '.trust' "$file")" != production ] ||
+             [ "$(jq -r '.compat.inputs.store.L' "$file")" = 0 ]; then
+            echo "$receipt is not the receipt of a production Android build with an update store." >&2
+            exit 1
+          fi
+          cp "$file" "$EXACT_BAKE_OUTPUT/android-$(jq -r '.compat.target' "$file").build.json"
+          jq -r '"The receipt of Android binary \(.binary.sha256[0:12]), stream \(.compat.id[0:8])"' "$file"
+          echo "ANDROID_RECEIPT=1" >> "$GITHUB_ENV"
+
+      # The id of the Exact Mac app (bundle_ids.exact), which the Android app has too.
+      - name: Push an update to installed Android apps
+        if: ${{ !cancelled() && inputs.action != 'build' && !startsWith(inputs.action, 'deploy') && env.ANDROID_RECEIPT == '1' }}
+        working-directory: exact
+        env:
+          EXACT_BAKE_OUTPUT: ${{ runner.temp }}/exact-bake-android
+          EXACT_PUSH_DRY_RUN: ${{ inputs.action == 'check' && '1' || '0' }}
+          EXACT_PUSH_SKIP_RENAMED_HEAD: '1'
+          EXACT_PUSH_PLATFORMS: android
+          COCONUT_EXACT_VARIANT: exact
+        run: |
+          set -euo pipefail
+          sh ../scripts/exact-own-id.sh push
 
       - name: Remove the signing key
         if: always()

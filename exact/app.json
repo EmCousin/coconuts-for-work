@@ -38,7 +38,8 @@
     "store": {
       "web": "0",
       "ios": "A",
-      "macos": "A"
+      "macos": "A",
+      "android": "A"
     },
     "channels": {
       "prod": "appdrop"

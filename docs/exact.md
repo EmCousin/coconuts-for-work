@@ -1473,6 +1473,20 @@ adb -s "$ANDROID_SERIAL" install -r "$apk"
 ```
 
 Compare the signing certificate with the previous release before installing. An update keeps the pairing.
+
+The APK takes signed updates (`deploy.store.android` is `"A"`), as the iPhone and Mac apps do: `exact-updates.yml`
+publishes each compatible change of `exact/` on `main`, and an installed app takes it without a new version code. A
+change of native code (a grant, a package, a Kotlin or Rust change) still needs a new build. A build that starts a new
+stream sets `EXACT_UPDATE_GENESIS=1` and a new `EXACT_BUILD_NUMBER`, and its receipt replaces the asset of the
+pre-release `exact-android-receipt`, which the workflow reads:
+
+```sh
+EXACT_UPDATE_GENESIS=1 EXACT_BUILD_NUMBER=<next code> EXACT_UPDATE_TRUST=production \
+  sh ../scripts/exact-own-id.sh android --release --no-install
+gh release upload exact-android-receipt --clobber target/bake/*/*/production/android-aarch64-linux-android.build.json
+```
+
+Then run `exact-updates.yml` with `push` once: it starts the stream of the new binary.
 Native libraries can contain absolute paths to the sources and generated JavaScript. For a shared build, use
 directories without private names for the app, the SDK and `CARGO_HOME`, then inspect the APK before sharing.
 The default APK is for arm64. The Gradle lock and verification files pin the native libraries.
