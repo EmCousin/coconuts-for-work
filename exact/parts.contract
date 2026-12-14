@@ -954,6 +954,40 @@ component IssueLine
           text age font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         text `${item.review ? "Review requested · " : item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" font-size="min(-exact-footnote, 20px)" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
 
+// Go through all: the first row of the inbox when more than one item waits. It opens the page of the first item, and
+// each next item takes its place (WalkBar), so the person answers one after the other and opens no row. It has the
+// ground and the ink of the rows under it, and is 44 points high at least.
+component WalkStart
+  props
+    count: number
+    start: action
+    test: string
+  view
+    button press=start appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" width="100%" min-height=44 padding="10px 24px" box-sizing="border-box" background-color=hueWash("orange") aria-label=`Go through all ${count}, one after the other` testId=test
+      text `Go through all ${count}` font="-exact-subheadline" font-size="min(-exact-subheadline, 24px)" font-weight=600 color=hueInk("orange") flex=1 min-width=0 class=Breaks
+      image "symbol:forward-chevron" font="-exact-footnote" font-weight=600 color=hueInk("orange") aria-hidden=true
+
+// Going through the inbox, over the comment field of the page of an item: a line that fills as the person goes, "2 of
+// 4", and one control. It says Skip until an act of the person went to GitHub on this item (a tick, a comment, an
+// approval), then Next with the ink tint, or Done on the last item.
+component WalkBar
+  props
+    at: number
+    of: number
+    acted: bool
+    last: bool
+    busy: bool
+    next: action
+    still: bool
+  view
+    column gap=8 flex-shrink=0 padding="8px 16px 0px" testId="walk-bar"
+      row height=3 border-radius=1.5 background-color=graySoft() overflow="hidden" aria-hidden=true
+        view width=`${at * 100 / of}%` height=3 border-radius=1.5 background-color=hueInk("orange")
+      row align-items="center" gap=12 padding="0px 8px"
+        text `${at} of ${of}` font="-exact-subheadline" font-size="min(-exact-subheadline, 24px)" font-weight=600 font-variant-numeric="tabular-nums" color=quiet() flex=1 min-width=0 testId="walk-count"
+        Control(first=acted, small=true, still=still, disabled=busy, pick=next, slop="4px 0px", label=(acted ? (last ? "Done, the last one" : "Next") : (last ? "Skip, the last one" : "Skip")), test="walk-next")
+          text (acted ? (last ? "Done" : "Next") : "Skip") font="-exact-subheadline" font-weight=600 color=(acted ? onInk() : ink())
+
 // An issue or a pull request as a page of its own: the title, one gray line (the repository and the number, who opened
 // it and its labels), the Markdown of the body in blocks (Paras), the task list as checkboxes (`tick` takes
 // the issue, the number of the checkbox, its words and whether it is ticked now), and the comments, oldest first: who

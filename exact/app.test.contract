@@ -1435,6 +1435,57 @@ test "a pull request shows its checks, Approve marks it approved, and Merge asks
   expect tree missing "issue-gone"
   expect tree missing "issue-example--shop--408"
 
+// Go through all opens the first item of the inbox, and each next one takes its place: Skip until an act went, then
+// Next. A merge goes on by itself. After the last, the page says how many the person answered, and Back is the inbox.
+test "Go through all walks the inbox one item after the other, and says how many were answered"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree has "issues-walk"
+  tap "issues-walk"
+  clock settle
+  clock data
+  expect text "issue-title" == "Choose what goes out with the refund email"
+  expect text "walk-count" == "1 of 4"
+  expect text "walk-next" == "Skip"
+  tap "issue-task-1"
+  clock data
+  clock settle
+  expect state issues.items.0.tasks.1.checked == true
+  expect text "walk-next" == "Next"
+  tap "walk-next"
+  clock settle
+  clock data
+  clock settle
+  expect text "issue-title" == "Keep the idempotency key on a payout retry"
+  expect text "walk-count" == "2 of 4"
+  expect text "walk-next" == "Skip"
+  tap "issue-merge"
+  clock settle
+  tap "merge-pull-confirm"
+  clock data
+  clock settle
+  expect text "issue-title" == "Show the payout date on the receipt"
+  expect text "walk-count" == "3 of 4"
+  tap "walk-next"
+  clock settle
+  clock data
+  clock settle
+  expect text "issue-title" == "Which day should the weekly sales report go out?"
+  expect text "walk-count" == "4 of 4"
+  tap "walk-next"
+  clock settle
+  expect text "walk-done-words" == "You answered 2 of 4. The rest stay in your inbox."
+  tap "walk-done-back"
+  clock settle
+  expect text "chats-title" == "Chat"
+  expect tree missing "issue-example--shop--408"
+  tap "issue-example--shop--397"
+  clock settle
+  expect tree missing "walk-bar"
+
 // Settings has one row for GitHub with the login name. Sign out forgets the sign-in: the row says Sign in, and the
 // inbox of Chat is one row that offers the sign-in in place of the list.
 test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"

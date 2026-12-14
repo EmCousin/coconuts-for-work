@@ -16,7 +16,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull, People, MemberView from "./shapes.contract"
-use AskBar, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
+use AskBar, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus, push as messagePush, PushEvent from "@exact/push"
@@ -230,6 +230,14 @@ component Coconut
   state pullRound = 0
   // The act on the page that went to GitHub last (comment, tick, close, approve or merge), for the words of its control.
   state issueAct = ""
+  // Going through the inbox (docs/issues.md): the keys of its items as the list had them at the start, the place of
+  // the item that shows, how many the person answered, whether an act went on the item that shows, and whether the
+  // page of an issue is a step of it. A row of the inbox opens its page outside of it.
+  state walkKeys: string[] = []
+  state walkAt = 0
+  state walkAnswered = 0
+  state walkActed = false
+  state walkOn = false
   // The sign-in to GitHub (docs/issues.md): why the last one ended, the seconds between two asks whether the person
   // typed the code, the time of the next ask, and "Copied" for two seconds after Copy.
   state githubNote = ""
@@ -459,6 +467,11 @@ component Coconut
   // A pull request: its checks, whether it can merge, and whether the person approved it (`pullRound` reads again).
   derive issuePr = match issueOpen.at(0) { case some(i) => i.pullRequest, case none => false }
   resource pull = loadPull(issueId, mode == "live", pullRound) when issuePr as shape Pull else empty()
+  // The next step of going through the inbox: the first item after this one that is still in the inbox, or "done"
+  // after the last (no item has that key), which shows how many the person answered.
+  derive walkLeft = walkKeys.filter((k, j) => j > walkAt and issues.items.filter(i => i.key == k).length > 0)
+  derive walkNextKey = match walkLeft.at(0) { case some(k) => k, case none => "done" }
+  derive walkEnded = walkOn and walkAt >= walkKeys.length
   // A tick shows at once (`issueShown`), and each act goes to GitHub in its turn (`issueActed`).
   mutation issueShown as shape Ack queue refreshes issues
   mutation issueActed as shape IssueActed queue refreshes issues, github, pull then afterIssueAct
@@ -1613,9 +1626,35 @@ component Coconut
     hiddenAt = time.epochAtZero + performanceNow()
   // An issue of the inbox opens as a page, with an empty comment field.
   action openIssue(key: string)
+    walkOn = false
     commentDraft = ""
     issueNote = ""
     nav = push(nav, path("issue", key))
+  // Go through all: the page of the first item of the inbox opens, and each next one takes its place (walkNext), in
+  // the order that the list had at the start.
+  action startWalk
+    match issues.items.at(0)
+      case some(i)
+        walkKeys = issues.items.map(i => i.key)
+        walkAt = 0
+        walkAnswered = 0
+        walkActed = false
+        walkOn = true
+        commentDraft = ""
+        issueNote = ""
+        nav = push(nav, path("issue", i.key))
+      case none
+        walkOn = false
+  // Skip or Next: the next item that is still in the inbox takes the place of this page, and after the last the page
+  // says how many the person answered. An item counts as answered when an act of the person went to GitHub on it.
+  action walkNext(answered: bool)
+    if walkOn and not pending(issueActed)
+      walkAnswered = walkAnswered + (answered ? 1 : 0)
+      walkActed = false
+      commentDraft = ""
+      issueNote = ""
+      nav = replace(nav, path("issue", walkNextKey))
+      walkAt = walkNextKey == "done" ? walkKeys.length : walkKeys.indexOf(walkNextKey)
   action typeComment(words: string)
     commentDraft = words
   // A comment takes words only: a pasted picture pastes nothing.
@@ -1671,10 +1710,17 @@ component Coconut
           issueNote = a.error != "" ? a.error : "This did not go. Try again."
           if a.act == "merge"
             pullRound = pullRound + 1
-        else if a.act == "comment" and commentDraft == commentSent
-          commentDraft = ""
-        else if a.closed and top(nav).name == "issue" and top(nav).params.id == closingIssue
-          nav = back(nav)
+        else
+          if walkOn and top(nav).name == "issue"
+            walkActed = true
+          if a.act == "comment" and commentDraft == commentSent
+            commentDraft = ""
+          else if a.closed and top(nav).name == "issue" and top(nav).params.id == closingIssue
+            // A closed issue and a merged pull request leave their page: to the inbox, or to the next item.
+            if walkOn
+              walkNext(true)
+            else
+              nav = back(nav)
       case none
         issueNote = ""
     fetchIssues()
@@ -2473,6 +2519,8 @@ component Coconut
                                 text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what waits on you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks
                             else if issues.fault != ""
                               text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="home-issues-fault"
+                            if issues.items.length > 1
+                              WalkStart(count=issues.items.length, start=startWalk, test="home-walk")
                             for it in issues.items key=it.id
                               IssueLine(item=it, first=false, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`)
                         else if not issues.loaded
@@ -2554,13 +2602,24 @@ component Coconut
                                   text (pending(issueActed) and issueAct == "merge" ? "Merging…" : "Merge") font="-exact-subheadline" font-weight=600 color=(pull.ready ? ink() : quiet())
                       // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
                       // over it.
+                      // Going through the inbox: where the person is in it, and Skip, or Next once an act went.
+                      if walkOn
+                        WalkBar(at=(walkAt + 1), of=walkKeys.length, acted=walkActed, last=(walkNextKey == "done"), busy=pending(issueActed), next=walkNext(walkActed), still=still)
                       column flex-shrink=0 padding=(mac ? "8px 16px 12px" : android or viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
                         if issueNote != ""
                           NoteLine(words=issueNote, test="issue-note")
                         row
                           Composer(solid=android, attachment=false, field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
                     case none
-                      if issues.loaded and not pending(issues)
+                      // The end of going through the inbox: how many the person answered, and the way back.
+                      if walkEnded
+                        column align-items="center" gap=8 padding="120px 24px 0px" testId="walk-done"
+                          text "That was all of them" font="-exact-title2" font-weight=600 text-align="center" role="heading" aria-level=1 testId="walk-done-title"
+                          text `You answered ${walkAnswered} of ${walkKeys.length}.${walkAnswered < walkKeys.length ? " The rest stay in your inbox." : ""}` font="-exact-subheadline" color=quiet() text-align="center" class=Breaks testId="walk-done-words"
+                          view height=8 aria-hidden=true
+                          Control(first=true, small=true, still=still, disabled=false, pick=back, slop="4px 0px", label="Back to the inbox", test="walk-done-back")
+                            text "Back to the inbox" font="-exact-subheadline" font-weight=600 color=onInk()
+                      else if issues.loaded and not pending(issues)
                         column align-items="center" gap=8 padding="120px 16px 0px" testId="issue-gone"
                           text "This is no longer in your inbox." font="-exact-body" color=quiet()
                           Control(first=false, small=true, still=still, disabled=false, pick=back, slop="4px 0px", label="Back", test="issue-back")
@@ -3396,8 +3455,10 @@ component Coconut
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
                       column padding="8px 0px 88px" testId="chats-list"
+                        if issues.items.length > 1
+                          WalkStart(count=issues.items.length, start=startWalk, test="issues-walk")
                         for it, i in issues.items key=it.id
-                          IssueLine(item=it, first=(i == 0), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
+                          IssueLine(item=it, first=(i == 0 and issues.items.length < 2), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
                         for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
                           SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
                             ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
