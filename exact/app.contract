@@ -675,6 +675,8 @@ component Coconut
   // Exact on Android refuses a frame with `sandbox` (a WebView cannot keep its rules), so a page shows there with none.
   // The page file still holds the page itself in its own sandboxed frame with a Content-Security-Policy (page_index.py).
   derive android = page.platform == "android"
+  // The Android fetch error includes the URL and the network stack's diagnostic.
+  derive connectionNotice = android and home.banner.startsWith("TypeError: Failed to fetch") ? "Cannot reach your Mac. Check your connection." : home.banner
   // A landscape keyboard can leave just one message above the composer.
   derive compactChat = android and viewport.keyboardHeight > 0 and viewport.width > viewport.height + viewport.keyboardHeight
   // The most of an HTML document that a chat draws in its row: four screens. A longer one is cut there, and a tap
@@ -2506,7 +2508,7 @@ component Coconut
               if e.name == "home" and oneBar
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "home-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="home-screen"
                   if home.banner != ""
-                    text home.banner font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding="0px 24px 6px" testId="inbox-banner"
+                    text connectionNotice font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding=(android and not searching ? "54px 24px 6px" : "0px 24px 6px") testId="inbox-banner"
                   // Home, as Health's Summary: the large title of the bar, which goes into the bar on a scroll,
                   // the inbox of the member, then the work in progress. A tap opens an issue as a page.
                   // Nothing is behind the list or the bar: no wash, no fade, no ground. The glass floats and the list scrolls under it.
@@ -2526,8 +2528,8 @@ component Coconut
                         image "symbol:icon.chevron-down" font="-exact-caption1" font-weight=600 color=ink() flex-shrink=0 aria-hidden=true
                   scroll id="home-scroll" display="flex" aria-hidden=searching opacity=(searching ? 0 : 1) flex-direction="column" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="home"
                     column position="relative" padding-bottom=(barOpen ? 140 : 88)
-                      // The gap of the toolbar, so the first heading starts under it.
-                      if mode != "pair"
+                      // On Android a connection notice already leaves this space for the floating controls.
+                      if mode != "pair" and (not android or home.banner == "")
                         view height=54 aria-hidden=true
                       // The inbox of the person (docs/issues.md), as the Chat tab shows it, then the work in progress: the
                       // row that offers the sign-in to GitHub, or why the last read failed over the last list.
@@ -3382,7 +3384,7 @@ component Coconut
                       button popovertarget=`page-menu-${tabPageId}` aria-label="Page actions" testId=`${e.name}-actions`
                         image "symbol:ellipsis"
                   if home.banner != ""
-                    text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId=`${e.name}-banner`
+                    text connectionNotice font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId=`${e.name}-banner`
                   // AI spend, near the top of Finance (the owner, 2026-12-12): what the agents of the space cost today,
                   // against yesterday at this time, with the hours of today as bars, the choice of Day, Week and Month,
                   // and two or three lines on what drives it. A tap opens the detail. It is native, not a part of the
@@ -3473,7 +3475,7 @@ component Coconut
                         button href="/do/new-group" aria-label="New chat" testId="chats-new-group"
                           image "symbol:compose"
                   if home.banner != ""
-                    text home.banner font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="chats-banner"
+                    text connectionNotice font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="chats-banner"
                   scroll id="chats-scroll" aria-hidden=searching opacity=(searching ? 0 : 1) flex=1 min-height=0 testId="chats-scroll"
                     // One list (the owner, 2026-12-10): what waits on the person first, in orange (the issues and pull
                     // requests that GitHub has assigned to them, docs/issues.md), then the chats at work, in purple,
