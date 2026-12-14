@@ -16,7 +16,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull, People, MemberView, ViewPage, ViewChat from "./shapes.contract"
-use AskBar, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
+use AskBar, TopAlert, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus, push as messagePush, PushEvent from "@exact/push"
@@ -88,6 +88,9 @@ fn rerooted(old: string[], keys: string[], i: number, tab: string, at: string): 
 // must focus the native editor on that screen, even when several bars are mounted.
 // When a member looked at the view of the person, for the line under People: "2 hr ago", "just now", "on Nov 3".
 fn lookedWhen(at: number, now: number, offset: number): string = now - at < 60000 ? "just now" : now - at < 86400000 ? `${compactAge(at, now, offset)} ago` : `on ${compactAge(at, now, offset)}`
+// How long a paired phone may be without its Mac before the alert at the top says so, in milliseconds: the connection
+// of a launch and of a return to the app take less, so they show no alert.
+fn connectGrace(): number = 5000
 fn barField(android: bool, id: number): string = android ? `bar-field-${id}` : "bar-field"
 
 // The picture of the first screen of a page in a theme (`light` or `dark`), which the frame of the open page writes
@@ -467,7 +470,10 @@ component Coconut
   // one (`issue`) reads its comments, again when their count changes and at Try again (`issueRound`).
   resource issues = loadIssues(mode == "live", github.signedIn) with time.epochAtZero when mode != "pair" as shape Issues else empty()
   mutation issuesFetched as shape Ack refreshes issues, github
-  derive issueOpen = match stack(nav).filter(e => e.name == "issue").at(-1) { case some(e) => issues.items.filter(i => i.key == e.params.id), case none => [] }
+  // The items that a page of an issue can show: those of the inbox, and the top priority, which may be assigned to
+  // another member.
+  derive issuesAll = issues.items.concat(issues.top.filter(t => issues.items.filter(i => i.id == t.id).length == 0))
+  derive issueOpen = match stack(nav).filter(e => e.name == "issue").at(-1) { case some(e) => issuesAll.filter(i => i.key == e.params.id), case none => [] }
   derive issueId = match issueOpen.at(0) { case some(i) => i.id, case none => "" }
   derive issueCount = match issueOpen.at(0) { case some(i) => i.comments, case none => 0 }
   resource issueTalk = loadIssueComments(issueId, mode == "live", issueCount, issueRound) with time.epochAtZero when issueId != "" as shape IssueComments else empty()
@@ -918,6 +924,36 @@ component Coconut
     if performanceNow() - reconnectedAt >= 10000
       reconnectedAt = performanceNow()
       round = round + 1
+
+  // The alert at the top of the tab screens (TopAlert; docs/exact.md, "The alert at the top"): one place, which shows
+  // one thing at most. First that the phone has no connection to its Mac: `lost` for longer than `connectGrace` with
+  // the app in front (`lostLong`), counted on the clock from `lostAt`, so the connection of a launch and of a return
+  // to the app shows nothing. It goes by itself when the Mac answers, and when the app leaves the front, so each
+  // return starts the count again. Else the top priority of GitHub (`issues.top`, docs/issues.md).
+  state lostAt = -1
+  state lostLong = false
+  derive lost = mode == "live" and not home.connected
+  derive lostShown = lost and lostLong
+  derive topShown = not lostShown and issues.top.length > 0
+  task losing when lost and page.visibilityState == "visible" and not lostLong
+    every(250, lostTick)
+  // The first tick comes 250 milliseconds after the connection went, so the count starts that much earlier. The time
+  // is measured, not counted in ticks: a phone that slept fires one tick for those it missed.
+  action lostTick
+    if lostAt < 0
+      lostAt = performanceNow() - 250
+    else if performanceNow() - lostAt >= connectGrace()
+      lostLong = true
+  task lostEnding when (lostAt >= 0 or lostLong) and not (lost and page.visibilityState == "visible")
+    after(1, lostEnd)
+  action lostEnd
+    lostAt = -1
+    lostLong = false
+  // A tap on the alert starts a new round now (at most once in 10 seconds, as each other round that starts at once)
+  // and reads the state of the connection again.
+  action retryConnection
+    reconnectNow()
+    refresh home
 
   // "Turn on notifications" asks the system for permission. The token then comes as `pushToken`.
   action turnOnNotifications
@@ -1756,7 +1792,12 @@ component Coconut
     after(1, fetchIssues)
   task issuesShown when issuesWatched
     after(1, fetchIssues)
-  task issuesTimed when issuesWatched
+  // The top priority shows on every tab, so the read also runs when the app comes to the front on any tab, and once a
+  // minute while the app shows, not only on Chat and Home.
+  derive issuesSeen = mode == "live" and github.signedIn and page.visibilityState == "visible"
+  task issuesFront when issuesSeen
+    after(1, fetchIssues)
+  task issuesTimed when issuesSeen
     every(60000, fetchIssues)
   // The sign-in to GitHub opens as a screen: from the row of the inbox and from Settings. A phone that is not signed in
   // asks GitHub for a code at once.
@@ -2507,7 +2548,7 @@ component Coconut
               // Home draws only with the one bar: with the tab bar its tab never shows, and Chat has the inbox.
               if e.name == "home" and oneBar
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "home-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="home-screen"
-                  if home.banner != ""
+                  if home.banner != "" and not lostShown
                     text connectionNotice font="-exact-footnote" color="-exact-secondary-label" text-align="center" padding=(android and not searching ? "54px 24px 6px" : "0px 24px 6px") testId="inbox-banner"
                   // Home, as Health's Summary: the large title of the bar, which goes into the bar on a scroll,
                   // the inbox of the member, then the work in progress. A tap opens an issue as a page.
@@ -2531,6 +2572,12 @@ component Coconut
                       // On Android a connection notice already leaves this space for the floating controls.
                       if mode != "pair" and (not android or home.banner == "")
                         view height=54 aria-hidden=true
+                      // The alert at the top: no connection to the Mac, else the top priority. A search covers the screen, so it hides it.
+                      if not searching and lostShown
+                        TopAlert(warning=true, eyebrow="", title=(page.onLine ? "Not connected to your Mac" : "No internet connection"), detail=(not page.onLine ? "Coconuts connects again when you are back online" : home.banner != "" and not home.banner.startsWith("Connecting to ") ? connectionNotice : "Trying again…"), hint="Tap to try again now", act=retryConnection, test="home-top-connection")
+                      else if not searching and topShown
+                        for it in issues.top.slice(0, 1) key=it.id
+                          TopAlert(warning=false, eyebrow="Top priority", title=it.title, detail="", hint="Opens the issue", act=openIssue(it.key), test="home-top-priority")
                       // The inbox of the person (docs/issues.md), as the Chat tab shows it, then the work in progress: the
                       // row that offers the sign-in to GitHub, or why the last read failed over the last list.
                       column padding="8px 0px 0px" position="relative"
@@ -2590,7 +2637,7 @@ component Coconut
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
                   if android
                     AndroidHeader(title=(match issueOpen.at(0) { case some(i) => (i.pullRequest ? "Pull request" : "Issue"), case none => "GitHub" }), test="issue-kind", exitTest="inbox-back", back=back, still=still, menu="")
-                  match issues.items.filter(i => i.key == e.params.id).at(0)
+                  match issuesAll.filter(i => i.key == e.params.id).at(0)
                     case some(it)
                       scroll id="issue-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="issue-scroll"
                         column padding-bottom=24
@@ -3384,8 +3431,14 @@ component Coconut
                     if nav.tab == e.name and library.pages.filter(p => p.id == tabPageId).length > 0
                       button popovertarget=`page-menu-${tabPageId}` aria-label="Page actions" testId=`${e.name}-actions`
                         image "symbol:ellipsis"
-                  if home.banner != ""
+                  if home.banner != "" and not lostShown
                     text connectionNotice font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId=`${e.name}-banner`
+                  // The alert at the top: no connection to the Mac, else the top priority. A search covers the screen, so it hides it.
+                  if not searching and lostShown
+                    TopAlert(warning=true, eyebrow="", title=(page.onLine ? "Not connected to your Mac" : "No internet connection"), detail=(not page.onLine ? "Coconuts connects again when you are back online" : home.banner != "" and not home.banner.startsWith("Connecting to ") ? connectionNotice : "Trying again…"), hint="Tap to try again now", act=retryConnection, test=`${e.name}-top-connection`)
+                  else if not searching and topShown
+                    for it in issues.top.slice(0, 1) key=it.id
+                      TopAlert(warning=false, eyebrow="Top priority", title=it.title, detail="", hint="Opens the issue", act=openIssue(it.key), test=`${e.name}-top-priority`)
                   // AI spend, near the top of Finance (the owner, 2026-12-12): what the agents of the space cost today,
                   // against yesterday at this time, with the hours of today as bars, the choice of Day, Week and Month,
                   // and two or three lines on what drives it. A tap opens the detail. It is native, not a part of the
@@ -3475,8 +3528,14 @@ component Coconut
                       else if home.groups
                         button href="/do/new-group" aria-label="New chat" testId="chats-new-group"
                           image "symbol:compose"
-                  if home.banner != ""
+                  if home.banner != "" and not lostShown
                     text connectionNotice font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="chats-banner"
+                  // The alert at the top: no connection to the Mac, else the top priority. A search covers the screen, so it hides it.
+                  if not searching and lostShown
+                    TopAlert(warning=true, eyebrow="", title=(page.onLine ? "Not connected to your Mac" : "No internet connection"), detail=(not page.onLine ? "Coconuts connects again when you are back online" : home.banner != "" and not home.banner.startsWith("Connecting to ") ? connectionNotice : "Trying again…"), hint="Tap to try again now", act=retryConnection, test="chats-top-connection")
+                  else if not searching and topShown
+                    for it in issues.top.slice(0, 1) key=it.id
+                      TopAlert(warning=false, eyebrow="Top priority", title=it.title, detail="", hint="Opens the issue", act=openIssue(it.key), test="chats-top-priority")
                   scroll id="chats-scroll" aria-hidden=searching opacity=(searching ? 0 : 1) flex=1 min-height=0 testId="chats-scroll"
                     // One list (the owner, 2026-12-10): what waits on the person first, in orange (the issues and pull
                     // requests that GitHub has assigned to them, docs/issues.md), then the chats at work, in purple,

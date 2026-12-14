@@ -3629,6 +3629,9 @@ let githubItems: LvIssue[] = [];
 let githubRead = false;
 let githubFault = '';
 let githubWait = 0;
+// The top priority (docs/issues.md): the open issue with the label `top priority` that changed last in the repositories
+// of the owners of the inbox's items, or none. A read that fails keeps the last one.
+let githubTop: LvIssue | null = null;
 // The fixture is signed in from the start. `asked` is a sign-in of the fixture that waits: its first ask signs in.
 const fixtureGithub = { signedIn: true, asked: false };
 const SIGN_IN_AGAIN = 'Sign in to GitHub again.';
@@ -3680,7 +3683,7 @@ const markedGithub = (storage: Storage): Promise<boolean> => within(withCache(st
 }).catch(() => true), true);
 // Sign out: the phone forgets the token and the list. `why` shows where the inbox was.
 const githubOut = (store: Store, why = ''): void => {
-  [github, githubAsk, githubItems, githubRead, githubFault, githubWait] = [null, null, [], false, why, 0];
+  [github, githubAsk, githubItems, githubTop, githubRead, githubFault, githubWait] = [null, null, [], null, false, why, 0];
   issueActs.clear();
   issueTicks.clear();
   try {
@@ -3742,6 +3745,10 @@ const githubRefusal = (data: Record<string, unknown>): string => {
 // The two searches of the inbox: what is assigned to the person, and the pull requests that wait on their review
 // (asked of them or of a team of theirs; GitHub drops the ask once they review).
 const INBOX_ASKS = ['is:open assignee:@me archived:false', 'is:open is:pr review-requested:@me archived:false'];
+// The search of the top priority: only its first result counts, so there is one at most.
+const TOP_ASK = 'is:open is:issue label:"top priority" archived:false';
+// It asks only among the repositories of the owners (organizations and people) of the inbox's items, of at most this many.
+const TOP_OWNERS = 5;
 // The items of both searches as one list: each item once, the newest change first, at most 50. An item that only the
 // second search found is `review`.
 const inboxOf = ([assigned, asked]: unknown[][]): LvIssue[] => {
@@ -3867,13 +3874,14 @@ const issuePath = (id: string): string => {
 // A list of GitHub came: an act whose item the list shows as the act left it is done.
 const issuesRead = (): void => {
   for (const [id, act] of issueActs) {
-    const now = githubItems.find((i) => i.id === id);
+    const now = githubItems.find((i) => i.id === id) ?? (githubTop?.id === id ? githubTop : undefined);
     act.left -= 1;
     if (act.left <= 0 || (act.item === null ? !now : !!now && now.updated_at >= act.item.updated_at)) issueActs.delete(id);
   }
 };
 // The fixture's inbox: an issue with a task list, a pull request, and an issue with a comment. Its acts change it in memory.
-let fixtureInbox: { items: IssueRow[]; said: Map<string, IssueSaid[]>; count: number } | null = null;
+// Its top priority is an issue that is assigned to another member, so it is no item of the inbox.
+let fixtureInbox: { items: IssueRow[]; top: IssueRow | null; said: Map<string, IssueSaid[]>; count: number } | null = null;
 const fixtureIssues = (): NonNullable<typeof fixtureInbox> => {
   if (fixtureInbox) return fixtureInbox;
   const issue = (number: number, at: number, title: string, body: string, extra: Partial<IssueRow> = {}): IssueRow => ({
@@ -3896,7 +3904,10 @@ const fixtureIssues = (): NonNullable<typeof fixtureInbox> => {
   const said = new Map<string, IssueSaid[]>([['example/shop#397', [
     { id: 'fixture-1', author: 'juno', body: 'Most sellers open the report on Tuesday morning, so Tuesday is my suggestion.', url: '', created_at: '', at: -25 * HOUR },
   ]]]);
-  fixtureInbox = { items, said, count: 0 };
+  const top = issue(390, -2 * HOUR, 'Checkout fails for cards that need a bank approval',
+    'Since the release of Tuesday, a buyer whose bank asks for an approval gets an error after the approval, and the order is not placed.\n\n'
+    + 'About one order in twelve is lost. Nothing else ships until this is fixed.', { labels: ['top priority', 'checkout'], author: 'mira' });
+  fixtureInbox = { items, top, said, count: 0 };
   return fixtureInbox;
 };
 // The checkboxes of a body, as GitHub counts them: a checkbox inside a code block is text.
@@ -3947,6 +3958,14 @@ const issueRows = (): IssueRow[] => {
     return !act ? [i] : act.item ? [act.item] : [];
   });
 };
+// The top priority that the screens show now, with an act that GitHub's search does not show yet, or the fixture's.
+const topRow = (): IssueRow | null => {
+  if (!useLive) return fixtureGithub.signedIn ? fixtureIssues().top : null;
+  const act = githubTop ? issueActs.get(githubTop.id) : undefined;
+  return act ? act.item : githubTop;
+};
+// The item of an act: an item of the inbox, or the top priority.
+const issueRow = (id: string): IssueRow | undefined => issueRows().find((i) => i.id === id) ?? [topRow()].find((i) => i?.id === id) ?? undefined;
 // The name of an item in a route and in a testId: its ID without the `/` and the `#`.
 const issueKey = (id: string): string => id.replace(/[/#]/g, '--');
 const issueView = (i: IssueRow, zero: number): Issue => {
@@ -5258,23 +5277,35 @@ const sources: Sources = {
 
   // One read of the inbox from GitHub: the open issues and pull requests assigned to the person, and the open pull
   // requests that wait on their review, the newest change first, at most 50. `at` is the time now. A failed read keeps the last list and says why (`fault` of loadIssues).
-  // After a rate limit it asks nothing until GitHub allows it again.
+  // After a rate limit it asks nothing until GitHub allows it again. The same read asks for the top priority
+  // (`TOP_ASK`). That search fails apart: the inbox is read all the same, the last top priority stays, and only a rate
+  // limit counts, as the pause before the next read.
   readIssues: async ([live, at], store) => {
     if (!live) return { ok: true };
     const kept = githubKept(store);
     if (!kept) return { ok: false };
     if (at < githubWait) return { ok: false };
+    const resume = (fault: GithubError): number => Math.min(fault.after > 0 ? at + fault.after * 1000 : fault.reset > 0 ? fault.reset * 1000 : at + MINUTE, at + HOUR);
     try {
       const found = await Promise.all(INBOX_ASKS.map((q) => githubCall(store, 'GET', `/search/issues?q=${encodeURIComponent(q)}&sort=updated&per_page=50`)));
       if (github !== kept) return { ok: false };
       githubItems = inboxOf(found.map(({ data }) => (data as { items?: unknown[] } | null)?.items ?? []));
       [githubRead, githubFault, githubWait] = [true, '', 0];
+      // The search of the top priority names the owners of the inbox's repositories: without them GitHub would search
+      // every public repository. An inbox with no item has no owner, and then no top priority.
+      const owners = [...new Set(githubItems.map((i) => i.repo.split('/')[0]))].slice(0, TOP_OWNERS);
+      const top: LvIssue | null | GithubError = owners.length === 0 ? null : await githubCall(store, 'GET', `/search/issues?q=${encodeURIComponent(`${TOP_ASK} ${owners.map((o) => `user:${o}`).join(' ')}`)}&sort=updated&per_page=1`).then(
+        ({ data }) => ((data as { items?: unknown[] } | null)?.items ?? []).slice(0, 1).flatMap(githubItem)[0] ?? null,
+        (error: unknown) => (error instanceof GithubError ? error : new GithubError(0, OUT_OF_REACH)));
+      if (github !== kept) return { ok: false };
+      if (!(top instanceof GithubError)) githubTop = top;
+      else if (top.status === 429) githubWait = resume(top);
       issuesRead();
       return { ok: true };
     } catch (error) {
       if (github !== kept) return { ok: false };
       const fault = error instanceof GithubError ? error : new GithubError(0, OUT_OF_REACH);
-      if (fault.status === 429) githubWait = Math.min(fault.after > 0 ? at + fault.after * 1000 : fault.reset > 0 ? fault.reset * 1000 : at + MINUTE, at + HOUR);
+      if (fault.status === 429) githubWait = resume(fault);
       githubFault = fault.status === 429 ? 'GitHub asks for a pause. The list reads again in a few minutes.' : fault.status === 0 ? `${OUT_OF_REACH} This is the last list.` : fault.message;
       return { ok: false };
     }
@@ -5282,12 +5313,14 @@ const sources: Sources = {
 
   // The inbox of the person: the issues and pull requests of the last read of GitHub (`readIssues`), the newest change
   // first. `signedIn` is whether this phone is signed in to GitHub. `fault` is why the last read failed, or after a 401
-  // that the person signs in again. `loaded` is false until the first read after a sign-in ends.
+  // that the person signs in again. `loaded` is false until the first read after a sign-in ends. `top` is the top
+  // priority, one issue at most, and none on a phone that is not signed in.
   loadIssues: ([live, _signedIn, zero], store): Issues => {
     useLive = live;
-    if (!live) return { signedIn: fixtureGithub.signedIn, items: issueRows().map((i) => issueView(i, zero)), fault: '', loaded: true };
+    const top = (): Issue[] => [topRow()].flatMap((i) => (i ? [issueView(i, zero)] : []));
+    if (!live) return { signedIn: fixtureGithub.signedIn, items: issueRows().map((i) => issueView(i, zero)), top: top(), fault: '', loaded: true };
     const kept = githubKept(store);
-    return { signedIn: kept !== null, items: kept ? issueRows().map((i) => issueView(i, zero)) : [], fault: githubFault, loaded: kept === null || githubRead || githubFault !== '' };
+    return { signedIn: kept !== null, items: kept ? issueRows().map((i) => issueView(i, zero)) : [], top: kept ? top() : [], fault: githubFault, loaded: kept === null || githubRead || githubFault !== '' };
   },
 
   // The comments of one item, oldest first (GET /repos/<owner>/<repo>/issues/<number>/comments, every page up to
@@ -5366,7 +5399,7 @@ const sources: Sources = {
     if (!useLive) {
       ended();
       const kept = fixtureIssues();
-      const item = kept.items.find((i) => i.id === id);
+      const item = kept.items.find((i) => i.id === id) ?? (kept.top?.id === id ? kept.top : undefined);
       if (!item) return { ok: false, error: 'This issue is not in your inbox.', id, act, closed: false };
       const say = (body: string): void => {
         kept.count += 1;
@@ -5376,11 +5409,11 @@ const sources: Sources = {
       if (act === 'comment') say(words.trim());
       else if (act === 'tick') item.tasks = item.tasks.map((t) => (t.index === index ? { ...t, checked } : t));
       else if (act === 'approve') pullApproved.add(`${id} ${words}`);
-      else kept.items = kept.items.filter((i) => i.id !== id);
+      else [kept.items, kept.top] = [kept.items.filter((i) => i.id !== id), kept.top?.id === id ? null : kept.top];
       item.at = at - launchAt;
       return { ok: true, error: '', id, act, closed: act === 'close' || act === 'merge' };
     }
-    const [now, where] = [issueRows().find((i) => i.id === id), issuePath(id)];
+    const [now, where] = [issueRow(id), issuePath(id)];
     if (!now || where === '') {
       ended();
       return { ok: false, error: 'This is no longer in your inbox.', id, act, closed: false };

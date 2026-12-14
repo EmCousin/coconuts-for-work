@@ -394,10 +394,12 @@ shape GitHubPoll
 
 // The inbox of the person: the issues and pull requests that GitHub has assigned to them, the newest change first.
 // `signedIn` is whether this phone is signed in to GitHub. `fault` says why the phone could not read GitHub, or is
-// empty. `loaded` is false until the first read after a sign-in ends.
+// empty. `loaded` is false until the first read after a sign-in ends. `top` is the top priority (docs/issues.md): the
+// open issue with the label `top priority` that changed last, one at most, whoever it is assigned to.
 shape Issues
   signedIn: bool
   items: Issue[]
+  top: Issue[]
   fault: string
   loaded: bool
 
@@ -554,9 +556,11 @@ shape Change
   where: string
 
 // Whether the app is in front: a message that comes while it is in the background plays no tap (`hearing`).
+// `onLine` is whether the device has a network at all: the alert at the top then says "No internet connection".
 shape Page
   visibilityState: string
   platform: string
+  onLine: bool
 
 // The facts of the screen that the app reads: Reduce Motion keeps the coconut that waits still (CoconutLoader), and
 // Increase Contrast (`prefersContrast` is "more") deepens the blue of the person's bubble.

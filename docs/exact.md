@@ -19,7 +19,7 @@ in `backend/` is unchanged.
 | File | What |
 |---|---|
 | `app.contract` | The root: the tab bar with the tabs of the member's layout (pages, and Chat where the layout has it), and the field of the bar above it, Home, the page of an issue, a chat, a page of the Library, All pages, Recent, the detail of the AI spend, the company menu, Settings, the sign-in to GitHub, the bar and its chat, the composer and the menus |
-| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, the rows of Home and Recent, the chart and the rows of the AI spend, and what the sheets and the screens share (below, "Shared parts") |
+| `parts.contract` | Parts that only draw: the rows of a chat (bubble, quote, sender, the time between groups, New line, photo tile, Library page, background process, notice), the row and the page of an issue, the working line, the alert at the top of a tab screen, the rows of Home and Recent, the chart and the rows of the AI spend, and what the sheets and the screens share (below, "Shared parts") |
 | `loader.contract` | The coconut that waits (`CoconutLoader.swift`): three dots that break from the mark into a juggle, a throw that goes wide after 20 seconds and every 30 after, and the still mark that pulses under Reduce Motion |
 | `shapes.contract` | The records `app.ts` answers |
 | `app.ts` | The data module: the pairing, the connection to the Mac, the Mac's state and its cache, the queue, attachments, and the fixture of the tests |
@@ -687,7 +687,46 @@ reads one pull request (checks, merge state, the review of the person, the merge
 `loadIssueComments` reads the comments of one item. `actIssue` writes a comment, a tick or a close to GitHub and puts
 the item of the answer into the list at once. No act is sent twice by itself. The app reads no key of the Mac for the
 inbox: an older Mac still sends `has.issues`, `issues` and `issues_fault`, and the app does not look at them. The fixture
-is signed in as `fixture` with three items; its acts, its sign-out and its sign-in change them in memory, with no network.
+is signed in as `fixture` with four items and one top priority; its acts, its sign-out and its sign-in change them in memory, with no network.
+
+## The alert at the top
+
+Each tab screen (a page tab, Chat) and Home of the one bar has one place for an alert, under the bar of the screen and
+over its content (`TopAlert` in `parts.contract`). It shows one thing at most, the first of these that holds:
+
+1. **No connection to the Mac.** A paired phone that has had no connection to its Mac for more than 5 seconds
+   (`connectGrace` of `app.contract`) says "Not connected to your Mac", with one gray line under it: why, when the app
+   knows (the banner of a round that failed, as "Your Mac does not answer. Check that it is awake."), else "Trying
+   again…". A device with no network at all (`onLine` of `exactPage`) says "No internet connection" and "Coconuts
+   connects again when you are back online". The Android host of this Exact does not report it, so an Android phone
+   says "Not connected to your Mac" there too. A tap starts a new round now (`reconnectNow`, at most once in 10 seconds)
+   and reads the state again. The alert goes by itself when the Mac answers.
+2. **The top priority.** A phone that is signed in to GitHub shows the open issue with the label `top priority`
+   ([issues.md](issues.md), "The top priority"): "Top priority" small in the orange of an issue that waits, and the
+   title of the issue on two lines at most. A tap opens the page of the issue.
+
+With neither, the place is not there, and the screen is as before. The alert is in the flow of the screen: it takes its
+own height and covers nothing, so the tab bar, the field of Ask and the one bar stay where they are. On a page tab and
+on Chat it stays under the bar while the content scrolls; on Home it is the first row of the list, under the two glass
+buttons. A search of the bar covers the screen, so it hides the alert.
+
+The 5 seconds are counted on the clock while the app is in front (`lostAt`, `lostLong`), and each return to the app
+starts them again. So the connection of a launch and of a return shows no alert, as it shows no banner (Live data,
+"Reads"; #599). Until the alert shows, the line "Connecting to <Mac>…" of the screens is as before; the alert takes its
+place, with the same words under its title when they say why.
+
+The card is white on the ground, round at 14 and 44 points high at least, and the whole card is the control. The
+warning has the alert sign and its title in the red of a failure (`attention`). VoiceOver reads the card as one button:
+its words, then what a tap does. Its title stops growing at 24 points and its small lines at 20, as a row of the inbox.
+
+Data. `home.connected` is the connection (`loadHome`). The top priority is `top` of `loadIssues`, at most one issue,
+which `readIssues` reads with the inbox (issues.md). The page of an issue finds it there when it is no item of the
+inbox, and `actIssue` takes a comment and Close issue on it. In the fixture it is the issue #390 of `fixtureIssues`.
+The fixture has no Mac, so it never shows the alert of the connection; the tests of that alert answer `loadHome`, so
+only `contract verify` runs them.
+
+Nothing here needs a new binary: no native module, no grant and no key of `app.json`. `onLine` is a fact that the host
+of Exact answers to any Contract that reads it.
 
 ## The fixture of the tests
 
@@ -1367,6 +1406,16 @@ tests of the fixture fail: a build without the setting does not read the fixture
 plain `web-build` has the setting empty. Seen on the web host at 390 by 844 points: the pairing screen has no "Try the
 demo", and Settings of the fixture says "Your Mac" and "Not connected". Not checked: a phone, the Mac app, and an
 update over the air on a phone that keeps an answer of `loadSaved` from before the field `fixture`.
+
+The alert at the top, 2026-12-14. On the web host at 390 by 844 and 1280 by 900 points, light and dark, and at the
+largest text size: the top priority on Finance, Chat and Home of the one bar, and its issue from a tap; with the
+connection held as lost in a scratch copy (the fixture has no Mac), "Not connected to your Mac" after 5 seconds and "No
+internet connection" with `prefer online false`. `bun exact.mjs test web`: 89 pass. `bun exact.mjs verify`: 63 findings
+(55 before), none on the alert itself. The alert takes 60 points, so other rows of a list lie under the field of Ask
+at the end of a test, and at the largest text size the AI spend of Finance reaches that field and the page of a tab
+with no page gets no height. `contract verify` runs the two tests of the lost connection, and they pass; the two tests
+of the AI spend that answer a source fail there before and after. Not checked: an iPhone, an Android phone, the Mac
+app, GitHub itself (the search, a rate limit, a 401), and `onLine` on a device.
 
 ## Build
 

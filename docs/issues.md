@@ -35,10 +35,11 @@ An organization on GitHub can limit the apps that read its repositories. Then th
 Each request has `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
 
 - The list: two searches, `GET /search/issues?q=is:open assignee:@me archived:false&sort=updated&per_page=50` (the issues and pull requests assigned to the person) and `GET /search/issues?q=is:open is:pr review-requested:@me archived:false&sort=updated&per_page=50` (the pull requests that wait on their review; GitHub drops one once they review it). The phone lists each item once, the newest change first, at most 50.
+- The top priority: one more search with the list, `GET /search/issues?q=is:open is:issue label:"top priority" archived:false user:<owner> ...&sort=updated&per_page=1`, with a `user:` for each owner of a repository of the inbox, at most five (The top priority, below).
 - The comments of one item: `GET /repos/<owner>/<repo>/issues/<number>/comments?per_page=100`, every page (up to 1,000 comments), oldest first.
 - A pull request on its page: one `POST /graphql` for its state, draft, `mergeStateStatus`, `reviewDecision`, head commit, the last review of the person, the check runs and statuses of the head commit, the permission of the person on the repository and its merge methods. It reads again after each act, and every 2 seconds while GitHub still works out whether it can merge (`UNKNOWN`).
 
-The phone reads the list once it is signed in, when the Chat tab or Home of the one bar shows, once a minute while it is on the screen, and after each act. When GitHub limits the rate (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), the phone keeps the last list, says so in one quiet line, and asks nothing until the time that GitHub gave. A read that fails for another reason also keeps the last list and says why.
+The phone reads the list once it is signed in, when the Chat tab or Home of the one bar shows, when the app comes to the front, once a minute while the app is on the screen (on any tab, because the top priority shows on every tab), and after each act. When GitHub limits the rate (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), the phone keeps the last list, says so in one quiet line, and asks nothing until the time that GitHub gave. A read that fails for another reason also keeps the last list and says why.
 
 ## A pull request
 
@@ -54,6 +55,19 @@ When more than one item waits, the first row of the inbox is "Go through all 4".
 - After the last item the page says how many the person answered ("You answered 3 of 4. The rest stay in your inbox."), with Back to the inbox.
 
 It reads and writes nothing more than the page of an item does. A row of the inbox still opens one item alone.
+
+## The top priority
+
+A company has one top priority: the open issue with the label `top priority`. The app shows it at the top of each tab screen and of Home of the one bar, over everything else: "Top priority" small over the title of the issue (the alert at the top, docs/exact.md). A tap opens the page of the issue, as a row of the inbox does.
+
+- The label is a label of GitHub with that name, in a repository of an organization or a person that owns a repository of the inbox. The search names those owners, because a search without them would cover every public repository of GitHub. A person with an empty inbox sees no top priority. Coconuts makes no label and sets none: a person or an agent puts it on an issue on GitHub (`gh issue edit <number> --add-label "top priority"`) and takes it off there.
+- There is only one. When more than one open issue has the label, the app shows the one that changed last, and no list of the others. Take the label off the old one.
+- It need not be assigned to the person. Members whose inboxes have the same owners see the same one. A member whose inbox also has items of another owner, such as a public organization, can see an issue of that owner there when it has the label and changed later. An issue that is also assigned to the person is a row of their inbox too.
+- The phone reads it with each read of the inbox, as the same person, and stops with it for a rate limit. When this one search fails, the inbox is read all the same and the last top priority stays.
+- A phone that is not signed in to GitHub, and a company with no such issue, show nothing in that place: no empty state, and nothing that asks for a sign-in.
+- A closed issue is no top priority. Close issue on its page takes it from the top at once.
+
+When the phone has no connection to its Mac, the same place says that first, and the top priority comes back with the connection.
 
 ## What the phone writes
 
@@ -121,7 +135,7 @@ of a phone answers `decisions: []` for an app from before 2026-12-10, which merg
 
 ## The fixture of the tests
 
-The tests have no Mac and read nothing from the network (docs/exact.md, "The fixture of the tests"). Their fixture is signed in as `fixture` with three items. Sign out and the sign-in work there too: the sign-in shows a code that GitHub does not know, and the fixture grants it at the first ask.
+The tests have no Mac and read nothing from the network (docs/exact.md, "The fixture of the tests"). Their fixture is signed in as `fixture` with four items and one top priority, #390, which is assigned to another member and so is no item of the inbox. Sign out and the sign-in work there too: the sign-in shows a code that GitHub does not know, and the fixture grants it at the first ask.
 
 The fixture pull request #408 can merge, and its three checks passed.
 

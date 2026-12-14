@@ -956,6 +956,37 @@ component IssueLine
           text age font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         text `${item.review ? "Review requested · " : item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" font-size="min(-exact-footnote, 20px)" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
 
+// The alert at the top of a tab screen (docs/exact.md, "The alert at the top"): one card under the bar of the screen,
+// round at 14 and 44 points high at least, and the whole card is the control. A warning (no connection to the Mac) has
+// the alert sign and its title in the red of a failure, with one gray line under it that says what happens next. The
+// top priority has "Top priority" small in the orange of an issue that waits (IssueLine) over the title of the issue,
+// which takes two lines at most, and the chevron of a row that opens. The card is white, not the orange ground of a
+// row of the inbox, so it reads as one thing apart from the list under it. The title stops growing at 24 points and
+// the small lines at 20, as the rows of the inbox, since the card stands over the screen as a bar does.
+component TopAlert
+  props
+    warning: bool
+    eyebrow: string
+    title: string
+    detail: string
+    // What a tap does, for VoiceOver.
+    hint: string
+    act: action
+    test: string
+  view
+    button press=act appearance="none" display="flex" flex-direction="row" align-items="center" gap=10 text-align="start" min-height=44 margin="8px 16px" padding="10px 14px" box-sizing="border-box" border-radius=14 flex-shrink=0 background-color=cardFill() aria-label=`${eyebrow != "" ? `${eyebrow}: ` : ""}${title}${detail != "" ? `. ${detail}` : ""}. ${hint}` testId=test
+      if warning
+        image "symbol:alert-fill" font="-exact-body" font-size="min(-exact-body, 26px)" color=attention() flex-shrink=0 aria-hidden=true
+      column flex=1 min-width=0 gap=2
+        if eyebrow != ""
+          text eyebrow font="-exact-caption1" font-size="min(-exact-caption1, 20px)" font-weight=600 color=hueInk("orange") line-clamp=1 testId=`${test}-eyebrow`
+        text title font="-exact-subheadline" font-size="min(-exact-subheadline, 24px)" font-weight=600 color=(warning ? attention() : primary()) line-clamp=2 class=Breaks testId=`${test}-title`
+        if detail != ""
+          text detail font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color=quiet() line-clamp=2 class=Breaks testId=`${test}-detail`
+      // The chevron is a letter: `symbol:forward-chevron` draws blank in a button of the web host.
+      if not warning
+        text "›" font="-exact-title3" font-size="min(-exact-title3, 26px)" color="-exact-tertiary-label" flex-shrink=0 aria-hidden=true
+
 // Go through all: the first row of the inbox when more than one item waits. It opens the page of the first item, and
 // each next item takes its place (WalkBar), so the person answers one after the other and opens no row. It has the
 // ground and the ink of the rows under it, and is 44 points high at least.

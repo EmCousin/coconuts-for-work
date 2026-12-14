@@ -1180,7 +1180,7 @@ test "an AI spend that did not load says why, with Try again"
 test "the inbox says why a read of GitHub failed"
   answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
   answer source loadGithub with {"answered": true, "signedIn": true, "login": "juno"}
-  answer source loadIssues with {"signedIn": true, "items": [], "fault": "GitHub did not answer.", "loaded": true}
+  answer source loadIssues with {"signedIn": true, "items": [], "top": [], "fault": "GitHub did not answer.", "loaded": true}
   clock data
   clock settle
   tap "tab-chats"
@@ -1495,6 +1495,10 @@ test "a chat draws an agent's HTML document in its row, and a tap opens it full 
   clock settle
   tap "tab-chats"
   clock settle
+  // With the top priority over the list, the row of Juno lies under the field of Ask, which would take the tap. The
+  // list runs under that field, so the row counts as in view: a row further down brings it up.
+  scroll "chat-00000000-0000-4000-8000-000000000005"
+  clock settle
   tap "chat-dm-t-acme-juno"
   clock settle
   clock data
@@ -1746,13 +1750,149 @@ test "Settings shows GitHub, and after Sign out the inbox offers the sign-in"
   expect text "issues-sign-in-words" == "Sign in to GitHub to see what waits on you"
   expect tree missing "issue-example--shop--412"
 
+// The alert at the top of each tab screen (docs/exact.md, "The alert at the top") shows the top priority of GitHub
+// (docs/issues.md, "The top priority"): the one open issue with the label `top priority`. A tap opens it as a row of
+// the inbox does, also when it is assigned to another member and so is no row of the inbox.
+test "the top priority shows at the top of each tab, and a tap opens its issue"
+  stored fixture true
+  clock data
+  clock settle
+  expect text "slot1-top-priority-eyebrow" == "Top priority"
+  expect text "slot1-top-priority-title" == "Checkout fails for cards that need a bank approval"
+  expect tree missing "slot1-top-connection"
+  tap "tab-chats"
+  clock settle
+  expect text "chats-top-priority-title" == "Checkout fails for cards that need a bank approval"
+  expect tree missing "issue-example--shop--390"
+  tap "chats-top-priority"
+  clock settle
+  clock data
+  expect text "issue-title" == "Checkout fails for cards that need a bank approval"
+  expect text "issue-meta" == "shop#390 · mira · top priority, checkout"
+  expect tree has "issue-close"
+  back
+  clock settle
+  expect text "chats-title" == "Chat"
+  expect tree has "chats-top-priority"
+
+// Home of the one bar has the same alert, over the inbox.
+test "the top priority shows on Home of the one bar"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  tap "settings-layout-one-bar"
+  clock data
+  clock settle
+  expect tree has "home"
+  expect text "home-top-priority-title" == "Checkout fails for cards that need a bank approval"
+
+// A phone that is not signed in to GitHub has no top priority: the place is not there, and nothing asks for a sign-in.
+test "signed out of GitHub, no top priority shows"
+  stored fixture true
+  clock data
+  clock settle
+  expect tree has "slot1-top-priority"
+  tap "slot1-settings"
+  clock settle
+  clock data
+  tap "settings-github"
+  clock settle
+  clock data
+  tap "github-sign-out"
+  clock data
+  clock settle
+  back
+  clock settle
+  back
+  clock settle
+  expect tree missing "slot1-top-priority"
+  tap "tab-chats"
+  clock settle
+  expect tree missing "chats-top-priority"
+
+// The top priority leaves the alert when its issue closes.
+test "a closed top priority leaves the top of the tabs"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-top-priority"
+  clock settle
+  clock data
+  tap "issue-close"
+  clock data
+  clock settle
+  expect tree missing "issue-title"
+  expect tree missing "slot1-top-priority"
+
+// A paired phone with no connection to its Mac says so in the alert, but only after `connectGrace` (5 seconds), so the
+// connection of a launch shows nothing. A tap starts a new round and reads the state again, and the alert goes when
+// the Mac answers. These tests answer a source, so `contract verify` runs them, and a host skips them. They answer the
+// layout too: the world of `contract verify` answers a source that a test leaves open with made-up values, and a
+// made-up layout keeps its tasks running in the place of the clock of the test.
+test "the alert says Not connected to your Mac after five seconds, and goes when the Mac answers"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadGithub with {"answered": true, "signedIn": false, "login": ""}
+  answer source loadIssues with {"signedIn": false, "items": [], "top": [], "fault": "", "loaded": true}
+  answer source loadHome with {"agents": [], "main": {"id": "", "name": ""}, "spaceAgents": [], "spaceFiles": 0, "spaceName": "", "groups": false, "groupPeople": [], "mac": "Mac", "mainAgent": false, "connected": false, "chats": [], "deleted": [], "live": true, "banner": "Connecting to Mac…"}
+  answer source loadArrangement with {"json": "{}", "textSize": "medium", "oneBar": false, "tabs": [], "read": false, "layouts": [], "mine": "", "defaultId": ""}
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect tree missing "chats-top-connection"
+  expect tree has "chats-banner"
+  clock +4000
+  expect tree missing "chats-top-connection"
+  clock +1500
+  expect state lostLong == true
+  expect text "chats-top-connection-title" == "Not connected to your Mac"
+  expect text "chats-top-connection-detail" == "Trying again…"
+  expect tree missing "chats-banner"
+  tap "chats-top-connection"
+  clock settle
+  answer source loadHome with {"agents": [], "main": {"id": "", "name": ""}, "spaceAgents": [], "spaceFiles": 0, "spaceName": "", "groups": false, "groupPeople": [], "mac": "Mac", "mainAgent": false, "connected": true, "chats": [], "deleted": [], "live": true, "banner": ""}
+  tap "chats-top-connection"
+  clock data
+  clock +10
+  expect state lostLong == false
+  expect tree missing "chats-top-connection"
+
+// The alert shows one thing: with no connection, that comes before the top priority, which comes back with the Mac.
+// Why the Mac did not answer shows under the title when the app knows. (No test has the words of a device with no
+// network: `prefer online false` is a step of a host, and the fixture of a host has no Mac to lose.)
+test "no connection comes before the top priority in the alert"
+  answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
+  answer source loadGithub with {"answered": true, "signedIn": true, "login": "juno"}
+  answer source loadIssues with {"signedIn": true, "items": [], "top": [{"id": "example/shop#390", "key": "example--shop--390", "repo": "shop", "number": 390, "url": "https://example.com/shop/issues/390", "pullRequest": false, "title": "Checkout fails for cards that need a bank approval", "body": [], "tasks": [], "done": 0, "labels": ["top priority"], "author": "mira", "comments": 0, "at": 0, "review": false}], "fault": "", "loaded": true}
+  answer source loadHome with {"agents": [], "main": {"id": "", "name": ""}, "spaceAgents": [], "spaceFiles": 0, "spaceName": "", "groups": false, "groupPeople": [], "mac": "Mac", "mainAgent": false, "connected": false, "chats": [], "deleted": [], "live": true, "banner": "Your Mac does not answer. Check that it is awake."}
+  answer source loadArrangement with {"json": "{}", "textSize": "medium", "oneBar": false, "tabs": [], "read": false, "layouts": [], "mine": "", "defaultId": ""}
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  expect text "chats-top-priority-title" == "Checkout fails for cards that need a bank approval"
+  expect tree missing "chats-top-connection"
+  clock +6000
+  expect text "chats-top-connection-title" == "Not connected to your Mac"
+  expect text "chats-top-connection-detail" == "Your Mac does not answer. Check that it is awake."
+  expect tree missing "chats-top-priority"
+  answer source loadHome with {"agents": [], "main": {"id": "", "name": ""}, "spaceAgents": [], "spaceFiles": 0, "spaceName": "", "groups": false, "groupPeople": [], "mac": "Mac", "mainAgent": false, "connected": true, "chats": [], "deleted": [], "live": true, "banner": ""}
+  tap "chats-top-connection"
+  clock data
+  clock +10
+  expect tree missing "chats-top-connection"
+  expect tree has "chats-top-priority"
+
 // A read of the sign-in to GitHub that could not tell (Exact gives a Keychain item that it could not read at a launch
 // as none) is asked again, after 1 second, then after 3, and asks GitHub for no code; a read that finds the sign-in
 // ends the doubt.
 test "a read of the GitHub sign-in that could not tell is asked again, and a later read finds it"
   answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
   answer source loadGithub with {"answered": false, "signedIn": false, "login": ""}
-  answer source loadIssues with {"signedIn": false, "items": [], "fault": "", "loaded": true}
+  answer source loadIssues with {"signedIn": false, "items": [], "top": [], "fault": "", "loaded": true}
   clock data
   clock settle
   expect state githubTries == 0
@@ -1780,7 +1920,7 @@ test "a read of the GitHub sign-in that could not tell is asked again, and a lat
 test "the inbox offers no sign-in while the GitHub sign-in is in doubt"
   answer source loadSaved with {"answered": true, "paired": true, "macName": "Mac", "deviceId": "phone"}
   answer source loadGithub with {"answered": false, "signedIn": false, "login": ""}
-  answer source loadIssues with {"signedIn": false, "items": [], "fault": "", "loaded": true}
+  answer source loadIssues with {"signedIn": false, "items": [], "top": [], "fault": "", "loaded": true}
   clock data
   clock settle
   tap "tab-chats"
