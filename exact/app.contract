@@ -799,6 +799,11 @@ component Coconut
   derive holdBottom = holdY + holdH + holdMenuH
   derive holdLow = viewport.height > 0 ? viewport.height - 40 : 100000
   derive holdShift = holdTop < 60 ? 60 - holdTop : (holdBottom > holdLow ? holdLow - holdBottom : 0)
+  // Large text can wrap differently in the preview. Center the menu when it may no longer fit in place.
+  derive centerHold = android and (viewport.accessibilityTextSize or holdH + holdCapH + holdMenuH > viewport.height - 100)
+  derive holdInPlace = holdY >= 0 and not centerHold
+  // Growing by 9.5% must leave space on both sides of the bubble for the reactions and actions.
+  derive growHold = not still and (not android or (not centerHold and holdH * 0.0475 < 6))
   derive shownId = match shown { case some(c) => c.id, case none => "" }
   derive shownOk = match shown { case some(c) => c.ok, case none => true }
   derive shownError = match shown { case some(c) => c.error, case none => "" }
@@ -2220,9 +2225,10 @@ component Coconut
         for r in [holdRound] key=r
           view position="absolute" inset=0 backdrop-filter="blur(24px)" animation=(still ? "none" : "holdFade 200ms ease-out both") press=closeHold aria-hidden=true testId="hold-backdrop"
           view position="absolute" inset=0 background-color=(android ? "light-dark(rgba(0,0,0,0.32), rgba(0,0,0,0.65))" : "light-dark(rgba(0,0,0,0.12), rgba(0,0,0,0.6))") animation=(still ? "none" : "holdFade 200ms ease-out both") pointer-events="none" aria-hidden=true
-          column position="absolute" left=0 right=0 top=(holdY >= 0 ? holdTop + holdShift : "auto") bottom=(holdY >= 0 ? "auto" : 0) height=(holdY >= 0 ? "auto" : "100%") justify-content=(holdY >= 0 ? "flex-start" : "center") gap=8 padding="0px 16px" align-items=(heldMine ? "flex-end" : "flex-start") testId="hold-group"
+          column position="absolute" left=0 right=0 top=(holdInPlace ? holdTop + holdShift : "auto") bottom=(holdInPlace ? "auto" : 0) height=(holdInPlace ? "auto" : "100%") justify-content=(holdInPlace ? "flex-start" : "center") gap=8 padding="0px 16px" pointer-events=(android ? "none" : none) align-items=(heldMine ? "flex-end" : "flex-start") testId="hold-group"
             if heldReacts
-              row gap=1 padding=6 border-radius=32 backgroundMaterial="glass" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-reactions"
+              // Android glass leaves chat text visible through the reactions. Center the 305px strip when the two 16px margins would push it off screen.
+              row gap=1 padding=6 border-radius=32 pointer-events=(android ? "auto" : none) align-self=(android and viewport.width < 337 ? "center" : "auto") backgroundMaterial=(android ? "none" : "glass") background-color=(android ? raised() : none) animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-reactions"
                 for e in reactionChoices key=e
                   button press=holdReact(e) appearance="none" -exact-press-haptic="impact-soft" position="relative" aria-label=(heldReactions.includes(e) ? `Remove ${e}` : `React with ${e}`) width=48 height=52 border-radius=26 background-color=(heldReactions.includes(e) ? "light-dark(#d1d1d6, #48484a)" : "transparent") display="flex" align-items="center" justify-content="center" testId=`hold-react-${e}`
                     text e font="-exact-title1" font-size="min(-exact-title1, 32px)"
@@ -2232,7 +2238,7 @@ component Coconut
             // runs it rather than sampling it. Under Reduce Motion it stays at its size.
             // The lifted bubble of the person is the bubble of the chat: the same blue, white words, padding, corners
             // and line height (`Bubble`), so its words stand where they stood.
-            column padding=(heldMine ? "10px 15px" : "9px 14px") border-radius=20 width=(holdW > 0 ? holdW : "auto") max-width="87%" box-sizing="border-box" scale=(still ? 1 : 1.095) translate=(still ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? bubbleFill(sharp) : otherFill()) accent-color=(heldMine ? onBubble() : ink()) testId="hold-bubble"
+            column padding=(heldMine ? "10px 15px" : "9px 14px") border-radius=20 width=(holdW > 0 and not centerHold ? holdW : "auto") max-width=(centerHold ? "100%" : "87%") max-height=(centerHold ? max(44, viewport.height - holdCapH - holdMenuH - 16) : none) overflow=(android ? "hidden" : none) pointer-events=(android ? "auto" : none) box-sizing="border-box" scale=(growHold ? 1.095 : 1) translate=(not growHold ? "0% 0%" : (heldMine ? "-4.75% 0%" : "4.75% 0%")) animation=(still ? "none" : not growHold ? "holdFade 200ms ease-out both" : (heldMine ? "holdLiftMine 240ms cubic-bezier(0.22, 1, 0.36, 1) both" : "holdLiftTheirs 240ms cubic-bezier(0.22, 1, 0.36, 1) both")) background-color=(heldMine ? bubbleFill(sharp) : otherFill()) accent-color=(heldMine ? onBubble() : ink()) testId="hold-bubble"
               if heldMine
                 column color=onBubble() line-height=1.5
                   if heldParas.length > 0
@@ -2245,7 +2251,7 @@ component Coconut
                     Paras(paras=heldParas, blue=false)
                   else
                     text heldBody markup="markdown" line-clamp=12 class=Breaks
-            column width=250 padding="8px 0px" border-radius=20 background-color=raised() box-shadow="inset 0 0 0 0.5px light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.12))" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
+            column width=250 padding="8px 0px" pointer-events=(android ? "auto" : none) border-radius=20 background-color=raised() box-shadow="inset 0 0 0 0.5px light-dark(rgba(0,0,0,0.12), rgba(255,255,255,0.12))" overflow="hidden" animation=(still ? "none" : "holdFade 200ms ease-out both") testId="hold-actions"
               // As Messages: Reply first, for a message that takes one.
               if heldReacts
                 HoldAction(label="Reply", symbol="symbol:icon.reply", red=false, act=holdReply)
