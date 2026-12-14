@@ -3179,10 +3179,11 @@ component Coconut
               // screen has no field, no composer and no menu. The tab bar of the person hides under it (`barHidden`).
               if e.name == "view"
                 column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="view-screen"
-                  row align-items="center" gap=10 padding="calc(var(--exact-safe-area-inset-top) + 8px) 8px 8px 16px" background-color=ink() flex-shrink=0 testId="view-banner"
+                  // The banner inverts the page colors under the Android status icons.
+                  row align-items="center" gap=10 padding="calc(var(--exact-safe-area-inset-top) + 8px) 8px 8px 16px" background-color=ink() status-bar-style=(android ? (theme == "dark" ? "dark-content" : "light-content") : "") flex-shrink=0 testId="view-banner"
                     image "symbol:icon.eye" font="-exact-body" font-weight=600 color=onInk() aria-hidden=true
-                    text (previewId != "" ? `Previewing ${viewName != "" ? viewName : "a layout"}` : `Viewing as ${viewName != "" ? viewName : "a member"}`) role="heading" aria-level=2 font="-exact-body" font-size="min(-exact-body, 24px)" font-weight=600 color=onInk() line-clamp=1 flex=1 min-width=0 testId="view-title"
-                    button press=back appearance="none" min-height=36 padding="0px 16px" border-radius=18 background-color=onInk() testId="view-done"
+                    text (previewId != "" ? `Previewing ${viewName != "" ? viewName : "a layout"}` : `Viewing as ${viewName != "" ? viewName : "a member"}`) role="heading" aria-level=2 font="-exact-body" font-size="min(-exact-body, 24px)" font-weight=600 color=onInk() line-clamp=(android ? 2 : 1) flex=1 min-width=0 testId="view-title"
+                    button press=back appearance="none" min-height=36 padding="0px 16px" border-radius=18 background-color=onInk() -exact-hit-slop=(android ? "6px 0px" : none) testId="view-done"
                       text "Done" font="-exact-subheadline" font-size="min(-exact-subheadline, 22px)" font-weight=600 color=ink()
                   if pending(viewGot) and viewSeen.length == 0
                     column flex=1 align-items="center" justify-content="center" testId="view-loading"
