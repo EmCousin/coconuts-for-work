@@ -3809,6 +3809,21 @@ const pullRefusal = (error: unknown, what: 'approval' | 'merge'): GithubError =>
 };
 // The address of a pull request at the API of GitHub, from its `id`.
 const pullPath = (id: string): string => issuePath(id).replace(/\/issues\/(\d+)$/, '/pulls/$1');
+
+/// The message of a squash: the title with the number, and the description without its HTML comments.
+function squashText(title: string, number: number, body: string): { commit_title: string; commit_message: string } {
+  return { commit_title: `${title.trim()} (#${number})`, commit_message: body.replace(/<!--[\s\S]*?-->/g, '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() };
+}
+
+async function squashMessage(store: Store, id: string): Promise<{ commit_title?: string; commit_message?: string }> {
+  try {
+    const pull = (await githubCall(store, 'GET', pullPath(id))).data as { title?: string; number?: number; body?: string | null } | null;
+    if (!pull || typeof pull.title !== 'string' || typeof pull.number !== 'number') return {};
+    return squashText(pull.title, pull.number, pull.body ?? '');
+  } catch {
+    return {};
+  }
+}
 // The address of one item at the API of GitHub, from its `id` (`<owner>/<repo>#<number>`), or empty.
 const issuePath = (id: string): string => {
   const found = /^([^/#\s]+)\/([^/#\s]+)#(\d+)$/.exec(id);
@@ -5350,7 +5365,12 @@ const sources: Sources = {
         pullApproved.add(`${id} ${words}`);
       } else if (act === 'merge') {
         if (!now.pull_request) throw new GithubError(409, 'Only a pull request merges.');
-        await githubCall(store, 'PUT', `${pullPath(id)}/merge`, { merge_method: text, sha: words }).catch((error: unknown) => {
+        // A squash made through the API takes only the title as its message, whatever the repository's setting says.
+        // The description of a pull request can end with a paragraph that a check of the repository reads on `main`
+        // (which model wrote the change), so a squash carries the title and the description, as GitHub's own button
+        // does where the setting is "title and description". A read that fails leaves the message to GitHub.
+        const said = text === 'squash' ? await squashMessage(store, id) : {};
+        await githubCall(store, 'PUT', `${pullPath(id)}/merge`, { merge_method: text, sha: words, ...said }).catch((error: unknown) => {
           throw pullRefusal(error, 'merge');
         });
         issueActs.set(id, { item: null, left: 3 });
