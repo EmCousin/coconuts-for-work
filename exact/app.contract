@@ -16,7 +16,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull, People, MemberView, ViewPage, ViewChat from "./shapes.contract"
-use AskBar, TopAlert, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
+use AskBar, TopAlert, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, hueInk, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus, push as messagePush, PushEvent from "@exact/push"
@@ -935,6 +935,12 @@ component Coconut
   derive lost = mode == "live" and not home.connected
   derive lostShown = lost and lostLong
   derive topShown = not lostShown and issues.top.length > 0
+  // On a short Android screen the alert and Ask together can leave no space for an inbox row.
+  // Use the toolbar's text button there. Keep the full announcement for TalkBack.
+  derive alertInBar = android and not searching and viewport.width > viewport.height + viewport.keyboardHeight and viewport.height < 500
+  // Finance can already have a second text button for the total and range.
+  derive alertBesideSpend = tabKey == "grow" and not spaceOff.includes("ai_spend") and spend.state != "off"
+  derive lostDetail = not page.onLine ? "Coconuts connects again when you are back online" : home.banner != "" and not home.banner.startsWith("Connecting to ") ? connectionNotice : "Trying again…"
   task losing when lost and page.visibilityState == "visible" and not lostLong
     every(250, lostTick)
   // The first tick comes 250 milliseconds after the connection went, so the count starts that much earlier. The time
@@ -3431,12 +3437,19 @@ component Coconut
                     if nav.tab == e.name and library.pages.filter(p => p.id == tabPageId).length > 0
                       button popovertarget=`page-menu-${tabPageId}` aria-label="Page actions" testId=`${e.name}-actions`
                         image "symbol:ellipsis"
+                    if alertInBar and lostShown
+                      button press=retryConnection color=attention() aria-label=`${page.onLine ? "Not connected to your Mac" : "No internet connection"}. ${lostDetail}. Tap to try again now` testId=`${e.name}-top-connection`
+                        text (alertBesideSpend ? "Retry" : page.onLine ? "Not connected to your Mac" : "No internet connection")
+                    else if alertInBar and topShown
+                      for it in issues.top.slice(0, 1) key=it.id
+                        button press=openIssue(it.key) color=hueInk("orange") aria-label=`Top priority: ${it.title}. Opens the issue` testId=`${e.name}-top-priority`
+                          text (alertBesideSpend ? "Priority" : `Top priority · ${it.title}`)
                   if home.banner != "" and not lostShown
                     text connectionNotice font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId=`${e.name}-banner`
                   // The alert at the top: no connection to the Mac, else the top priority. A search covers the screen, so it hides it.
-                  if not searching and lostShown
+                  if not searching and not alertInBar and lostShown
                     TopAlert(warning=true, eyebrow="", title=(page.onLine ? "Not connected to your Mac" : "No internet connection"), detail=(not page.onLine ? "Coconuts connects again when you are back online" : home.banner != "" and not home.banner.startsWith("Connecting to ") ? connectionNotice : "Trying again…"), hint="Tap to try again now", act=retryConnection, test=`${e.name}-top-connection`)
-                  else if not searching and topShown
+                  else if not searching and not alertInBar and topShown
                     for it in issues.top.slice(0, 1) key=it.id
                       TopAlert(warning=false, eyebrow="Top priority", title=it.title, detail="", hint="Opens the issue", act=openIssue(it.key), test=`${e.name}-top-priority`)
                   // AI spend, near the top of Finance (the owner, 2026-12-12): what the agents of the space cost today,
@@ -3522,6 +3535,13 @@ component Coconut
                       button href="/settings" aria-label="Settings" testId="chats-settings"
                         image "symbol:person-fill"
                       text chatName role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
+                      if alertInBar and lostShown
+                        button press=retryConnection color=attention() aria-label=`${page.onLine ? "Not connected to your Mac" : "No internet connection"}. ${lostDetail}. Tap to try again now` testId="chats-top-connection"
+                          text (page.onLine ? "Not connected to your Mac" : "No internet connection")
+                      else if alertInBar and topShown
+                        for it in issues.top.slice(0, 1) key=it.id
+                          button press=openIssue(it.key) color=hueInk("orange") aria-label=`Top priority: ${it.title}. Opens the issue` testId="chats-top-priority"
+                            text `Top priority · ${it.title}`
                       if home.groups and (page.platform == "web" or android)
                         button press=openGroup aria-label="New chat" testId="chats-new-group"
                           image "symbol:compose"
@@ -3531,9 +3551,9 @@ component Coconut
                   if home.banner != "" and not lostShown
                     text connectionNotice font="-exact-footnote" color="-exact-secondary-label" padding="0px 24px 6px" testId="chats-banner"
                   // The alert at the top: no connection to the Mac, else the top priority. A search covers the screen, so it hides it.
-                  if not searching and lostShown
+                  if not searching and not alertInBar and lostShown
                     TopAlert(warning=true, eyebrow="", title=(page.onLine ? "Not connected to your Mac" : "No internet connection"), detail=(not page.onLine ? "Coconuts connects again when you are back online" : home.banner != "" and not home.banner.startsWith("Connecting to ") ? connectionNotice : "Trying again…"), hint="Tap to try again now", act=retryConnection, test="chats-top-connection")
-                  else if not searching and topShown
+                  else if not searching and not alertInBar and topShown
                     for it in issues.top.slice(0, 1) key=it.id
                       TopAlert(warning=false, eyebrow="Top priority", title=it.title, detail="", hint="Opens the issue", act=openIssue(it.key), test="chats-top-priority")
                   scroll id="chats-scroll" aria-hidden=searching opacity=(searching ? 0 : 1) flex=1 min-height=0 testId="chats-scroll"
