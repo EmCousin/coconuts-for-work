@@ -2666,7 +2666,7 @@ component Coconut
                       text "AI spend" role="heading" aria-level=1 class=ScreenTitle padding="0px 8px" testId="spend-title"
                       // The choice is as wide as the cards under it, as the segmented control of Stocks and Health.
                       row role="radiogroup" aria-label="Range of the AI spend" width="100%" overflow="hidden" testId="spend-detail-range"
-                        SpendRange(range=spendRange, pick=pickSpend, test="spend-detail-range")
+                        SpendRange(android=android, range=spendRange, pick=pickSpend, test="spend-detail-range")
                       if spend.state == "error" and not pending(spend)
                         Retry(words=spend.error, again=reloadSpend, still=still, test="spend-detail-error", againTest="spend-detail-retry")
                       else if spend.state == "off"
@@ -3395,8 +3395,8 @@ component Coconut
                     column gap=6 padding="2px 16px 10px" border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() flex-shrink=0 testId="spend"
                       row align-items="center" justify-content="space-between" flex-wrap="wrap" gap="4px 12px"
                         text "AI spend" role="heading" aria-level=3 font="-exact-footnote" font-size="min(-exact-footnote, 20px)" font-weight=600 color=quiet() testId="spend-heading"
-                        row role="radiogroup" aria-label="Range of the AI spend" flex-basis="13.5rem" flex-grow=0 max-width="100%" overflow="hidden" testId="spend-range"
-                          SpendRange(range=spendRange, pick=pickSpend, test="spend-range")
+                        row role="radiogroup" aria-label="Range of the AI spend" flex-basis=(android ? "16.5rem" : "13.5rem") flex-grow=0 max-width="100%" overflow="hidden" testId="spend-range"
+                          SpendRange(android=android, range=spendRange, pick=pickSpend, test="spend-range")
                       if spend.state == "error" and not pending(spend)
                         row align-items="center" gap=12 min-height=44 testId="spend-error"
                           text spend.error font="-exact-footnote" font-size="min(-exact-footnote, 20px)" color="-exact-secondary-label" flex=1 min-width=0 class=Breaks testId="spend-error-words"

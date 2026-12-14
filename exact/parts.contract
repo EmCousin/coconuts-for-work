@@ -724,15 +724,17 @@ component Retry
         text "Try again" font="-exact-body" font-weight=600 color=onInk() text-align="center"
 
 // The choice of Day, Week and Month of the AI spend: the system's segmented control. Its words stop growing at 22
-// points, so the three stay on one line.
+// points, so the three stay on one line. Android adds a check beside the selected word.
+// Let each segment start at its own content width so Month gets more room than Day.
 component SpendRange
   props
+    android: bool
     range: string
     pick: action
     test: string
   view
     for r in ["day", "week", "month"] key=r
-      button role="radio" aria-checked=(range == r) press=pick(r) testId=`${test}-${r}` flex=1 min-width=0
+      button role="radio" aria-checked=(range == r) press=pick(r) testId=`${test}-${r}` flex=(android ? "auto" : "1") min-width=0
         text (r == "day" ? "Day" : r == "week" ? "Week" : "Month") font-size="min(-exact-subheadline, 22px)"
 
 // The name of a group chat over who is in it, the words of the capsule at the top of the chat. They stop growing a
