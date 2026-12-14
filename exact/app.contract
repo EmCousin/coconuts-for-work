@@ -124,8 +124,11 @@ style SystemSheet
   width="100%"
   box-sizing="border-box"
 style AndroidSheet
-  width="min(92%, 520px)"
+  // The group sheet requests the full width. Bound it like the other dialogs.
+  width="100%"
+  max-width="min(92%, 520px)"
   max-height="90%"
+  padding-top=12
   overflow-y="auto"
   box-sizing="border-box"
   background-color="light-dark(#ffffff, #1c1c1e)"
@@ -3698,7 +3701,8 @@ component SheetButton
     test: string
   view
     if android
-      button press=run font-size="min(-exact-body, 18px)" disabled=disabled opacity=(disabled ? 0.4 : 1) class=SheetAct testId=test
+      // The native control already dims a disabled action.
+      button press=run font-size="min(-exact-body, 18px)" disabled=disabled class=SheetAct testId=test
         text label
     else
       button href=link disabled=disabled opacity=(disabled ? 0.4 : 1) class=SheetAct testId=test
