@@ -689,9 +689,6 @@ component Coconut
   // sends it (pageFooting); too much only leaves more room at the end.
   derive pageLines = tellDraft.split("\n").length - 1 + floor(tellDraft.length / 16)
   derive pageFoot = (oneBar ? 34 : 83) + (viewport.keyboardHeight > 0 ? 64 : oneBar ? 58 : 72) + (pageLines > 4 ? 4 : pageLines) * 22 + (barAbout != "" or attached.length > 0 ? 44 : 0) + (barNote != "" or actLine != "" or pending(decided) or pending(started) ? 48 : 0)
-  // A list can scroll behind the bar. On Android the field is opaque, so fade the rows
-  // into the ground before they reach the gaps on either side of the field.
-  derive barGround = android and oneBar ? "linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11) 24px)" : "none"
   // Send of every field waits while a paste copies, so a pasted picture goes with the words.
   derive barCanSend = (tellDraft.trim() != "" or attached.length > 0) and not pending(pastedNow)
   // What the words of the bar are about while its field is in use or holds words: the page shown. Send carries it.
@@ -2559,7 +2556,9 @@ component Coconut
                   // goes under the field. The row rises in as the field takes focus and fades out after it (a fade only under
                   // Reduce Motion). Before a pairing, the pairing screen covers Home, and Home shows no bar.
                   if mode != "pair"
-                    column class=BarLayer background-image=barGround
+                    column class=BarLayer
+                      if android
+                        AndroidListGround()
                       if barOpen
                         scroll overflow-x="auto" overflow-y="hidden" scrollbar-width="none" height=70 margin-bottom=-10 pointer-events="auto" animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both") -exact-exit-animation=(android ? "none" : "fadeOut 150ms ease-in both") testId="pins"
                           row gap=8 padding="8px 0px 16px 16px"
@@ -2798,7 +2797,9 @@ component Coconut
                         text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), all=foundOpen, seeAll=seeAllFound, reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
-                  column class=BarLayer background-image=barGround
+                  column class=BarLayer
+                    if android
+                      AndroidListGround()
                     AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // A chat.
               if e.name == "chat"
@@ -3258,6 +3259,8 @@ component Coconut
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), all=foundOpen, seeAll=seeAllFound, reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer padding-bottom=barFoot
+                    if android
+                      AndroidListGround()
                     AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // What another app shared (app.json share_target): the agent, a note with the words, the files, Cancel and Send.
               if e.name == "share"
@@ -3475,7 +3478,7 @@ component Coconut
                     if home.chats.filter(c => not c.empty).length == 0 and issues.items.length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
-                      column padding="8px 0px 88px" testId="chats-list"
+                      column padding=(android ? "8px 0px" : "8px 0px 88px") testId="chats-list"
                         if issues.items.length > 1
                           WalkStart(count=issues.items.length, start=startWalk, test="issues-walk")
                         for it, i in issues.items key=it.id
@@ -3485,8 +3488,12 @@ component Coconut
                             ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
                   if searching and searchAt == e.id
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), all=foundOpen, seeAll=seeAllFound, reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
+                  // Keep the solid part of Ask outside the Android scroll area. Only the 16-point
+                  // fade overlaps it, so bringing a chat into view stops above the field.
                   if nav.tab == e.name
-                    column class=BarLayer padding-bottom=barFoot
+                    column class=BarLayer position=(android ? "relative" : "absolute") margin-top=(android ? -16 : 0) padding-bottom=barFoot
+                      if android
+                        AndroidListGround()
                       AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
       // The tab bar (UITabBarController, iOS 26's glass): the tabs of the layout in its order, a page each or Chat, which
       // counts its unread chats and has the name and the symbol that the layout gives it. A layout with no Chat has no
@@ -3691,3 +3698,11 @@ component SheetButton
     else
       button href=link disabled=disabled opacity=(disabled ? 0.4 : 1) class=SheetAct testId=test
         text label
+
+// A solid Ask field sits over the list on Android. Leave the first 16 of the layer's 24 points
+// to the list so a swipe can start on a fading row. The rest covers the rows and takes their taps.
+component AndroidListGround
+  view
+    column position="absolute" inset=0 z-index=-1 pointer-events="none" aria-hidden=true
+      view height=16 background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11))"
+      view flex=1 background-color=ground() pointer-events="auto"
