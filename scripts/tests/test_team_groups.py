@@ -88,6 +88,60 @@ class TeamGroups(unittest.TestCase):
                 self.service.team_request('POST', BASE, bad)
         self.assertEqual(len(self.service.team_request('GET', BASE, {})['groups']), 2)
 
+    def tool(self, method, part, body):
+        return self.service.team_request(method, f'/v1/team/rooms/{ROOM}/{part}', body)
+
+    def test_the_operator_adds_and_removes_members_of_a_group_chat(self):
+        group = self.make(members=(BEN,))
+        self.ask(ANN, 'POST', f'/{group["id"]}/messages', {'text': 'Before Cat came.'})
+        got = self.tool('PATCH', 'groups', {'chat': 'DevOps', 'add': ['Cat', BEN]})
+        self.assertEqual(([m['name'] for m in got['group']['members']], got['added'], got['removed']),
+                         (['Ann', 'Ben', 'Cat'], [CAT], []))
+        # A new member sees the older messages, read.
+        seen = self.ask(CAT, 'GET')['groups'][0]
+        self.assertEqual((seen['unread'], seen['last_message']['text']), (0, 'Before Cat came.'))
+        # The member who made the chat goes: the one who is in it the longest takes that place.
+        got = self.tool('PATCH', 'groups', {'chat': group['id'], 'remove': ['Ann'], 'add': ['Dan']})
+        self.assertEqual(([m['name'] for m in got['group']['members']], got['group']['creator']), (['Ben', 'Cat', 'Dan'], BEN))
+        self.assertEqual(self.ask(ANN, 'GET')['groups'], [])
+        self.assertTrue(self.ask(BEN, 'GET')['groups'][0]['mine'])
+        # A refusal changes nothing: nobody of that name, a member who is not in the chat, a chat of no such name,
+        # and the last member, whose chat would go with its messages.
+        for body, status in (({'chat': 'DevOps', 'add': ['Zed']}, 409), ({'chat': 'DevOps', 'remove': ['Ann']}, 409),
+                             ({'chat': 'Nope', 'add': ['Ann']}, 409), ({'chat': 'DevOps'}, 400),
+                             ({'chat': 'DevOps', 'add': ['Ann'], 'remove': ['Ann']}, 400),
+                             ({'chat': 'DevOps', 'remove': ['Ben', 'Cat', 'Dan']}, 409)):
+            with self.assertRaises(ServiceError) as refused:
+                self.tool('PATCH', 'groups', body)
+            self.assertEqual(refused.exception.status, status, body)
+        self.assertEqual([m['name'] for m in self.ask(BEN, 'GET')['groups'][0]['members']], ['Ben', 'Cat', 'Dan'])
+        self.assertEqual(len(self.ask(BEN, 'GET', f'/{group["id"]}/messages')['messages']), 1)
+
+    def test_the_operator_sends_a_message_of_the_agent_and_never_one_of_a_member(self):
+        group = self.make(members=(BEN,))
+        plain = self.make(agent=None, members=(BEN,), name='People only')
+        sent = self.tool('POST', 'sends', {'chat': 'DevOps', 'agent': 'Juno', 'text': 'The deploy is done.'})
+        self.assertEqual((sent['sent'], sent['agent'], sent['group']), (True, 'Juno', group['id']))
+        message = self.ask(BEN, 'GET', f'/{group["id"]}/messages')['messages'][0]
+        self.assertEqual((message['text'], message['writer'], message['writer_name']), ('The deploy is done.', None, 'Juno'))
+        # A message outside a turn starts no turn.
+        self.assertEqual(self.triggers(), [])
+        # A group chat shows the messages of its own agent only, and a body names no member as the writer.
+        for body, status in (({'chat': plain['id'], 'agent': 'Juno', 'text': 'Hello.'}, 409),
+                             ({'chat': 'DevOps', 'agent': 'Nobody', 'text': 'Hello.'}, 409),
+                             ({'chat': 'DevOps', 'agent': 'Juno', 'text': ' '}, 400),
+                             ({'agent': 'Juno', 'text': 'Hello.'}, 400),
+                             ({'chat': 'DevOps', 'member': 'Ann', 'agent': 'Juno', 'text': 'Hello.'}, 400)):
+            with self.assertRaises(ServiceError) as refused:
+                self.tool('POST', 'sends', body)
+            self.assertEqual(refused.exception.status, status, body)
+        self.assertEqual(len(self.ask(BEN, 'GET', f'/{group["id"]}/messages')['messages']), 1)
+        self.assertEqual(self.ask(BEN, 'GET', f'/{plain["id"]}/messages')['messages'], [])
+        # The route of the chat of people of before is still gone for an older tool.
+        with self.assertRaises(ServiceError) as refused:
+            self.tool('POST', 'messages', {'text': 'To everybody.'})
+        self.assertEqual(refused.exception.status, 410)
+
     def test_a_group_needs_a_name_and_members_of_the_space(self):
         for body, status in (({'name': ' ', 'members': [BEN]}, 400), ({'name': 'A', 'members': []}, 400),
                              ({'name': 'A', 'members': ['9' * 64]}, 409),

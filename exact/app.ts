@@ -37,6 +37,22 @@ import starterLayout from './starter-layout.json';
 
 // Whether this build answers the tests from the fixture: a setting of the build (app.json `env`), not of a launch.
 const FIXTURE = import.meta.env.COCONUT_FIXTURE ?? '';
+// The cases of the fixture: a test asks for one with `stored fixtureCase "<name>"`, and the fixture then answers as a
+// Mac does there. No screen sets the case, and an answer of a Mac never reads it.
+const FIXTURE_CASES = {
+  // The read of the layout fails: the phone keeps its copy.
+  layoutUnread: 'layout-unread',
+  // The write of the layout that the member chose fails.
+  layoutRefused: 'layout-refused',
+  // A Mac of before the layouts: it gives the page tabs alone, so the company has one layout.
+  oneLayout: 'one-layout',
+  // A Mac of before the list of the members.
+  noPeople: 'no-people',
+  // A company with nothing yet: no chat, no page and no turn of an agent.
+  empty: 'empty',
+  // No page loads.
+  pageUnloaded: 'page-unloaded',
+};
 // The relay of the company that built this app, for requests and for sockets. A pairing setup that names another relay
 // is refused, because the grants name this one, and another relay is another binary. These two lines hold the example
 // company: scripts/exact-own-id.sh builds with the relay of the company file (docs/company.md). Exact takes only a
@@ -2274,7 +2290,8 @@ const costOf = (id: string, t: LvTurnCost): Cost => {
     hint: split && split[most] > 0 ? COST_HINTS[most] : '',
   };
 };
-// The cost of the fixture: the two replies of the main chat that ended a turn, a small one and a dear one.
+// The cost of the fixture's main chat: its two replies that ended a turn, a small one and a dear one. The chats of
+// the company take their cost from the AI spend (`fixtureUsageOf`).
 const fixtureUsage: Record<string, LvUsage> = {
   'fixture-coconut': {
     cost_usd: 0.9615, cost_known: true, cost_estimated: true, tokens: 1586362, turn_count: 2,
@@ -2464,6 +2481,24 @@ const fixtureSpend = (range: string): LvSpend => {
     ],
   };
 };
+// The same range with no turn of an agent, as a Mac answers for a new company.
+const noSpend = (a: LvSpend): LvSpend => ({
+  ...a, agents: [], chats: [], chat_count: 0, models: [], kinds: [], turns: [],
+  total: { cost_usd: 0, known_usd: 0, estimated_usd: 0, turns: 0, tokens: 0, no_price_turns: 0, no_price_tokens: 0, before_usd: 0, before_to_now_usd: 0, change: null, pace: null },
+  buckets: a.buckets.map((b) => ({ start: b.start, cost_usd: 0, before_usd: 0, turns: 0, no_price_turns: 0 })),
+});
+// The cost of a chat of the company in the fixture, from the AI spend of the day, so that the chat and the spend
+// agree: the sum, the tokens and the turns of the row of the chat. Its dear turn stands under the reply `message`. The
+// other turns share the rest in equal parts, and their replies are older than the messages that the chat shows.
+const spendUsage = (key: string, message: string): LvUsage | undefined => {
+  const spend = fixtureSpend('day'), row = spend.chats.find((c) => c.key === key), dear = spend.turns.find((t) => t.chat === key);
+  if (!row || !dear) return undefined;
+  const rest = Math.max(1, row.turns - 1), read = Math.max(0, Math.round((row.tokens - dear.input_tokens - dear.output_tokens - dear.cache_read_tokens - dear.cache_write_tokens) / rest));
+  const other: LvTurnCost = { message: null, cost_usd: (row.cost_usd - dear.cost_usd) / rest, estimated: true, model: 'claude-sonnet-5-5', seconds: 40, input_tokens: 0, output_tokens: 0, cache_read_tokens: read, cache_write_tokens: 0 };
+  return { cost_usd: row.cost_usd, cost_known: true, cost_estimated: true, tokens: row.tokens, turn_count: row.turns, turns: [{ ...dear, message }, ...Array.from({ length: row.turns - 1 }, () => other)] };
+};
+const fixtureUsageOf = (chat: string): LvUsage | undefined =>
+  chat === FIXTURE_GROUP ? spendUsage('group:launch', `${FIXTURE_GROUP}-3`) : chat === FIXTURE_SPACE_AGENT ? spendUsage(`direct:${FIXTURE_SPACE_AGENT.slice(3)}:main`, `${FIXTURE_SPACE_AGENT}-4`) : fixtureUsage[chat];
 
 const rowDefaults: Message = {
   id: '', kind: 'text', mine: false, author: '', at: 0, title: '', body: '', detail: '', failed: false, startsDay: false, stamped: false, follows: false, tail: true, newLine: false, sender: '',
@@ -4253,7 +4288,7 @@ const sources: Sources = {
     }
   },
 
-  loadHome: ([live, _version, chosenMain, groupsOff, zero]): Home => {
+  loadHome: ([live, _version, chosenMain, groupsOff, variant, zero]): Home => {
     useLive = live;
     launchAt = zero;
     const s = ensure();
@@ -4288,7 +4323,7 @@ const sources: Sources = {
       connected: live && liveState !== undefined && lastError === '',
       // The Coconut chat is always the first row; then the newest (the owner, 2026-11-30: Chats).
       // A direct chat shows once it holds a message.
-      chats: Array.from(s.chats.values()).filter((c) => !c.archived && !(groupsOff && c.group !== undefined) && (c.kind !== 'direct' || c.messages.length > 0 || c.group !== undefined)).map((c) => rowOf(s, c, at))
+      chats: Array.from(s.chats.values()).filter((c) => !(!live && variant === FIXTURE_CASES.empty) && !c.archived && !(groupsOff && c.group !== undefined) && (c.kind !== 'direct' || c.messages.length > 0 || c.group !== undefined)).map((c) => rowOf(s, c, at))
         .sort((a, b) => Number(b.id === s.mainId) - Number(a.id === s.mainId)
           || b.at - a.at || (a.id < b.id ? -1 : 1)),
       // A chat that an earlier version of the app closed by itself (`selfClosed`) is no chat that the person deleted:
@@ -4310,10 +4345,10 @@ const sources: Sources = {
   // Every page of the Library for All pages (LibraryView), in the order of the Library: pinned first, then the newest.
   // `GET /v1/documents` is older than the pages, so a Mac that cannot open a page still lists it.
   // Before the Mac's connection is ready, it waits for it as a write does.
-  loadPages: async ([live, opens, pairs, zero]): Promise<PageList> => {
+  loadPages: async ([live, opens, pairs, variant, zero]): Promise<PageList> => {
     useLive = live;
     const s = ensure();
-    if (!live) return { pages: fixturePages.map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
+    if (!live) return { pages: (variant === FIXTURE_CASES.empty ? [] : fixturePages).map((d) => foundPage(s, d, parse(d.updated_at) + zero - parse(fx.server_time))), error: '', loaded: true, pairs };
     for (let waited = 0; opens !== pageListOpens && !connected(); waited += CONNECT_LOOK) {
       if (waited >= CONNECT_WAIT) return { pages: [], error: lastError || 'Your Mac is not connected.', loaded: true, pairs };
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
@@ -4325,9 +4360,9 @@ const sources: Sources = {
   // The AI spend of the space for a range (day, week or month), by the clock of the person (`offset`, the minutes east
   // of UTC). It reads again with each `round`: Finance shows, or the person chose another range. The fixture answers
   // from `fixtureSpend`. A Mac without the route shows no section; an answer that fails says why.
-  loadSpend: async ([live, range, _round, offset]): Promise<Spend> => {
+  loadSpend: async ([live, range, _round, offset, variant]): Promise<Spend> => {
     useLive = live;
-    if (!live) return spendView(fixtureSpend(range), ensure(), fixtureSpace.room);
+    if (!live) return spendView(variant === FIXTURE_CASES.empty ? noSpend(fixtureSpend(range)) : fixtureSpend(range), ensure(), fixtureSpace.room);
     if (spendOff) return { ...spendNone, state: 'off', range };
     try {
       let room = liveSpaces[0]?.space ?? spaceRows.find((r) => r.state === 'active')?.room ?? '';
@@ -4464,9 +4499,10 @@ const sources: Sources = {
 
   // A page as one HTML file (DocumentPage): the fixture's from the app's assets, the Mac's from GET /v1/documents/<id>/page
   // into the phone's scratch folder, once for each version. A Mac without that route is older than this app.
-  openPage: async ([id, live, _round, changed], _store, storage): Promise<PageFile> => {
+  openPage: async ([id, live, _round, changed, variant], _store, storage): Promise<PageFile> => {
     useLive = live;
     if (!live) {
+      if (variant === FIXTURE_CASES.pageUnloaded) return pageFailed(id, '', 'Your Mac is not connected.');
       const page = fixturePages.find((d) => d.id === id);
       return page ? { id, key: '', title: page.title, path: `assets/fixture/pages/${id}.html`, error: '', old: false, gone: false } : pageFailed(id, '', 'This page is not in the fixture.');
     }
@@ -4639,7 +4675,7 @@ const sources: Sources = {
       lines[lastMine] = { ...lines[lastMine], receipt: answered ? 'Read' : 'Delivered' };
     }
     // The cost of each turn goes under the reply that ended it: the last row of that message.
-    const usage = useLive ? directOf(chat.id)?.usage : fixtureUsage[chat.id];
+    const usage = useLive ? directOf(chat.id)?.usage : fixtureUsageOf(chat.id);
     const costs: Cost[] = [];
     for (const t of usage?.turns ?? []) {
       const i = t.message === null ? -1 : entries.lastIndexOf(t.message);
@@ -5507,10 +5543,11 @@ const sources: Sources = {
   // .../view-as). A Mac from before these routes refuses them, and a read that fails gives none: then `given` is false
   // and Settings has no such section. The reader is in the list of the Mac too: the rooms name its member ID
   // (`member`), or its name from a Mac that gives no ID.
-  loadPeople: async ([live, _round, zero]): Promise<People> => {
+  loadPeople: async ([live, _round, variant, zero]): Promise<People> => {
     useLive = live;
     const none: People = { given: false, members: [], lookedBy: '', lookedAt: 0 };
     if (!live) {
+      if (variant === FIXTURE_CASES.noPeople) return none;
       const looked = fixtureViews[0];
       return { given: true, members: peopleOf({ members: fixtureMembers.map((m) => fixturePrefs(m)) }, '', fixtureSpace.me), lookedBy: looked?.viewer_name ?? '', lookedAt: looked ? zero - looked.ago * MINUTE : 0 };
     }
@@ -5556,12 +5593,14 @@ const sources: Sources = {
 
   // The layout: the Mac's file once the connection is ready, else the copy that the phone keeps (`local`). The fixture, a
   // read that fails and a file that the Mac cannot read keep the phone's copy.
-  loadArrangement: async ([live, _round, local]): Promise<Layout> => {
+  loadArrangement: async ([live, _round, local, variant]): Promise<Layout> => {
     useLive = live;
     const kept = (): Layout => layoutOf(parsedOf(local));
     if (!live) {
+      if (variant === FIXTURE_CASES.layoutUnread) return kept();
       const own = parsedOf(local);
-      return layoutOf(own, spaceLayoutsOf(fixtureLayout, own, starterLayout.tabs), true);
+      const space = variant === FIXTURE_CASES.oneLayout ? { tabs: (fixtureLayout as { tabs?: unknown }).tabs } : fixtureLayout;
+      return layoutOf(own, spaceLayoutsOf(space, own, starterLayout.tabs), true);
     }
     const owner = pairing;
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
@@ -5593,8 +5632,9 @@ const sources: Sources = {
   // fresh read), with each other field as the file has it, also the own `tabs` and `oneBar` of before the layouts,
   // which the Mac lets no phone change. The answer is the new file, which the phone keeps too. The fixture keeps no file
   // of a Mac: it starts from the phone's copy.
-  setLayout: async ([id, json, live]) => {
+  setLayout: async ([id, json, live, variant]) => {
     const base = lastArranged ?? json;
+    if (!live && variant === FIXTURE_CASES.layoutRefused) return { json: base, error: 'The layout did not change: your Mac did not answer. Try again.' };
     const unread = live ? await readRaw() : '';
     if (unread !== '') return { json: base, error: `The layout did not change: ${unread}` };
     const file: Record<string, unknown> = { ...(rawFile ?? (live ? {} : parsedOf(base))), layout: id };

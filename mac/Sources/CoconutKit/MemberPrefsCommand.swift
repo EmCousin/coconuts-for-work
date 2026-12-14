@@ -13,7 +13,7 @@ public struct MemberPrefsCommand: Equatable, Sendable {
     public static let usage = TeamFailure(lines: ["This is not a form of coconuts member prefs. Run coconuts help member."],
                                           status: 64)
 
-    /// Read the arguments after `member prefs`: at most one member, `--company <name or ID>` (earlier `--space`) and `--json`.
+    /// Read the arguments after `member prefs`: at most one member, `--company <name or ID>` (earlier `--space` and `--team`) and `--json`.
     public static func parse(_ arguments: [String]) throws -> MemberPrefsCommand {
         var positional: [String] = [], space: String?, json = false, index = 0
         while index < arguments.count {
@@ -21,7 +21,7 @@ public struct MemberPrefsCommand: Equatable, Sendable {
             index += 1
             if argument == "--json" && !json {
                 json = true
-            } else if ["--company", "--space"].contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
+            } else if CompanyOption.names.contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
                 space = arguments[index]
                 index += 1
             } else if argument.hasPrefix("--") {
@@ -70,6 +70,7 @@ extension TeamTool {
         func by(_ value: [String: Any]?) -> String {
             switch value?["by"] as? String {
             case "choice": return "chosen"
+            case "company": return "set by the company"
             case "one_bar": return "from the one bar of before the layouts"
             default: return "the default"
             }
@@ -89,5 +90,81 @@ extension TeamTool {
             lines.append("  In the file from before the layouts, read by nothing: " + unread.joined(separator: ", "))
         }
         return lines
+    }
+}
+
+/// `coconuts member layout <member> [<layout ID>|default]`: the layout of one phone member, and the way for the operator
+/// to place the member on a layout of the company. The company sets what its people see, and the member can still
+/// choose another of its layouts afterwards. The service does the work: `GET` and `PUT /v1/team/rooms/<space>/prefs`
+/// (backend/coconut/member_prefs.py).
+public struct MemberLayoutCommand: Equatable, Sendable {
+    public let member: String
+    /// Nil reads. `default` puts the member back on the default of the company.
+    public let layout: String?
+    public let space: String?
+    public let json: Bool
+
+    public static let usage = TeamFailure(lines: ["This is not a form of coconuts member layout. Run coconuts help member."],
+                                          status: 64)
+
+    /// Read the arguments after `member layout`: the member, at most one layout, `--company <name or ID>` and `--json`.
+    public static func parse(_ arguments: [String]) throws -> MemberLayoutCommand {
+        var positional: [String] = [], space: String?, json = false, index = 0
+        while index < arguments.count {
+            let argument = arguments[index]
+            index += 1
+            if argument == "--json" && !json {
+                json = true
+            } else if CompanyOption.names.contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
+                space = arguments[index]
+                index += 1
+            } else if argument.hasPrefix("--") {
+                throw usage
+            } else {
+                positional.append(argument)
+            }
+        }
+        guard (1...2).contains(positional.count) else { throw usage }
+        return MemberLayoutCommand(member: positional[0], layout: positional.count == 2 ? positional[1] : nil,
+                                   space: space, json: json)
+    }
+}
+
+extension TeamTool {
+    public func memberLayout(_ command: MemberLayoutCommand) async -> TeamOutput {
+        guard let layout = command.layout else {
+            return await memberPrefs(MemberPrefsCommand(member: command.member, space: command.space, json: command.json))
+        }
+        do {
+            let room = try choose(command.space, in: try decode(try await call("GET", "/v1/team/rooms")).rooms)
+            let data: Data
+            do {
+                data = try await call("PUT", "/v1/team/rooms/\(path(room.room))/prefs",
+                                      ["member": command.member, "layout": layout == "default" ? NSNull() : layout])
+            } catch let failure as TeamFailure where failure == .oldService {
+                throw TeamFailure("The Coconuts service on this Mac does not place a member on a layout. Run coconuts "
+                                  + "update, then try again. The phones must be on (coconuts settings phones on).")
+            }
+            if command.json { return TeamOutput(lines: [try AgentTool.text(data)]) }
+            guard let member = (try Self.object(data)["members"] as? [[String: Any]])?.first,
+                  let now = member["layout"] as? [String: Any] else { throw ChatAnswer() }
+            let name = member["name"] as? String ?? command.member
+            let which = "\(now["name"] as? String ?? "?") (\(now["id"] as? String ?? "?"))"
+            switch now["by"] as? String {
+            case "company":
+                return TeamOutput(lines: ["\(name) is on the layout \(which) now. \(name) can choose another layout "
+                                          + "of the company in Settings."])
+            case "one_bar":
+                return TeamOutput(lines: ["\(name) has no layout of the company now, and is on \(which), from the one "
+                                          + "bar of before the layouts. To move \(name), name a layout."])
+            default:
+                return TeamOutput(lines: ["\(name) follows the default of the company now: \(which)."])
+            }
+        } catch let failure as TeamFailure {
+            return TeamOutput(lines: failure.lines, status: failure.status)
+        } catch {
+            return TeamOutput(lines: ["The Coconuts service gave an answer that this tool cannot read. Run coconuts "
+                                      + "update, then try again."], status: 1)
+        }
     }
 }

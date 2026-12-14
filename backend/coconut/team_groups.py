@@ -110,11 +110,22 @@ class TeamGroups:
     # The operator of the Mac
 
     def _team_route(self, method: str, path: str, data: dict) -> dict:
-        """`GET` and `POST /v1/team/rooms/<room>/groups` for a tool of this Mac, with the token of the bridge file
-        (server.py): the operator of the Mac lists the group chats of a space, or makes one for a phone member, as that
-        member would on the phone. So an agent of the Mac can set up the chats of a team. Only with the phones on."""
+        """The routes of the chats for a tool of this Mac, with the token of the bridge file (server.py), so the
+        operator and an agent of the Mac can set up and use the chats of a company (`coconuts chat`). Only with the
+        phones on.
+
+        - `GET /v1/team/rooms/<room>/groups` lists the group chats of the company.
+        - `POST .../groups` with `{name, creator, members, agent?}` makes one for a phone member, as that member would
+          on the phone.
+        - `PATCH .../groups` with `{chat, add?, remove?}` adds phone members to a group chat and removes members from
+          it. `chat` is the ID of the chat, or a name that only one chat has.
+        - `POST .../sends` with `{agent, text}` and `chat` or `member` writes a message of an agent of this Mac
+          into a group chat of that agent, or into its direct chat with a phone member. No route writes a message in
+          the name of a member: the words of a person are only theirs. (`.../messages` was the route of the chat of
+          people, which is gone, and still answers an older tool so: team.GONE_PARTS.)"""
         parts = path.strip('/').split('/')[2:]
-        if not self.team_phones or len(parts) != 3 or parts[0] != 'rooms' or parts[2] != 'groups':
+        if not self.team_phones or len(parts) != 3 or parts[0] != 'rooms' or (parts[2], method) not in (
+                ('groups', 'GET'), ('groups', 'POST'), ('groups', 'PATCH'), ('sends', 'POST')):
             return super()._team_route(method, path, data)
         space = parts[1]
         if method == 'GET':
@@ -125,21 +136,13 @@ class TeamGroups:
                 return {'room': space, 'people': self._group_people(space, ''),
                         'groups': [self._group_view(space, self._group(space, group), creator)
                                    for group, creator in rows]}
-        if method != 'POST':
-            raise ServiceError(404, NO_ROUTE)
+        if parts[2] == 'sends':
+            return self._tool_send(space, data)
+        if method == 'PATCH':
+            return self._tool_group_change(space, data)
         with self.lock:
             self._group_active(space)
-            people = self._group_people(space, '')
             agents = {name: team_id(space, share) for share, name in self._phone_names(self.team_store.room(space)).items()}
-
-        def person(value) -> str:
-            """A phone member of the space by member ID, or by a name that only one of them has."""
-            found = [row['member'] for row in people
-                     if isinstance(value, str) and value.strip() in (row['member'], row['name'])]
-            if len(found) != 1:
-                raise ServiceError(409, f'{value!r} is not one phone member of this company. Give a member ID of '
-                                   '`people` of GET of this route. Nothing changed.')
-            return found[0]
         members = data.get('members')
         if not isinstance(members, list):
             raise ServiceError(400, 'Name the members of the chat as a list of member IDs or names.')
@@ -149,10 +152,111 @@ class TeamGroups:
                 raise ServiceError(400, 'Name the agent of the chat by its name or its agent ID in the company.')
             # The name of an agent that the phones of the space see, or its space agent ID.
             agent = agents.get(agent, agent)
-        made = self._group_create(space, person(data.get('creator')), dict(
-            name=data.get('name'), members=[person(member) for member in members],
-            **({} if agent is None else {'agent': agent})), '')
+        with self.lock:
+            creator = self._tool_person(space, data.get('creator'))
+            chosen = [self._tool_person(space, member) for member in members]
+        made = self._group_create(space, creator, dict(
+            name=data.get('name'), members=chosen, **({} if agent is None else {'agent': agent})), '')
         return made
+
+    def _tool_person(self, space: str, value) -> str:
+        """A phone member of the company by member ID, or by a name that only one of them has. The caller holds the
+        service lock."""
+        found = [row['member'] for row in self._group_people(space, '')
+                 if isinstance(value, str) and value.strip() in (row['member'], row['name'])]
+        if len(found) != 1:
+            raise ServiceError(409, f'{value!r} is not one phone member of this company. Give a member ID of '
+                               '`people` of GET of this route. Nothing changed.')
+        return found[0]
+
+    def _tool_group(self, space: str, value) -> dict:
+        """A group chat of the company by its ID, or by a name that only one of them has. The caller holds the
+        service lock."""
+        rows = self.db.execute('SELECT id, name FROM team_groups WHERE room=?', (space,)).fetchall()
+        found = [group for group, name in rows if isinstance(value, str) and value.strip() in (group, name)]
+        if len(found) != 1:
+            raise ServiceError(409, f'{value!r} is not one group chat of this company. Give an ID of `groups` of GET '
+                               'of this route. Nothing changed.')
+        return self._group(space, found[0])
+
+    def _tool_group_change(self, space: str, data: dict) -> dict:
+        """PATCH .../groups of a tool with `{chat, add?, remove?}`: the operator adds phone members to a group chat
+        and removes members from it. A new member starts with the chat read and sees its older messages, and a
+        removed member no longer sees the chat, as with a change by the member who made it (_group_change). When the
+        member who made the chat goes, the member who is in it the longest takes that place. The last member is
+        never removed here: a chat without a member goes with its messages, and only that member decides that, by
+        leaving on the phone."""
+        add, remove = data.get('add') or [], data.get('remove') or []
+        if not isinstance(add, list) or not isinstance(remove, list) or not (add or remove):
+            raise ServiceError(400, 'Name the members to add or to remove as a list of member IDs or names.')
+        with self.transaction():
+            self._group_active(space)
+            group = self._tool_group(space, data.get('chat'))
+            before = list(self._group_members(space, group['id']))
+            add = list(dict.fromkeys(self._tool_person(space, member) for member in add))
+            remove = list(dict.fromkeys(self._tool_person(space, member) for member in remove))
+            if set(add) & set(remove):
+                raise ServiceError(400, 'A member is added or removed, not both. Nothing changed.')
+            if any(member not in before for member in remove):
+                raise ServiceError(409, 'A member that you remove is not in this chat. Nothing changed.')
+            after = [member for member in before if member not in remove] + [m for m in add if m not in before]
+            if not after:
+                raise ServiceError(409, 'A chat keeps at least one member. The chat of the last member goes with its '
+                                        'messages when that member leaves it on the phone. Nothing changed.')
+            if len(after) > MAX_MEMBERS:
+                raise ServiceError(400, f'A chat takes at most {MAX_MEMBERS} members.')
+            newest = self.db.execute('SELECT COALESCE(MAX(first), 0) FROM team_group_messages WHERE room=? AND grp=?',
+                                     (space, group['id'])).fetchone()[0]
+            for member in remove:
+                self.db.execute('DELETE FROM team_group_members WHERE room=? AND grp=? AND member=?',
+                                (space, group['id'], member))
+            for member in after:
+                if member not in before:
+                    # Also over the row of a member who left the company and came back.
+                    self.db.execute('INSERT OR REPLACE INTO team_group_members (room, grp, member, read) VALUES '
+                                    '(?, ?, ?, ?)', (space, group['id'], member, newest))
+            self.db.execute('UPDATE team_groups SET creator=? WHERE room=? AND id=? AND creator NOT IN '
+                            f'({", ".join("?" * len(after))})', (after[0], space, group['id'], *after))
+            self._group_tell(space, group['id'], tuple(before))
+            found = self._group(space, group['id'])
+            return {'room': space, 'group': self._group_view(space, found, found['creator']),
+                    'added': [member for member in add if member not in before], 'removed': remove}
+
+    def _tool_send(self, space: str, data: dict) -> dict:
+        """POST .../sends of a tool with `{agent, text}` and `chat` (a group chat) or `member` (a phone member):
+        a message of an agent of this Mac, outside a turn. It takes the path of a send of the harness
+        (Service.gateway_message), so the same checks hold: the agent answers in the company, a group chat is the
+        chat of that agent, and the member is still there. The message starts no turn."""
+        text, agent = message_text(data.get('text')), data.get('agent')
+        if ('chat' in data) == ('member' in data):
+            raise ServiceError(400, 'Name the group chat (chat) or the member of a direct chat (member), one of them.')
+        with self.lock:
+            self._group_active(space)
+            shares = self.team_store.shares(space)
+            names = self._phone_names(self.team_store.room(space))
+            found = [bot for bot, share in shares.items() if isinstance(agent, str)
+                     and agent.strip() in (names.get(share), team_id(space, share))]
+            if len(found) != 1:
+                raise ServiceError(409, f'{agent!r} is not one agent of this Mac that the phones of this company see. '
+                                        'Nothing was sent.')
+            bot, record = found[0], self._team_agent(found[0])
+            answer = {'room': space, 'agent': names[shares[bot]]}
+            if 'chat' in data:
+                group = self._tool_group(space, data['chat'])
+                if group['bot'] != shares[bot]:
+                    raise ServiceError(409, f'{answer["agent"]} is not the agent of the chat {group["name"]}. A group '
+                                            'chat shows the messages of its own agent only. Nothing was sent.')
+                target = chat_id(space, bot, group['id'], group=group['id'])
+                answer.update(group=group['id'], name=group['name'])
+            else:
+                member = self._tool_person(space, data['member'])
+                target = chat_id(space, bot, member)
+                answer.update(member=member)
+        sent = self.gateway_message({'home': record['home'], 'chat_id': target, 'message_id': 'tool-' + token_hex(16),
+                                     'kind': 'send', 'text': text})
+        if not sent.get('recorded'):
+            raise ServiceError(409, sent.get('reason') or 'The agent does not answer in this chat.')
+        return dict(answer, sent=True)
 
     # Reads. The caller holds the service lock.
 

@@ -1,5 +1,11 @@
 import Foundation
 
+/// The option that names the company of a command: `--company <name or ID>`, and its two earlier names. Each command
+/// that takes one takes all three.
+public enum CompanyOption {
+    public static let names = ["--company", "--space", "--team"]
+}
+
 /// `coconuts company` and the agent commands `coconuts agent new|add|remove|connect-chat|disconnect-chat`: the companies of
 /// this Mac, and join, add an agent, remove an agent and leave, for a Mac with no person at it. `coconut team` is the
 /// earlier name of all of them, and its words (`new-agent`, `add-agent`, `--team`) are the words that `parse` reads:
@@ -112,7 +118,7 @@ public enum TeamCommand: Equatable, Sendable {
                 value = arguments[index]
                 index += 1
             }
-            if name == "--company" || name == "--space" { name = "--team" }
+            if CompanyOption.names.contains(name) { name = "--team" }
             guard ["--name", "--team", "--confirm", "--home", "--member-name", "--relay"].contains(name), let value, !options.keys.contains(name) else {
                 throw TeamFailure.usage
             }

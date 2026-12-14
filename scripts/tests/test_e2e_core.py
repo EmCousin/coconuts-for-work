@@ -88,6 +88,13 @@ class Company(ScratchCase):
         placed anywhere or left out. A member chooses one of them and nothing more: a write of own tabs is refused,
         and a removed layout puts its members on the default."""
         settings = f'{self.base}/settings'
+        first = self.ann.get('/v1/arrangement')['space']['layouts']
+        # A reset gives the company the layouts that it had before its first own layouts, also after a second default.
+        self.scratch.mac('PUT', settings, {'layouts': [QUIET, DESK], 'default': 'quiet'})
+        self.scratch.mac('PUT', settings, {'default': 'desk'})
+        self.reset_settings()
+        self.assertEqual(self.ann.get('/v1/arrangement')['space']['layouts'], first,
+                         'A reset puts back the tabs that the company had, not those of its last default layout.')
         self.scratch.mac('PUT', settings, {'layouts': [DESK, QUIET], 'default': 'desk'})
         seen = self.ann.get('/v1/arrangement')['space']
         self.assertEqual((seen['layout'], seen['by']), ('desk', 'default'), 'A member who chose none is on the default.')
@@ -269,9 +276,16 @@ class Money(ScratchCase):
         """Decision 6, money is in view: a reply and its chat show what they cost in dollars, Finance (the spend
         route) counts each turn by the hour and by the day, with a way down to the single turn, and the operator
         reads the same total. A turn of a model without a price says "no price": it is never shown as $0."""
+        # Finance before the turns. The service keeps an answer of the spend for a minute, or until the next turn.
+        day = f'{self.base}/spend?range=day&tz=0'
+        before = self.ann.get(day)['total']
         chat, reply = self.ask(self.ann, 'How much did the week cost?', 'About one cent.', PRICED)
         row = self.usage_row(self.ann, chat, reply)
         self.assertEqual((row['cost_usd'], row['estimated']), (0.0123, False), 'A reply shows its cost in dollars.')
+        # The read right after a turn has that turn: no wait for a kept answer to grow old.
+        after = self.ann.get(day)['total']
+        self.assertEqual((after['turns'], round(after['cost_usd'] - before['cost_usd'], 4)), (before['turns'] + 1, 0.0123),
+                         'Finance shows a turn at the next read after it.')
         usage = self.ann.get(chat + '/usage')
         self.assertEqual((usage['cost_usd'], usage['cost_known'], usage['tokens']), (0.0123, True, 1200),
                          'A chat shows the sum of its turns.')
@@ -281,8 +295,8 @@ class Money(ScratchCase):
                           'A turn without a price has no cost, not a cost of 0.')
         self.assertFalse(self.ben.get(other + '/usage')['cost_known'],
                          'A chat with a turn without a price does not show a full cost.')
-        # Finance. The service keeps an answer of the spend for a minute, so each answer is read once, after the turns.
-        spend = self.ann.get(f'{self.base}/spend?range=day&tz=0')
+        # Finance, read again after the second turn.
+        spend = self.ann.get(day)
         total = spend['total']
         self.assertEqual((total['cost_usd'], total['turns']), (0.0123, 2), 'The total of the day counts each turn.')
         self.assertEqual((total['no_price_turns'], total['no_price_tokens']), (1, 550),

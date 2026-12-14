@@ -10,7 +10,7 @@ public struct MemberViewsCommand: Equatable, Sendable {
     public static let usage = TeamFailure(lines: ["This is not a form of coconuts member views. Run coconuts help member."],
                                           status: 64)
 
-    /// Read the arguments after `member views`: `--company <name or ID>` (earlier `--space`) and `--json`.
+    /// Read the arguments after `member views`: `--company <name or ID>` (earlier `--space` and `--team`) and `--json`.
     public static func parse(_ arguments: [String]) throws -> MemberViewsCommand {
         var space: String?, json = false, index = 0
         while index < arguments.count {
@@ -18,7 +18,7 @@ public struct MemberViewsCommand: Equatable, Sendable {
             index += 1
             if argument == "--json" && !json {
                 json = true
-            } else if ["--company", "--space"].contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
+            } else if CompanyOption.names.contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
                 space = arguments[index]
                 index += 1
             } else {

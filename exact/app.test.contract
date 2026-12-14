@@ -84,9 +84,11 @@ test "the member's own tabs of before the layouts do not change the bar"
   expect state keptAs == 2
 
 // A phone that kept no tabs shows no tab until the first read of the layout ends; after a read that failed, only Chat.
+// The tests of a read or a write that fails, of a Mac of before a route and of a company with nothing yet ask the
+// fixture for that case (`stored fixtureCase`, app.ts FIXTURE_CASES), so each host runs them.
 test "with no kept tabs, a failed read of the layout shows only Chat"
   stored fixture true
-  answer source loadArrangement with {"json": "{}", "textSize": "medium", "oneBar": false, "tabs": [], "read": false, "layouts": [], "mine": "", "defaultId": ""}
+  stored fixtureCase "layout-unread"
   clock data
   clock settle
   expect tree missing "launch"
@@ -100,11 +102,11 @@ test "the tabs that an older version kept show with Chat last until the layout i
   stored fixture true
   stored tabsKnown true
   stored tabsKept ["Plan\t\tplan"]
-  answer source loadArrangement with {"json": "{}", "textSize": "medium", "oneBar": false, "tabs": [], "read": false, "layouts": [], "mine": "", "defaultId": ""}
+  stored fixtureCase "layout-unread"
   clock data
   clock settle
   expect text "tab-slot1" == "Plan"
-  expect text "tab-chats" == "Chat"
+  expect tree has "tab-chats"
   expect tree missing "tab-slot2"
 
 // A layout of six tabs with Chat in the middle, under the name that the layout gives it: the bar has them in the order
@@ -155,7 +157,8 @@ test "a layout without Chat has no Chat tab, and its chats open from Settings"
   tap "slot1-settings"
   clock settle
   clock data
-  expect tree has "settings-chats"
+  // The count of the unread chats has no tab to sit on in such a layout: the row has it.
+  expect text "settings-chats-unread" == "3"
   tap "settings-chats"
   clock settle
   clock data
@@ -250,12 +253,12 @@ test "a layout chosen in Settings moves the check, changes the bar and stays aft
 // A write of the choice that fails puts the check and the bar back, and the section says why.
 test "a failed write of the layout puts the check and the bar back"
   stored fixture true
+  stored fixtureCase "layout-refused"
   clock data
   clock settle
   tap "slot1-settings"
   clock settle
   clock data
-  answer source setLayout with {"json": "", "error": "The layout did not change: your Mac did not answer. Try again."}
   tap "settings-layout-no-chat"
   clock data
   clock settle
@@ -269,12 +272,13 @@ test "a failed write of the layout puts the check and the bar back"
 // (space-layouts.ts makes its one layout of the page tabs that it gives, with Chat last).
 test "a company with one layout shows its bar and no choice in Settings"
   stored fixture true
-  answer source loadArrangement with {"json": "{}", "textSize": "medium", "oneBar": false, "tabs": ["Finance\tchart.xyaxis.line\tgrow\tpage", "Chat\t\t\tchat"], "read": true, "layouts": [{"id": "default", "name": "Default", "oneBar": false, "words": "Finance, Chat", "tabs": ["Finance\tchart.xyaxis.line\tgrow\tpage", "Chat\t\t\tchat"]}], "mine": "default", "defaultId": "default"}
+  stored fixtureCase "one-layout"
   clock data
   clock settle
   expect text "tab-slot1" == "Finance"
-  expect text "tab-chats" == "Chat"
-  expect tree missing "tab-slot2"
+  expect text "tab-slot3" == "Support"
+  expect tree has "tab-chats"
+  expect tree missing "tab-slot4"
   tap "slot1-settings"
   clock settle
   clock data
@@ -404,10 +408,64 @@ test "the view of a member on the one bar shows Home"
   expect tree missing "composer-box"
   expect layout "tabs" width == 0
 
+// The eye of a layout in Settings opens a preview of it before the member chooses it: the screen of a view, with the
+// bar of that layout in its order and the person's own pages and chats under the banner "Previewing <name>". It
+// chooses nothing: after Done the check and the bar are as before, and the file has no `layout`.
+test "the eye of a layout previews it with the pages and chats of the person, and chooses nothing"
+  stored fixture true
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  tap "settings-layout-support-desk-eye"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "view-screen"
+  expect text "view-title" == "Previewing Support desk"
+  expect text "view-line-0" == "Your pages and chats in this layout. Nothing changes until you choose it."
+  expect tree missing "view-line-1"
+  expect text "view-tab-1-name" == "Support"
+  expect text "view-tab-3-name" == "Our chats"
+  expect text "view-tab-6-name" == "Week"
+  expect tree missing "view-tab-7"
+  expect tree has "view-page-frame"
+  expect layout "tabs" width == 0
+  expect tree missing "composer-box"
+  // Its Chat tab lists the chats of the person by their names: none is private here, and none opens.
+  tap "view-tab-3"
+  clock settle
+  clock data
+  expect tree has "view-chats"
+  expect text "view-chat-2-name" == "Launch week"
+  tap "view-chat-2"
+  clock settle
+  expect tree has "view-screen"
+  expect tree missing "chat-input"
+  tap "view-done"
+  clock settle
+  expect tree missing "view-screen"
+  expect tree has "settings-layout-default-on"
+  expect tree missing "settings-layout-support-desk-on"
+  expect state arrangementJson == "{}"
+  expect state layoutWanting == false
+  expect text "tab-slot1" == "Finance"
+  // The one bar is a layout too: its preview is Home, with the pinned pages of the person first.
+  tap "settings-layout-one-bar-eye"
+  clock settle
+  clock data
+  clock settle
+  expect text "view-title" == "Previewing One bar"
+  expect text "view-tab-home-name" == "Home · One bar"
+  expect tree has "view-pin-revenue-week"
+  expect tree missing "view-tab-1"
+
 // A Mac from before the routes of a view gives no list: Settings has no section People.
 test "a Mac that gives no list of the members shows no People in Settings"
   stored fixture true
-  answer source loadPeople with {"given": false, "members": [], "lookedBy": "", "lookedAt": 0}
+  stored fixtureCase "no-people"
   clock data
   clock settle
   tap "slot1-settings"
@@ -935,35 +993,26 @@ test "one journey: the tabs of the company, the AI spend and the cost of a chat,
   clock data
   clock settle
   expect text "spend-detail-total" == "$12.48"
+  expect text "spend-chat-2-name" == "Launch week"
+  expect text "spend-chat-2-cost" == "$2.62"
   tap "spend-turn-0"
   clock settle
+  expect text "spend-turn-name" == "Launch week"
   expect text "spend-turn-total" == "$0.93"
   tap "spend-turn-chat"
   clock settle
   clock data
   clock settle
-  expect tree has "chat-back"
+  // The chat where the dearest turn leads shows what it cost, the sum of the spend for it, and that turn under its reply.
+  expect text "group-title" == "Launch week"
+  expect text "chat-cost" == "$2.62"
+  expect text "cost-dm-g-acme-launch-3" == "$0.93"
   tap "chat-back"
   clock settle
   expect tree has "spend-detail"
   back
   clock settle
   expect tree missing "spend-detail"
-  // A chat of the person shows what it cost, and each reply that ended a turn.
-  tap "tab-chats"
-  clock settle
-  tap "chats-scroll" drag 0 -300 over 600
-  clock settle
-  tap "chat-fixture-coconut"
-  clock settle
-  clock data
-  clock settle
-  expect text "chat-cost" == "$0.96"
-  expect text "cost-fixture-main-4" == "$0.93"
-  tap "chat-back"
-  clock settle
-  tap "tab-slot1"
-  clock settle
   expect text "tab-slot1" == "Finance"
   tap "slot1-settings"
   clock settle
@@ -1014,7 +1063,7 @@ test "the cost of a chat is a small control at the right, and its sheet has the 
   expect layout "cost-done" left >= layout "cost-heading" right
 
 // The top of a chat is one bar at every text size: at the largest one the name of a group chat and its members still
-// stand in the 52 points over the first message, in the middle of the screen, and Back keeps its 44 points.
+// stand in the 52 points over the first message, between Back and what the chat cost, and Back keeps its 44 points.
 test "the top of a group chat stays one bar at the largest text size" on web
   stored fixture true
   clock data
@@ -1029,7 +1078,10 @@ test "the top of a group chat stays one bar at the largest text size" on web
   clock settle
   expect layout "group-title" top >= 0
   expect layout "group-people" bottom <= 52
-  expect layout "group-title" centerX == layout "chat-screen" centerX within 1
+  // The chat shows what it cost, so the name stands between Back and the cost and gives way to the left: it is in
+  // the middle of the screen only in a chat with no cost.
+  expect layout "group-capsule" left >= layout "chat-back" right
+  expect layout "group-capsule" right <= layout "chat-cost" left
   expect layout "group-capsule" height >= 44
   expect layout "chat-back" height == 44
   expect layout "agent-actions" height == 44
@@ -1138,6 +1190,110 @@ test "the inbox says why a read of GitHub failed"
   expect text "issues-fault" == "GitHub did not answer."
   expect tree missing "issues-sign-in"
 
+
+// A company with nothing yet (the design audit of 2026-12-13: these states had no test). The fixture answers with no
+// chat, no page and no turn of an agent (`stored fixtureCase "empty"`). Finance says that it has no page, the AI spend
+// and its detail say that there is no turn, and All pages says that there is no page.
+test "a company with no page and no turn says so on Finance, in the detail of the AI spend and in All pages"
+  stored fixture true
+  stored fixtureCase "empty"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect tree has "tab-page-missing"
+  expect text "spend-total" == "$0.00"
+  expect text "spend-change" == "No turns yet today"
+  expect tree missing "spend-lines"
+  tap "spend-open"
+  clock settle
+  clock data
+  clock settle
+  expect text "spend-detail-total" == "$0.00"
+  expect tree has "spend-detail-empty"
+  expect tree missing "spend-drives"
+  expect tree missing "spend-turn-0"
+  back
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  tap "settings-library"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "pages-list"
+  expect text "pages-list" == "No pages yetAsk an agent to write one."
+  expect tree missing "pages-error"
+
+// Chat with no chat and no issue of the inbox: one quiet line. The row of the sign-in to GitHub stays over it.
+test "Chat with no chat and no issue says No chats yet"
+  stored fixture true
+  stored fixtureCase "empty"
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  tap "settings-github"
+  clock settle
+  clock data
+  tap "github-sign-out"
+  clock data
+  clock settle
+  back
+  clock settle
+  back
+  clock settle
+  tap "tab-chats"
+  clock settle
+  clock data
+  clock settle
+  expect text "chats-empty" == "No chats yet"
+  expect tree missing "chats-list"
+  expect tree has "issues-sign-in"
+
+// Recent with no chat and no opened page: the same line, and no band of pages.
+test "Recent with no chat says No chats yet"
+  stored fixture true
+  stored fixtureCase "empty"
+  stored arrangementJson "{\"layout\":\"no-chat\"}"
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  tap "settings-chats"
+  clock settle
+  clock data
+  clock settle
+  expect text "recent-empty" == "No chats yet"
+  expect tree missing "recent-pages"
+
+// A page that did not load says why, with Try again: on its tab, and opened from All pages.
+test "a page that did not load says why, with Try again"
+  stored fixture true
+  stored fixtureCase "page-unloaded"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect tree has "tab-page-error"
+  expect tree has "tab-page-retry"
+  expect tree missing "tab-page-frame"
+  tap "slot1-settings"
+  clock settle
+  clock data
+  tap "settings-library"
+  clock settle
+  clock data
+  tap "all-page-preview-revenue"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "page-error"
+  expect tree has "page-retry"
+  expect tree missing "page-frame"
 
 // The field over a tab that shows its page has the chip of the page: the chat shows it under the words.
 test "the field over a page tab shows in the chat what the words are about"

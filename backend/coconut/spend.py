@@ -32,7 +32,8 @@ COLUMNS = ('turn_id, bot_id, chat_id, harness, model, provider, ' + ', '.join(TO
            + ', cost_usd, started_at, ended_at, starter')
 # The dearest turns, the chats and the models of one answer.
 TOP_TURNS, MAX_CHATS, MAX_MODELS = 12, 30, 20
-# An answer is kept this long: a screen that opens twice in a minute reads the table once.
+# An answer is kept this long, or until the next turn is recorded (Usage.usage_wrote): a screen that opens twice in a
+# minute reads the table once, and the read after a turn has that turn.
 CACHE_SECONDS = 60
 # The kinds of token that have a price of their own. Reasoning tokens are in the output of each provider of the price file.
 KINDS = tuple(field for field in TOKEN_FIELDS if field != 'reasoning_tokens')
@@ -252,16 +253,21 @@ class Spend:
         key = (*key, range_name, offset)
         with self.lock:
             cache = self.__dict__.setdefault('_spend_cache', {})
+            # The number of usage rows that this service wrote (Usage.usage_wrote). An answer of before a row is old.
+            writes = getattr(self, '_usage_writes', 0)
             kept = cache.get(key)
-            if kept and now is None and 0 <= current - kept[0] < CACHE_SECONDS:
+            if kept and now is None and kept[2] == writes and 0 <= current - kept[0] < CACHE_SECONDS:
                 return kept[1]
         start, end, _, _ = window(range_name, current, offset)
         answer = spend(self._spend_rows(start - (end - start)), self.root, range_name, current, offset, place)
         if now is None:
             with self.lock:
-                for old in [old for old, (at, _) in cache.items() if current - at >= CACHE_SECONDS]:
+                for old in [old for old, (at, _, wrote) in cache.items()
+                            if current - at >= CACHE_SECONDS or wrote != writes]:
                     del cache[old]
-                cache[key] = (current, answer)
+                # A row that came while this read ran may not be in the answer, so the answer is not kept.
+                if getattr(self, '_usage_writes', 0) == writes:
+                    cache[key] = (current, answer, writes)
         return answer
 
     def spend_report(self, range_name=None, offset=None, now: float | None = None) -> dict:

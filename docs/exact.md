@@ -72,7 +72,11 @@ for before. A Mac that has no such route shows no section (`spendOff`, as `usage
 page as a bar does, so its words stop growing a little above their size; the detail grows with the text size. The
 chevron of the section and of a row is the letter "›": `symbol:forward-chevron` drew blank in a button of the web
 host. In the fixture the spend is a Thursday at 2:36 PM of a company with the agents Juno and Scout
-(`fixtureSpend` of `app.ts`), whatever the clock of a test says.
+(`fixtureSpend` of `app.ts`), whatever the clock of a test says. The two chats of the company that the spend of the day
+names, the group chat "Launch week" and the chat with Juno, take their cost from it (`spendUsage`): the chat shows the
+sum and the turns of its row of the spend, and the dearest turn of the row stands under a reply of the chat. So the
+chat that a turn of the spend opens shows that turn. The week and the month of the spend have other sums for the same
+chats: only the day agrees.
 
 ### The layouts of a company
 
@@ -150,8 +154,9 @@ layout once the person is at its root (`keepTab`, `tabGone`).
 A layout with no Chat tab: a chat still opens on the stack of the tab that shows (a notification, a link, a found
 chat, the toast of a chat that Send started). Settings has a row **Chats** that opens Recent, only in such a layout.
 The link of the widget opens Recent there too; a link to `/chats` goes to the first tab. The count of unread chats has
-no tab to sit on, so it shows nowhere in the bar, and the inbox of GitHub issues, which is a part of Chat, has no
-screen in such a layout.
+no tab to sit on, so the row Chats has it, as a gray number at its right (`settings-chats-unread`), and it shows
+nowhere in the bar. The inbox of GitHub issues, which is a part of Chat, has no screen in such a layout. Not
+built, and the owner's call: a mark of the unread chats on the person button of each tab, and a place for the inbox.
 
 The three switches of the company (`settings.features` of `GET /v1/team/rooms/<company>/settings`, `loadSpaceSettings`;
 the phone keeps the parts that are off in `spaceOff`): `ai_spend` off shows no AI spend on Finance and reads none;
@@ -177,7 +182,8 @@ is more impt than managing down"). It is a view: it reads and writes nothing.
 
 Where the eye is. Settings has a section **People** under Layout (`settings-members`; it is no row to the page People
 and agents, which stays a page of All pages), with one row for each other member of the company: the
-name, a quiet line with the layout of the member ("Support desk · chosen", "Default · the company’s default", or
+name, a quiet line with the layout of the member ("Support desk · chosen", "Default · the company’s default",
+"Support desk · set by the company" where the operator of the Mac placed the member on it, `by: "company"`, or
 the name alone for the one bar of before the layouts), and an eye at the right (`symbol:icon.eye`, the eye of Recent on
 Home, which Settings does not show). The row and its eye open the view. The foot of the section says who looked at the
 view of the person last ("Leo looked at your view 2 hr ago") and that each member can see what another sees. The list
@@ -192,7 +198,7 @@ The screen (route `view`, `/view/<member ID>`, on the stack over Settings). A ta
 the banner **Viewing as \<name\>** with **Done**, which goes back to Settings. Under it:
 
 - quiet lines: the layout and where it comes from ("Layout: Support desk, chosen by Maya", "the company’s default",
-  "from before the layouts"), the text size when it is not normal, and the pinned pages of the member;
+  "set by the company", "from before the layouts"), the text size when it is not normal, and the pinned pages of the member;
 - what the tab that shows has. A page tab shows its page as the app shows a page (`openPage`, in a file of its own,
   `viewFile`, so the page of the person's own tab stays as it is): a page of a company is the same for each member. The
   Chat tab, and Home of a member on the one bar, list the chats of the member, the newest first: a group chat that
@@ -220,8 +226,17 @@ of People. The app keeps no log of its own.
 In the fixture (`members` and `views` of `team-preview.json`): Maya chose Support desk, with the bigger text and
 Revenue by category pinned, and has the group chat "Launch week" (the person is in it) and two private chats; Leo has
 the default; Ines has the one bar, Revenue this week pinned and two private chats; Leo looked at the view of the person
-two hours before the launch. Not built: an eye on a layout in the Layout list (a preview of a layout with the
-person's own pages and chats).
+two hours before the launch.
+
+The eye of a layout. Each row of Layout in Settings has an eye at its right (`settings-layout-<id>-eye`): a preview of
+that layout before the member chooses it. The row itself still chooses. The preview is the screen of a view
+(`/view/layout:<id>`) with the banner **Previewing \<name of the layout\>** and Done, one quiet line ("Your pages and
+chats in this layout. Nothing changes until you choose it."), the bar of the layout in its order, the page of each
+page tab, and on Chat (or Home of the one bar) the person's own chats by their names, with the pinned pages first on
+Home. The app makes it from what the phone has (`previewSeen` of `app.contract`: the layouts of the last read, the
+list of the Library and the chats), so it asks the Mac nothing, the Mac logs no view, and nothing is written. As in a
+view, no row opens and the screen has no field. A preview on the stack after a start with no read of the layouts says
+that the view has ended.
 
 Chat shows the chats in one level of sections, Working (the agent runs a turn), Unread and Chats, newest first, with
 the rows of Recent; a section with no chat shows no title. Its tab counts the unread chats. No other tab has a badge. Its title and its tab have the name that the layout gives Chat.
@@ -689,6 +704,22 @@ of `app.ts` where `useLive` is false. Two things must both hold before a screen 
   file.
 - The kept state `fixture` of `app.contract` is true. No action writes it. A test starts with `stored fixture true`.
   A test without that line starts on the pairing screen.
+
+A test asks the fixture for a case with a second kept state, `stored fixtureCase "<name>"` (`FIXTURE_CASES` of
+`app.ts`). No action writes it, and only the answers of the fixture read it, so it does nothing on a paired phone. The
+web runner skips a test with `answer source` (only `contract verify` answers a source), so the tests of these cases use
+the state and run on each host:
+
+| Case | What the fixture answers |
+|---|---|
+| `layout-unread` | The read of the layout fails: the phone keeps its copy |
+| `layout-refused` | The write of a chosen layout fails |
+| `one-layout` | A Mac of before the layouts: the page tabs alone, so one layout and no choice |
+| `no-people` | A Mac of before the list of the members: no People in Settings |
+| `empty` | A company with no chat, no page and no turn of an agent |
+| `page-unloaded` | No page loads |
+
+The inbox of GitHub has no such case: the test of the empty Chat signs out of GitHub first.
 
 So in a build for a person no tap and no link reaches the fixture. Its code and its files still ship in that build,
 unused. A hand drive has no step that sets a kept state. To see a screen of the fixture, write a test that ends on it
@@ -1662,6 +1693,12 @@ a `push --watch` update.
 
 ## Gaps found
 
+- The name of a group chat is not in the middle of its top row when the chat shows a cost. The two sides of the row
+  have the same share only while each holds what is in it: Back is 44 points wide, and the cost with the three dots is
+  about 118. On a screen 420 points wide the name stands 18 points left of the middle, more on a narrower screen and at
+  a larger text size. The fixture's group chat had no cost until 2026-12-14, so the test of the top row read the name
+  in the middle. It now reads that the name stands between Back and the cost. Whether the name must be in the middle,
+  with less room for it, is not decided.
 - Exact Build compiles with the newest snapshot of its catalog, and the catalog lags main: on 2026-11-17 it listed main
   of 2026-11-14, and the build status said so in `sdk.note`. That snapshot refuses a Forma token name as a colour
   (`background-color="surface.card"`), and has no `"section"` style for `formatDay` and no `"month-day"` style for

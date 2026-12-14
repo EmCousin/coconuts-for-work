@@ -137,9 +137,11 @@ Read these before you change how data is kept or shared. If a change breaks one,
   never text in the code, and the app shows them.
 - Each chat shows what it cost, and Finance shows what the agents spend. A new way to spend tokens comes with its
   cost in view.
-- What a person's screen shows (tabs, pins, text size) is one file, `layout.json`. The notification settings are a
-  second file, `notifications.json`. A tab that names a missing page never breaks: it says why, and offers to remove
-  the tab.
+- What a person chose for the own screen (which layout of the company, the pins, the text size) is one file of that
+  person, `layout.json`. The tabs are in the `layout.json` of the company. The notification settings are a second
+  file, `notifications.json`. A tab that names a missing page never breaks: it says why. A member cannot remove the
+  tab: the operator changes the layout of the company with `coconuts company settings`, and a member can switch to
+  another layout of the company.
 - The agent and the pages of a company are plain files in one folder. Do not keep them in the database. (Target: pages are
   files only on a Mac where `pages_in_files` is on.)
 - Only chats and shared pages cross between Macs. Do not change that format without a path for older Macs.

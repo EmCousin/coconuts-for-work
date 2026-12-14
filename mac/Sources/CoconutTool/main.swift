@@ -82,8 +82,11 @@ let commands = [
                                                 a chat cost, for the whole company.
                     The service checks each value, and a refusal changes nothing.
           company settings reset [--company <name or ID>] [--json]
-                    Put the settings back: each feature on, no project (their folders stay), and the layouts of a
-                    company that set none (Default, with the tabs that the company had, and One bar).
+                    Put the settings back: each feature on, no project (their folders stay), and the two layouts of
+                    a company that set none: One bar, and Default with the tabs that the company had before its
+                    first layouts. (Layouts that were set before Coconuts kept those tabs leave Default with the page
+                    tabs of the last default layout, and Chat last.) The reset deletes no page, no chat and no
+                    file of a member: a member whose layout is gone is on Default.
         """, example: "printf '%s\\n' '<the invite link>' | coconuts company join", flags: nil),
     Command(name: "member", text: """
           member [--json]
@@ -94,6 +97,13 @@ let commands = [
                     notifications, the pins and how many chats have a color. No message and no title of a chat.
                     <member> is a member ID or a name that one member has. --json prints the answer of the service
                     as JSON: room, default, layouts and members.
+          member layout <member> [<layout ID>|default] [--company <name or ID>] [--json]
+                    Print the layout of one phone member. With a layout ID of coconuts company settings, place the
+                    member on that layout: the company sets what its people see. The member can still choose
+                    another layout of the company in Settings, and member prefs says who set it. default takes the
+                    placement and the own choice of the member away, so the member follows the default of the
+                    company. Nothing else of the member changes. --json prints the answer of the service as JSON,
+                    as member prefs <member>.
           member views [--company <name or ID>] [--json]
                     Print who looked at the app as which member of the company, and when, the newest first. Each
                     member of a company can see what another member sees, and each start is one line. --json prints
@@ -165,6 +175,19 @@ let commands = [
                     names the other members, with a comma between them. A member is a member ID (coconuts member),
                     or a name that only one phone member of the company has. --agent puts an agent of the company
                     in the chat, by its name. Without it, the chat has no agent.
+          chat add <chat> <member>[,<member>]... [--company <name or ID>] [--json]
+                    Add phone members of the company to a group chat. <chat> is the ID of the chat, or a name that
+                    only one chat has. A new member sees the older messages too.
+          chat remove <chat> <member>[,<member>]... [--company <name or ID>] [--json]
+                    Remove members from a group chat. They no longer see it. When the member who made the chat
+                    goes, the member who is in it the longest takes that place. The last member is never removed:
+                    that member leaves the chat on the phone, and the chat goes with its messages.
+          chat send <chat> --agent <agent> --text <text> | --file <path or -> [--company <name or ID>] [--json]
+          chat send --to <member> --agent <agent> --text <text> | --file <path or -> [--company <name or ID>] [--json]
+                    Write a message of an agent of this Mac, outside a turn: into a group chat of that agent, or
+                    with --to into its direct chat with a phone member. --file - reads the message from standard
+                    input. The message starts no turn. No form writes a message in the name of a member: the
+                    words of a person are only theirs.
         """, example: "coconuts chat create Launch --creator Ada --with Ben,Cleo --agent Juno", flags: nil),
     Command(name: "page", text: """
           page save --home <agent folder> --key <key> --title <title> [--format markdown|html] [--summary <text>]
@@ -276,15 +299,16 @@ let commands = [
     Command(name: "space", text: """
           space     The earlier name of company, with the same words: space [--json], space create, space join,
                     space leave and space settings are company, company create, company join, company leave and
-                    company settings. --space <name or ID> is --company <name or ID>, also after member, agent
-                    and chat, and setup space [--space <name>] is setup company [--company <name>].
+                    company settings. --space <name or ID> is --company <name or ID> in each command that takes
+                    it, and setup space [--space <name>] is setup company [--company <name>].
         """, example: "coconuts company", flags: nil, earlier: true),
     Command(name: "team", text: """
           team      The earlier name of company, and of five forms of agent. Each form works as before:
                     team [--json], team create, team join and team leave are company, company create, company join
                     and company leave. team new-agent, team add-agent and team remove-agent are agent new, agent add
                     and agent remove. team connect-chat and team disconnect-chat are agent connect-chat and agent
-                    disconnect-chat. --team <name or ID> is --company <name or ID>. Each form takes --json.
+                    disconnect-chat. --team <name or ID> is --company <name or ID> in each command that takes
+                    it. Each form takes --json.
         """, example: "coconuts company", flags: nil, earlier: true),
     Command(name: "phones", text: """
           phones    The earlier name of member. phones [--json] is member [--json], and phones remove <ID> is
@@ -907,6 +931,16 @@ case "member":
         guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
         let tool = TeamTool(transport: BridgeTransport(install: install, timeout: 60))
         serve { await tool.memberViews(command) }
+    case "layout"?:
+        let command: MemberLayoutCommand
+        do {
+            command = try MemberLayoutCommand.parse(Array(rest.dropFirst()))
+        } catch {
+            fail(MemberLayoutCommand.usage.lines.joined(separator: "\n"), code: 64)
+        }
+        guard install.isInstalled() else { fail("Coconuts is not installed in \(install.root.path).") }
+        let tool = TeamTool(transport: BridgeTransport(install: install, timeout: 60))
+        serve { await tool.memberLayout(command) }
     case "prefs"?:
         let command: MemberPrefsCommand
         do {

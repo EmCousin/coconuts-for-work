@@ -87,6 +87,72 @@ class Command(ScratchCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertEqual(self.scratch.tool_json('company', 'settings')['settings']['default'], 'desk')
 
+    def test_the_operator_places_a_member_on_a_layout(self):
+        """Decisions 2 and 4 through the command: `coconuts member layout` puts a member on a layout of the company,
+        the phone of the member follows, the member can still choose another one, and what `member prefs` shows says
+        each time who set it: the company, the member, or nobody."""
+        self.set('layout.desk', json.dumps(DESK), 'layout.quiet', json.dumps(QUIET), 'default', 'desk')
+        self.addCleanup(self.ann.send, 'PUT', '/v1/arrangement', {'arrangement': {}})
+
+        def by() -> tuple:
+            layout = self.scratch.tool_json('member', 'prefs', 'Ann')['members'][0]['layout']
+            return layout['id'], layout['by']
+        placed = self.scratch.tool_json('member', 'layout', 'Ann', 'quiet')['members']
+        self.assertEqual([(row['name'], row['layout']['id'], row['layout']['by']) for row in placed],
+                         [('Ann', 'quiet', 'company')])
+        seen = self.ann.get('/v1/arrangement')
+        self.assertEqual((seen['space']['layout'], seen['space']['by']), ('quiet', 'company'))
+        self.assertEqual(self.ben.get('/v1/arrangement')['space']['layout'], 'desk', 'One member is placed, no other.')
+        self.assertIn('No chat', self.scratch.tool('member', 'layout', 'Ann').stdout)
+        # The member chooses again on the phone, as the app does: the file as it is, with another layout.
+        self.ann.send('PUT', '/v1/arrangement', {'arrangement': dict(seen['arrangement'], layout='desk')})
+        self.assertEqual(by(), ('desk', 'choice'))
+        self.assertIn('default', self.scratch.tool('member', 'layout', 'Ann', 'default').stdout)
+        self.assertEqual(by(), ('desk', 'default'))
+        # A layout that the company does not have is refused, and nothing changes.
+        refused = self.scratch.tool('member', 'layout', 'Ann', 'mine', check=False)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(by(), ('desk', 'default'))
+
+    def test_the_command_changes_who_is_in_a_group_chat_and_writes_as_the_agent(self):
+        """Decision 7 through the command: `coconuts chat add` and `chat remove` change the members of a group chat,
+        and `chat send` writes a message of the agent into it or into the direct chat with a member. No form writes
+        in the name of a member."""
+        cat = self.scratch.pair('Cat')
+        made = self.scratch.tool_json('chat', 'create', 'Plan', '--creator', 'Ann', '--with', 'Ben', '--agent', 'Juno')['group']
+        route = f'{self.base}/groups/{made["id"]}'
+        self.ann.send('POST', route + '/messages', {'text': 'Who takes the launch?'})
+        self.scratch.answer(self.home, 'I can draft the plan.')
+        wait_for(lambda: len(self.ben.get(route + '/messages')['messages']) == 2, 'the reply of the agent in the chat')
+        added = self.scratch.tool_json('chat', 'add', 'Plan', 'Cat')
+        self.assertEqual(([member['name'] for member in added['group']['members']], added['added']),
+                         (['Ann', 'Ben', 'Cat'], [cat.member]))
+        self.assertEqual(len(cat.get(route + '/messages')['messages']), 2, 'A new member sees the older messages.')
+        # The agent writes outside a turn, from standard input, and each member reads it under the name of the agent.
+        self.scratch.tool('chat', 'send', 'Plan', '--agent', 'Juno', '--file', '-', stdin='The plan is on the page Launch.\n')
+        newest = cat.get(route + '/messages')['messages'][0]
+        self.assertEqual((newest['text'].strip(), newest['writer'], newest['writer_name']),
+                         ('The plan is on the page Launch.', None, 'Juno'))
+        # And to one member, in the direct chat of that member with the agent.
+        self.scratch.tool('chat', 'send', '--to', 'Ben', '--agent', 'Juno', '--text', 'Ben, the numbers are ready.')
+        direct = self.agent_chat(self.ben) + '/messages'
+        found = wait_for(lambda: [message for message in self.ben.get(direct)['messages']
+                                  if message['text'] == 'Ben, the numbers are ready.'], 'the message in the direct chat')
+        self.assertFalse(found[0]['this_mac'], 'The message is of the agent, not of the member.')
+        self.assertNotIn('Ben, the numbers are ready.', json.dumps(self.ann.get(self.agent_chat(self.ann) + '/messages')))
+        # The member who made the chat goes. The others keep it, and the one who is in it the longest has that place.
+        left = self.scratch.tool_json('chat', 'remove', made['id'], 'Ann')
+        self.assertEqual(([member['name'] for member in left['group']['members']], left['removed']),
+                         (['Ben', 'Cat'], [self.ann.member]))
+        self.assertEqual(self.ann.status('GET', route + '/messages'), 404)
+        self.assertTrue([group for group in self.ben.get(f'{self.base}/groups')['groups'] if group['mine']])
+        # A refusal changes nothing: the last members, a member of no such name, and words in the name of a member.
+        for words in (('chat', 'remove', 'Plan', 'Ben,Cat'), ('chat', 'add', 'Plan', 'Zed'),
+                      ('chat', 'send', 'Plan', '--agent', 'Ben', '--text', 'As Ben.')):
+            self.assertNotEqual(self.scratch.tool(*words, check=False).returncode, 0, words)
+        self.assertEqual(self.scratch.tool('chat', 'send', 'Plan', '--as', 'Ben', '--text', 'As Ben.', check=False).returncode, 64)
+        self.assertEqual(len(self.ben.get(route + '/messages')['messages']), 3)
+
     def test_the_operator_reads_who_looked_as_whom(self):
         """Decision 5 through the command: after a member looks at the app as another member, `coconuts member
         views` shows the line."""
@@ -161,6 +227,11 @@ class Command(ScratchCase):
         self.assertEqual(self.scratch.tool_json('member', 'prefs', '--space', 'Acme'),
                          self.scratch.tool_json('member', 'prefs', '--company', 'Acme'))
         self.assertEqual(self.scratch.tool_json('chat', '--space', 'Acme'), self.scratch.tool_json('chat', '--company', 'Acme'))
+        # `--team`, the earliest name, in each command that takes `--company`.
+        for words in (('company', 'settings'), ('member', 'prefs'), ('member', 'views'), ('member', 'layout', 'Ann'),
+                      ('chat',)):
+            self.assertEqual(self.scratch.tool_json(*words, '--team', 'Acme'),
+                             self.scratch.tool_json(*words, '--company', self.room), words)
         # `team add-agent` is `agent add`: a second add changes nothing, under each name.
         for words in (('team', 'add-agent', 'Juno'), ('agent', 'add', 'Juno', '--team', 'Acme'),
                       ('agent', 'add', 'Juno', '--space', 'Acme')):

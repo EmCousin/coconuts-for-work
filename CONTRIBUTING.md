@@ -102,8 +102,10 @@ pull request and each push to `main`:
   tests (`scripts/tests/test_e2e_*.py`).
 - `node --test test/*.test.mjs` in `links/` and in `relay/`: the tests of the two Workers.
 
-The tests of the app (`exact/app.test.contract`) run by hand, with `bun exact.mjs test web` in `exact/`: no check runs
-them, because they need the Exact toolchain (docs/exact.md).
+The tests of the app (`exact/app.test.contract`) run with `bun exact.mjs test web` in `exact/`. The job `app` of the
+check runs them when a pull request changes `exact/`, with the Exact toolchain from the cache that `exact-updates.yml`
+saves on `main` (docs/exact.md). While `main` has no such cache, the job says so in a notice and passes, and the tests
+run by hand.
 
 An end to end test starts the real service on a scratch folder (`scripts/tests/e2e_support.py`) and talks to it as its
 clients do: the operator and the agent on the routes of the `coconuts` command, or through the built command on a Mac

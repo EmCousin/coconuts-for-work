@@ -78,6 +78,12 @@ class Layouts(unittest.TestCase):
         self.assertEqual((got['default'], got['configured']), ('desk', True))
         self.assertFalse(layouts_of({'layouts': ['x']}, None)['configured'])
 
+    def test_a_member_that_the_company_placed_says_so_until_the_member_chooses(self):
+        config = layouts_of({'layouts': [DESK, PLAIN]}, None)
+        self.assertEqual(member_layout(config, {'layout': 'plain', 'placed': 'plain'}), ('plain', 'company'))
+        self.assertEqual(member_layout(config, {'layout': 'desk', 'placed': 'plain'}), ('desk', 'choice'))
+        self.assertEqual(member_layout(config, {'placed': 'plain'}), ('desk', 'default'))
+
     def test_a_member_is_on_the_chosen_layout_or_the_default(self):
         config = layouts_of(None, [])
         self.assertEqual(member_layout(config, None), ('default', 'default'))
@@ -186,13 +192,31 @@ class Routes(unittest.TestCase):
                 self.tool('PUT', bad)
             self.assertEqual(refused.exception.status, 400, bad)
         self.assertEqual((self.layout.read_text(), self.file.read_text()), before)
-        # A default that the new list lacks becomes its first layout, and a reset gives the space file its tabs back.
+        # A default that the new list lacks becomes its first layout.
         self.assertEqual(self.tool('PUT', {'layouts': [PLAIN]})['settings']['default'], 'plain')
+        self.assertEqual(json.loads(self.layout.read_text())['tabsBefore'], [{'name': 'Old', 'symbol': '', 'key': 'old'}])
+        # A reset gives the company the tabs that it had before its first layouts, not those of its last default.
         got = self.tool('DELETE')
         self.assertEqual(([layout['id'] for layout in got['settings']['layouts']], got['configured']),
                          (['default', 'one-bar'], False))
+        self.assertEqual(got['settings']['layouts'][0]['tabs'],
+                         [{'kind': 'page', 'name': 'Old', 'symbol': '', 'key': 'old'}, CHAT])
         self.assertEqual(json.loads(self.layout.read_text()),
-                         {'tabs': [{'name': 'Finance', 'symbol': 'chart.xyaxis.line', 'key': 'grow'}], 'note': 'kept'})
+                         {'tabs': [{'name': 'Old', 'symbol': '', 'key': 'old'}], 'note': 'kept'})
+
+    def test_a_reset_of_layouts_of_before_the_copy_keeps_the_tabs_of_the_last_default(self):
+        """A company whose layouts were set before the service kept `tabsBefore` loses no tab by a reset: Default has
+        the page tabs of its last default layout. A company file with no tabs of its own has none after it either."""
+        self.layout.parent.mkdir()
+        self.layout.write_text(json.dumps({'layouts': [PLAIN], 'default': 'plain',
+                                           'tabs': [{'name': 'Finance', 'symbol': 'chart.xyaxis.line', 'key': 'grow'}]}))
+        self.assertEqual(self.tool('DELETE')['settings']['layouts'][0]['tabs'], [FINANCE, CHAT])
+        self.layout.write_text('{"note": "kept"}')
+        before = self.tool('GET')['settings']['layouts']
+        self.tool('PUT', {'layouts': [PLAIN, DESK]})
+        self.assertIsNone(json.loads(self.layout.read_text())['tabsBefore'])
+        self.assertEqual(self.tool('DELETE')['settings']['layouts'], before)
+        self.assertEqual(json.loads(self.layout.read_text()), {'note': 'kept'})
 
     def test_a_space_with_no_folder_of_its_own_keeps_no_layouts(self):
         with self.service.transaction():

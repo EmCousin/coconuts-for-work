@@ -31,7 +31,7 @@ public enum SpaceSettingsCommand: Equatable, Sendable {
     public static let usage = TeamFailure(lines: ["This is not a form of coconuts company settings. Run coconuts help company."],
                                           status: 64)
 
-    /// Read the arguments after `company settings`. `--space` is the earlier name of `--company`.
+    /// Read the arguments after `company settings`. `--space` and `--team` are the earlier names of `--company`.
     public static func parse(_ arguments: [String]) throws -> SpaceSettingsCommand {
         var positional: [String] = [], space: String?, json = false, index = 0
         while index < arguments.count {
@@ -39,7 +39,7 @@ public enum SpaceSettingsCommand: Equatable, Sendable {
             index += 1
             if argument == "--json" && !json {
                 json = true
-            } else if ["--company", "--space"].contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
+            } else if CompanyOption.names.contains(argument) && space == nil && index < arguments.count && !arguments[index].isEmpty {
                 space = arguments[index]
                 index += 1
             } else if argument.hasPrefix("--") {

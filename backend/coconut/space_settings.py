@@ -18,7 +18,8 @@ Two things are settings of a space:
    chats). A layout has at most MAX_TABS tabs, in any order, and Chat is a tab like each other: anywhere, with another
    name, or not there. An entry without a `kind` is a page, and a list where no entry has a `kind` (a file of before
    2026-12-13) has Chat last, so no space loses Chat. The top-level `tabs` are the page tabs of the default layout, for
-   an app of before the layouts; the service writes them with each change.
+   an app of before the layouts; the service writes them with each change, and keeps the `tabs` of before the first
+   layouts as `tabsBefore`, for the reset.
 
    A space file without `layouts` (each space of before 2026-12-13) gives two: "Default", with the tabs that the space
    had, and "One bar". A member whose own file has `oneBar` true from before, and no `layout`, is on "One bar" while the
@@ -63,10 +64,15 @@ Routes:
   its order: a layout that the list lacks goes), `default` (the ID of a layout), `features` (a switch that the body
   does not name stays) and `projects` (the whole list, in its order). A value that is not valid answers 400 and changes nothing.
 - `DELETE /v1/team/rooms/<space>/settings` for a tool of this Mac only: the switches are on again, the space has no
-  project (the folders of the projects stay), and the space file loses `layouts` and `default`, so the space has the two layouts of a space without them.
+  project (the folders of the projects stay), and the space file loses `layouts` and `default`, so the space has the
+  two layouts of a space without them: "One bar", and "Default" with the tabs that the space had before its first
+  layouts. The first write of layouts keeps those tabs as `tabsBefore` of the space file, and the reset puts them
+  back. A space whose layouts were set before 2026-12-14 has no such copy: its "Default" then has the page tabs of
+  its last default layout, with Chat last. The reset removes no page, no chat and no choice of a member: a member
+  whose layout is gone is on the default.
 - `GET /v1/arrangement` of a phone (TeamPhoneFiles._phone_layout) answers `space` as `{"layouts", "default", "layout",
-  "by", "tabs"}`: `layout` is the ID of the layout of the member and `by` says why, "choice", "default" or "one_bar"
-  (the own `oneBar` of before). `tabs` are the page tabs of that layout, for an app of before the layouts.
+  "by", "tabs"}`: `layout` is the ID of the layout of the member and `by` says why, "choice", "default", "company"
+  (the operator placed the member on it, member_prefs.py) or "one_bar" (the own `oneBar` of before). `tabs` are the page tabs of that layout, for an app of before the layouts.
 - `PUT /v1/arrangement` of a phone takes `layout`, the ID of a layout of the space, and refuses a change of the own
   `tabs` or `oneBar` (403): the company sets what its people see (the owner, 2026-12-13).
 
@@ -108,6 +114,8 @@ LAYOUT_ID = re.compile(r'[a-z0-9][a-z0-9-]{0,31}')
 PAGE_KEY = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 SYMBOL = re.compile(r'[A-Za-z0-9._-]{0,64}')
 CHAT = {'kind': 'chat', 'name': 'Chat', 'symbol': ''}
+# The field of the space file with the `tabs` that the company had before its first layouts, for the reset.
+BEFORE = 'tabsBefore'
 ONE_BAR = {'id': 'one-bar', 'name': 'One bar', 'oneBar': True, 'tabs': []}
 TABS_FIXED = ('The company sets the tabs. Choose one of the layouts of the company in Settings. The operator of the Mac '
               'changes a layout with coconuts company settings.')
@@ -174,12 +182,14 @@ def layouts_of(file, tabs) -> dict:
 
 def member_layout(config: dict, arrangement) -> tuple[str, str]:
     """The ID of the layout of a member with the own file `arrangement`, and why: "choice" (the `layout` of the file
-    names a layout of the space), "one_bar" (the file has the one bar of before the layouts, and the space has a
-    layout "one-bar" with the one bar) or "default". A layout that the space removed is no choice."""
+    names a layout of the space), "company" (it does, and `placed` of the file names the same layout: the operator
+    put the member on it, member_prefs.member_place, and the member chose no other since), "one_bar" (the file has
+    the one bar of before the layouts, and the space has a layout "one-bar" with the one bar) or "default". A layout
+    that the space removed is no choice."""
     own = arrangement if isinstance(arrangement, dict) else {}
     layouts = {layout['id']: layout for layout in config['layouts']}
     if isinstance(own.get('layout'), str) and own['layout'] in layouts:
-        return own['layout'], 'choice'
+        return own['layout'], 'company' if own.get('placed') == own['layout'] else 'choice'
     if 'layout' not in own and own.get('oneBar') is True and own.get('version') == 2 \
             and layouts.get(ONE_BAR['id'], {}).get('oneBar'):
         return ONE_BAR['id'], 'one_bar'
@@ -340,7 +350,16 @@ class SpaceSettings:
                 return
             file.pop('layouts', None)
             file.pop('default', None)
+            if BEFORE in file:
+                # The tabs that the company had before its first layouts come back: null is a file without tabs.
+                before = file.pop(BEFORE)
+                file.pop('tabs', None)
+                if before is not None:
+                    file['tabs'] = before
         else:
+            if not layouts_of(file, None)['configured']:
+                # The first layouts of the company: each write below replaces `tabs`, so the reset needs this copy.
+                file[BEFORE] = file.get('tabs')
             first = next(layout for layout in layouts if layout['id'] == default)
             file.update(layouts=layouts, default=default,
                         tabs=[{k: tab[k] for k in ('name', 'symbol', 'key')} for tab in first['tabs']

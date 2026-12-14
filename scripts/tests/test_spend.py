@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -234,6 +235,30 @@ class MemberView(unittest.TestCase):
         with self.assertRaises(ServiceError) as refused:
             self.service.phone_request('GET', path, {'range': 'year'}, (ROOM, ANN))
         self.assertEqual(refused.exception.status, 400)
+
+    def test_an_answer_is_kept_until_the_next_turn_is_recorded(self):
+        """Finance shows a turn at the next read after it: the kept answer goes when a usage row is written."""
+        def add(turn, cost):
+            with self.service.transaction():
+                self.service.db.execute(
+                    'INSERT INTO turn_usage (turn_id, bot_id, chat_id, harness, model, provider, input_tokens, '
+                    'output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, cost_usd, started_at, '
+                    "ended_at, starter) VALUES (?, 'agent1', ?, 'mote', 'm', '', 10, 5, 0, 0, 0, ?, ?, ?, ?)",
+                    (turn, chat_id(ROOM, 'agent1', ANN), cost, time.time() - 2, time.time() - 1, ANN))
+
+        def total(member=ANN):
+            return self.service._phone_spend(ROOM, member, {'range': 'month', 'tz': '0'})['total']['cost_usd']
+        add('now-1', 3.0)
+        first = total()
+        # A row that the service did not record (a write past it) shows only when the kept answer is old.
+        add('now-2', 5.0)
+        self.assertEqual(total(), first, 'A second read in the same minute is the kept answer.')
+        # The service records a turn (Usage.usage_wrote): the next read of each member has it.
+        self.service.usage_wrote()
+        self.assertEqual(total(), first + 5.0)
+        self.assertEqual(total(BEN), first + 5.0)
+        self.assertEqual(self.service.spend_report('month', '0')['total']['cost_usd'],
+                         self.service.spend_report('month', '0')['total']['cost_usd'])
 
     def test_the_tool_of_the_mac_sees_every_agent_with_the_member_and_no_title(self):
         report = self.service.spend_report('day', '0', now=NOON)

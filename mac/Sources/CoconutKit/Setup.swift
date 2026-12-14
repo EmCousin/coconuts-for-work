@@ -1057,31 +1057,67 @@ public struct SetupStatus: Equatable, Sendable, Encodable {
     public func lines(app: String) -> [String] {
         let word = TeamTool.shellWord
         let noAgent = otherAgent != nil ? "The agent runs on another Mac." : "This Mac has no agent."
-        return [
-            python.map { "Python: \($0)" } ?? "Python: not found. \(PythonLocator.missingLine)",
-            installed ? "Coconuts: installed in \(install)"
-                : "Coconuts: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)",
-            "Service: \(service.rawValue.replacingOccurrences(of: "_", with: " "))",
-            unread != nil ? "Company: unknown" : space.map {
-                spaceState == "joining" ? "Company: \($0). This Mac is joining it. Run coconuts setup again in a minute."
-                    : "Company: \($0)" } ?? "Company: none. Run: coconuts setup company",
-            unread != nil ? "Agent: unknown" : agent.map { "Agent: \($0) (\(agentFolder ?? "no folder"))" }
-                ?? (space == nil ? "Agent: none. Run: coconuts setup company"
-                    : spaceState == "joining" ? "Agent: none"
-                    : otherAgent != nil ? "Agent: \(otherAgent ?? ""), on the Mac of \(otherAgentMember ?? "another member")"
-                    : admin ? "Agent: none. Run: coconuts setup company --company \(word(space ?? ""))"
-                    : "Agent: none. To make a company of your own with an agent, run: coconuts setup company"),
-            "Chat of the agent: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
-                : chat ? "on" : "off. Run: coconuts agent connect-chat \(word(agent ?? "")) --confirm"),
-            "Agent runner: " + (unread != nil ? "unknown" : agent == nil ? "none. \(noAgent)"
-                : agentRunner && answers ? "connected"
-                : agentRunner ? "connected, and it cannot answer yet. See the line Model."
-                : chat ? "not connected. Nothing on this Mac answers a chat of the agent."
-                : "not connected, and the chat of the agent is off. Nothing on this Mac answers a chat of the agent."),
-            "Phones: " + (phonesOn ? "on" : "off. Run: coconuts settings phones on"),
-            pairedPhones > 0 ? "Paired phones: \(pairedPhones)" : "Paired phones: none. Run: coconuts member invite <your name>",
-            claudeCode.map { "\(ClaudeCode.found): \($0)" } ?? "\(ClaudeCode.missing).",
-        ] + finishLines + ["Next step: \(nextStep)"]
+        // Each line has its own type, so the compiler checks one small expression at a time: one array of them all
+        // was more than the Swift of an older image could type-check.
+        let pythonLine: String = python.map { "Python: \($0)" } ?? "Python: not found. \(PythonLocator.missingLine)"
+        let installLine: String = installed ? "Coconuts: installed in \(install)"
+            : "Coconuts: not installed. Run: open -g \(word(app)) --args \(SetUpRequest.argument)"
+        let serviceLine: String = "Service: " + service.rawValue.replacingOccurrences(of: "_", with: " ")
+        let companyLine: String
+        if unread != nil {
+            companyLine = "Company: unknown"
+        } else if let space {
+            companyLine = spaceState == "joining"
+                ? "Company: \(space). This Mac is joining it. Run coconuts setup again in a minute."
+                : "Company: \(space)"
+        } else {
+            companyLine = "Company: none. Run: coconuts setup company"
+        }
+        let agentLine: String
+        if unread != nil {
+            agentLine = "Agent: unknown"
+        } else if let agent {
+            agentLine = "Agent: \(agent) (\(agentFolder ?? "no folder"))"
+        } else if space == nil {
+            agentLine = "Agent: none. Run: coconuts setup company"
+        } else if spaceState == "joining" {
+            agentLine = "Agent: none"
+        } else if let otherAgent {
+            agentLine = "Agent: \(otherAgent), on the Mac of \(otherAgentMember ?? "another member")"
+        } else if admin {
+            agentLine = "Agent: none. Run: coconuts setup company --company \(word(space ?? ""))"
+        } else {
+            agentLine = "Agent: none. To make a company of your own with an agent, run: coconuts setup company"
+        }
+        let chatState: String
+        if unread != nil {
+            chatState = "unknown"
+        } else if agent == nil {
+            chatState = "none. \(noAgent)"
+        } else {
+            chatState = chat ? "on" : "off. Run: coconuts agent connect-chat \(word(agent ?? "")) --confirm"
+        }
+        let runnerState: String
+        if unread != nil {
+            runnerState = "unknown"
+        } else if agent == nil {
+            runnerState = "none. \(noAgent)"
+        } else if agentRunner {
+            runnerState = answers ? "connected" : "connected, and it cannot answer yet. See the line Model."
+        } else if chat {
+            runnerState = "not connected. Nothing on this Mac answers a chat of the agent."
+        } else {
+            runnerState = "not connected, and the chat of the agent is off. Nothing on this Mac answers a chat of the agent."
+        }
+        let phonesLine: String = "Phones: " + (phonesOn ? "on" : "off. Run: coconuts settings phones on")
+        let pairedLine: String = pairedPhones > 0 ? "Paired phones: \(pairedPhones)"
+            : "Paired phones: none. Run: coconuts member invite <your name>"
+        let claudeLine: String = claudeCode.map { "\(ClaudeCode.found): \($0)" } ?? "\(ClaudeCode.missing)."
+        let first: [String] = [pythonLine, installLine, serviceLine, companyLine, agentLine,
+                               "Chat of the agent: " + chatState, "Agent runner: " + runnerState, phonesLine,
+                               pairedLine, claudeLine]
+        let last: [String] = ["Next step: \(nextStep)"]
+        return first + finishLines + last
     }
 
     /// The lines of the end of the set-up, only on a Mac with an agent: the agent folder, the skills, the model and
@@ -1126,7 +1162,7 @@ public enum SetupCommand: Equatable, Sendable {
         """
 
     public static func parse(_ arguments: [String]) throws -> SetupCommand {
-        // `setup space` and `--space` are the earlier names.
+        // `setup space`, `--space` and `--team` are the earlier names.
         guard arguments.first == "company" || arguments.first == "space" else {
             guard Set(arguments).isSubset(of: ["--json", "--github"]), Set(arguments).count == arguments.count else {
                 throw TeamFailure(lines: [usage], status: 64)
@@ -1136,7 +1172,7 @@ public enum SetupCommand: Equatable, Sendable {
         var options: [String: String] = [:]
         var index = 1, json = false
         while index < arguments.count {
-            let name = arguments[index] == "--company" ? "--space" : arguments[index]
+            let name = CompanyOption.names.contains(arguments[index]) ? "--space" : arguments[index]
             if name == "--json" && !json {
                 json = true
                 index += 1

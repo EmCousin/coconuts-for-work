@@ -1,8 +1,8 @@
 """End to end: what holds the three parts of Coconuts together, checked against the running service.
 
 - The service first, then the command, then the app (VISION.md, "What is decided", 7): each route that the app
-  calls is a route of the service, and each has its `coconuts` command, or a reason in this file why only the phone
-  of a member does it.
+  calls is a route of the service, and each has its `coconuts` command, or the decision in this file why only the
+  phone of a member does it.
 - An installed phone keeps working: the routes and the field names that an app of before reads are still there.
 - Coconuts is for any company (decision 1): the checks that keep the name of one company out pass on this tree.
 
@@ -24,8 +24,16 @@ APP = ROOT / 'exact/app.ts'
 TOOL_SOURCE = ROOT / 'mac/Sources/CoconutTool/main.swift'
 # The answers of the service to a route that it does not have (Service.refuse, team_phones.NO_ROUTE).
 NO_ROUTE = ('Coconuts on this Mac does not serve this request.', 'This route was not found.')
-# The reason of a route that has no command: only the phone of a member does it, for that member.
-OWN = 'A member does this for themself, on the own phone. The command reads the result with `{}`.'
+# A route of the app that has no command stays so by a decision, and says which one. Each reason names, in backticks,
+# the command that reads the result. BY_DECISION below is the whole list: a new entry is a new decision.
+WORDS_OF_A_PERSON = ('The words of a person are only theirs: no command writes a message, or sends a file for one, in '
+                     'the name of a member. The agent writes as itself with `chat send`.')
+PRIVATE = ('A chat of a member with the agent is private to that member (VISION.md, "What is decided", 5: a view of '
+           'another member shows no word of it). The operator reads what it cost with `spend --by`.')
+OWN_PHONE = ('The state of one phone, which nobody sets for a person: {}. The operator reads the result with `{}`.')
+ASKED = ('A question that the app asks the service about the words that a person types. It changes nothing. Its cost '
+         'is in `spend --by`.')
+NO_SIGN_IN = 'A member has no sign-in to Google on the Mac, so the answer is always "not connected". See `status`.'
 
 # Each route that exact/app.ts names from its start, with the request that proves it and its command. {room} is the
 # company, {agent} the agent as the phone names it. A route of the relay is not a route of the Mac.
@@ -35,14 +43,18 @@ ROUTES = {
     '/v1/state': ('GET', '/v1/state', 'status'),
     '/v1/updates': ('GET', '/v1/updates?after=0&wait=0', 'status'),
     '/v1/team/rooms': ('GET', '/v1/team/rooms', 'company'),
-    '/v1/arrangement': ('GET', '/v1/arrangement', OWN.format('member prefs')),
+    '/v1/arrangement': ('GET', '/v1/arrangement', 'member layout'),
     '/v1/documents': ('GET', '/v1/documents', 'page read'),
-    '/v1/state/settings': ('GET', '/v1/state/settings', OWN.format('member prefs')),
-    '/v1/device/push': ('GET', '/v1/device/push', OWN.format('member')),
-    '/v1/push/config': ('GET', '/v1/push/config', OWN.format('member')),
+    '/v1/state/settings': ('GET', '/v1/state/settings', OWN_PHONE.format(
+        'the notification settings, which the app has no screen for since 2026-12-09 and which decide nothing',
+        'member prefs')),
+    '/v1/device/push': ('GET', '/v1/device/push', OWN_PHONE.format(
+        'the registration of this phone for notifications, with its token', 'member')),
+    '/v1/push/config': ('GET', '/v1/push/config', OWN_PHONE.format(
+        'what this phone needs to register for notifications', 'member')),
     '/v1/settings/github': ('GET', '/v1/settings/github', 'github status'),
-    '/v1/settings/google': ('GET', '/v1/settings/google', OWN.format('status')),
-    '/v1/decide': ('POST', '/v1/decide', OWN.format('spend --by')),
+    '/v1/settings/google': ('GET', '/v1/settings/google', NO_SIGN_IN),
+    '/v1/decide': ('POST', '/v1/decide', ASKED),
 }
 # Each word that exact/app.ts puts after a company (/v1/team/rooms/<company>/...) or after a chat of it.
 WORDS = {
@@ -51,15 +63,20 @@ WORDS = {
     'view-as': ('GET', '{room}/view-as', 'member views'),
     'spend': ('GET', '{room}/spend?range=day&tz=0', 'spend --by'),
     'groups': ('GET', '{room}/groups', 'chat create'),
-    'files': ('POST', '{room}/files', OWN.format('chat')),
-    'directs': ('GET', '{room}/directs/{agent}/messages', OWN.format('spend --by')),
-    'messages': ('GET', '{room}/directs/{agent}/messages', OWN.format('spend --by')),
-    'threads': ('GET', '{room}/directs/{agent}/threads', OWN.format('spend --by')),
+    'files': ('POST', '{room}/files', WORDS_OF_A_PERSON),
+    'directs': ('GET', '{room}/directs/{agent}/messages', PRIVATE),
+    'messages': ('GET', '{room}/directs/{agent}/messages', WORDS_OF_A_PERSON),
+    'threads': ('GET', '{room}/directs/{agent}/threads', PRIVATE),
     'usage': ('GET', '{room}/directs/{agent}/usage', 'spend --by'),
-    'read': ('POST', '{room}/directs/{agent}/read', OWN.format('chat')),
-    'reaction': ('PUT', '{room}/directs/{agent}/messages/' + '0' * 32 + '/reaction', OWN.format('chat')),
-    'leave': ('POST', '{room}/groups/' + '0' * 32 + '/leave', OWN.format('chat')),
+    'read': ('POST', '{room}/directs/{agent}/read', OWN_PHONE.format(
+        'how far this person read a chat', 'chat')),
+    'reaction': ('PUT', '{room}/directs/{agent}/messages/' + '0' * 32 + '/reaction', OWN_PHONE.format(
+        'the reaction of this person to a message', 'chat')),
+    'leave': ('POST', '{room}/groups/' + '0' * 32 + '/leave', 'chat remove'),
 }
+# The routes of the app that stay without a command, by the decisions above. The list only shrinks.
+BY_DECISION = {'/v1/state/settings', '/v1/device/push', '/v1/push/config', '/v1/settings/google', '/v1/decide',
+               'files', 'directs', 'messages', 'threads', 'read', 'reaction'}
 # What a person does in the app, and the form of the command that does it for an operator and an agent. A new
 # capability of the app gets a line here, and its command first.
 CAPABILITIES = (
@@ -70,6 +87,7 @@ CAPABILITIES = (
     ('see the layouts and the switches of the company', 'company settings [--company'),
     ('set what the people of the company see', 'company settings set <setting> <value>'),
     ('see what each member chose', 'member prefs'),
+    ('see the layout of a member, and place the member on a layout of the company', 'member layout <member>'),
     ('see who looked at the app as which member', 'member views'),
     ('pair the phone of a member', 'member invite <name>'),
     ('remove a phone or a member', 'member remove'),
@@ -77,6 +95,9 @@ CAPABILITIES = (
     ('let the agent answer in its chats', 'agent connect-chat <agent>'),
     ('see the group chats', 'chat [--company'),
     ('make a group chat', 'chat create <name> --creator'),
+    ('add members to a group chat', 'chat add <chat>'),
+    ('take a member out of a group chat', 'chat remove <chat>'),
+    ('write in a chat as the agent, and never as a member', 'chat send <chat> --agent'),
     ('save a page for the people of the company', 'page save --home'),
     ('read a page', 'page read --home'),
     ('delete a page', 'page delete --home'),
@@ -160,10 +181,18 @@ class Contract(ScratchCase):
         text = help_text()
         for what, form in CAPABILITIES:
             self.assertIn(form, text, f'No form of the command to {what}: coconuts help has no "{form}".')
+        without = set()
         for name, (_, _, command) in {**ROUTES, **WORDS}.items():
-            form = re.search(r'`([^`]+)`', command).group(1) if command.startswith('A member') else command
+            form = command
+            if '`' in command:
+                without.add(name)
+                form = re.search(r'`([^`]+)`', command).group(1)
             self.assertTrue(re.search(rf'(?m)^\s+{re.escape(form)}\b', text),
                             f'The app route {name} names the command "coconuts {form}", and the help has no such form.')
+        self.assertEqual(without, BY_DECISION, 'The routes of the app with no command changed. A route gets a command, '
+                         'or a decision why only the phone of a member does it: write the decision as its reason.')
+        # No form of the command writes in the name of a member.
+        self.assertNotRegex(text, r'chat send[^\n]*--(as|member|from|writer)\b')
         # The nouns of the command are the words that the app shows, and the help lists no earlier name.
         usage = text if tool_path() else text[:text.index('// The earlier names.')]
         for noun in ('company', 'member', 'agent', 'chat', 'page', 'spend'):
