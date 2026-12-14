@@ -44,6 +44,17 @@ The phone reads the list once it is signed in, when the Chat tab or Home of the 
 
 The page of a pull request shows above its acts how its checks went ("3 checks passed", "1 of 3 checks failed: lint", "2 of 3 checks running") and, when it cannot merge now, why in one line (a draft, a conflict, behind its base, a review or checks that the branch rule needs). Approve shows when the person is not its author; after it, Approved. Merge shows when the person may write to the repository, and is off until GitHub says the pull request can merge. Merge asks first ("Merge this pull request?") and names the merge method. After a merge the page goes back to the inbox, as after Close issue.
 
+## Going through the inbox
+
+When more than one item waits, the first row of the inbox is "Go through all 4". It opens the page of the first item, and each next item takes the place of that page, in the order that the list had at the start. So the person answers one after the other and goes back to no list.
+
+- Over the comment field a line fills as the person goes, with "2 of 4" and one control. It says Skip until an act of the person went to GitHub on this item (a tick, a comment, an approval), then Next.
+- A closed issue and a merged pull request go on to the next item by themselves.
+- An item that left the inbox meanwhile is passed over.
+- After the last item the page says how many the person answered ("You answered 3 of 4. The rest stay in your inbox."), with Back to the inbox.
+
+It reads and writes nothing more than the page of an item does. A row of the inbox still opens one item alone.
+
 ## What the phone writes
 
 | The person | On GitHub |

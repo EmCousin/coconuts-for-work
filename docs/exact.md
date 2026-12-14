@@ -653,6 +653,15 @@ A pull request shows above its acts how its checks went and, when it cannot merg
 is off until GitHub says it can merge, asks first (the alert `merge-pull`, "Merge this pull request?"), and after the
 merge the page goes back to the list. An item that left the inbox while its page is open says so, with Back.
 
+Going through the inbox (`WalkStart`, `WalkBar` in `parts.contract`; issues.md, "Going through the inbox"). With more
+than one item, the first row of the section is "Go through all 4" (`issues-walk` on Chat, `home-walk` on Home of the one
+bar), in the orange of the rows under it. It opens the page of the first item; `walkNext` puts the next item that is
+still in the inbox in the place of that page (`replace`, so Back is the inbox). The bar over the comment field has a
+line that fills, "2 of 4" (`walk-count`) and one control (`walk-next`): Skip, then Next with the ink tint once an act of
+the person went to GitHub on the item, and Done on the last. Close issue and a merge go on by themselves. After the last
+item the page says "You answered 3 of 4." (`walk-done`), with Back to the inbox. A row of the inbox opens its page
+without the bar.
+
 Data (`app.ts`, Issues). The token is in the secret store (`secret.keep coconut-github`), and the grants name
 `https://github.com` (the sign-in) and `https://api.github.com` (everything else). `loadGithub` says whether the phone
 is signed in and as whom. `startGithub` asks for a code, `pollGithub` asks whether the person typed it and keeps the
