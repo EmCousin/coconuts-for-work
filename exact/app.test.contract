@@ -3005,6 +3005,72 @@ test "Android keeps an unsent draft with its chat" on android
   clock settle
   expect state chatDraft == "Ready to ship"
 
+test "Android clears Ask search with its x and closes it with Back" on android
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "bar-field"
+  clock settle
+  expect tree missing "bar-clear-search"
+  type "bar-field" "Weekly"
+  clock data
+  clock settle
+  expect tree has "found"
+  expect tree has "bar-send"
+  expect tree has "bar-clear-search"
+  tap "bar-clear-search"
+  clock settle
+  expect state tellDraft == ""
+  expect state barFocus == true
+  expect tree missing "bar-clear-search"
+  type "bar-field" "Weekly"
+  clock data
+  clock settle
+  expect state tellDraft == "Weekly"
+  expect tree has "found"
+  back
+  clock settle
+  expect state tellDraft == ""
+  expect state barFocus == false
+  expect tree missing "found"
+  expect tree has "chats-list"
+
+test "iPhone clears Ask search in the field and closes it beside the field" on ios
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "bar-field"
+  clock settle
+  expect tree has "bar-close-search"
+  expect tree missing "bar-clear-search"
+  type "bar-field" "Weekly"
+  clock data
+  clock settle
+  expect tree has "found"
+  expect tree has "bar-send"
+  expect tree has "bar-clear-search"
+  tap "bar-clear-search"
+  clock settle
+  expect state tellDraft == ""
+  expect state barFocus == true
+  expect tree missing "bar-clear-search"
+  expect tree has "bar-close-search"
+  type "bar-field" "Weekly"
+  clock data
+  clock settle
+  expect state tellDraft == "Weekly"
+  tap "bar-close-search"
+  clock settle
+  expect state tellDraft == ""
+  expect state barFocus == false
+  expect tree missing "found"
+  expect tree missing "bar-close-search"
+  expect tree has "chats-list"
+
 test "Android uses phone wording and hides tabs before pairing" on android
   expect state phone == "phone"
   expect tree has "pair-actions"

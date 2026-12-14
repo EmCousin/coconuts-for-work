@@ -336,12 +336,13 @@ component PageChip
 // in the secondary colour, and a small glass control with an x that sends the words as a plain message.
 component ReplyLine
   props
+    short: bool
     who: string
     words: string
     drop: action
     still: bool
   view
-    row align-items="center" gap=4 padding="2px 0px 0px 16px" min-height=28 flex-shrink=0 min-width=0 testId="chat-reply"
+    row align-items="center" gap=4 width=(short ? "min(12rem, 36vw)" : "auto") padding=(short ? "0px" : "2px 0px 0px 16px") min-height=28 flex-shrink=0 min-width=0 testId="chat-reply"
       image "symbol:icon.reply" width="0.75rem" height="0.75rem" color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
       text (who != "" ? `${who}: ${words}` : words) font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex=1 min-width=0
       ControlRound(first=false, d=28, still=still, keep=false, disabled=false, pick=drop, label="Cancel reply", test="chat-reply-drop")
@@ -400,6 +401,7 @@ component EditorArea
 // stay on the bottom line.
 component Composer
   props
+    short: bool
     attachment: bool
     // Android: the field draws on a solid fill (see BarBox).
     solid: bool
@@ -421,15 +423,20 @@ component Composer
     sendTest: string
   slot
   derive compact = keys and not attachment
+  derive beside = short and keys and attachment
   view
     BarBox(compact=compact, solid=solid)
-      children
-      // The inner space stays still outside the words that scroll, and the field shows five whole lines.
+      if not beside
+        children
+      // Scroll within whole lines. Above a landscape keyboard even two lines can cover Send.
       row align-items="flex-end" padding-right=(attachment ? 0 : 6)
         if attachment
           AttachmentButton(menu="plus-menu", label="More options", test="composer-plus")
+        if beside
+          row align-self="center" align-items="center" gap=6 max-width="50%" min-width=0 margin-right=10 overflow-x="auto" scrollbar-width="none"
+            children
         EditorArea(solid=solid, compact=compact, field=field)
-          textarea id=field value=value input=edit paste=paste autofocus=focus rows=1 field-sizing="content" max-height=fiveLines() placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 padding-left=(attachment ? 0 : 16) testId=inputTest
+          textarea id=field value=value input=edit paste=paste autofocus=focus rows=1 field-sizing="content" max-height=(short ? (keys ? "1.194rem" : "2.388rem") : fiveLines()) placeholder=placeholder aria-label=placeholder class=InputText padding-top=0 padding-bottom=0 padding-left=(attachment ? 0 : 16) testId=inputTest
         row class=FieldControlSlot width=(attachment ? 48 : 44) height=(attachment ? "48px" : "auto") margin-bottom=(attachment ? 0 : -2)
           if canSend
             ControlRound(first=true, d=30, still=still, keep=true, disabled=busy, pick=send, label="Send", test=sendTest)
@@ -449,8 +456,12 @@ component AskBar
   props
     // Android: the field draws on a solid fill (see BarBox).
     solid: bool
+    compact: bool
     field: string
     searching: bool
+    // The x in the field empties the search and keeps the field and its keys; Close ends the search.
+    clearSearch: action
+    closeSearch: action
     value: string
     edit: action
     paste: action
@@ -488,9 +499,13 @@ component AskBar
               text note font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=1
           else
             text note font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=(canUndo ? 1 : 2) class=Breaks
-      row pointer-events="auto"
+      // During a search the iPhone has Close as a round glass control beside the field, as Messages in iOS 26: it shows
+      // with no words too, and it empties the search, lowers the keys and leaves the screen as it was. Android closes the
+      // search with Back and its edge swipe (Material's SearchView): the root's navigationBack names the hidden control
+      // below, so the x in the field only empties it.
+      row pointer-events="auto" align-items="flex-end" gap=(searching and not solid ? 8 : 0)
         BarBox(compact=false, solid=solid)
-          FileChips(count=(files.length + (about != "" ? 1 : 0)))
+          FileChips(count=(compact ? 0 : files.length + (about != "" ? 1 : 0)))
             if about != ""
               PageChip(title=about, drop=dropAbout, test="bar-about")
             for n in files key=n.path
@@ -502,12 +517,32 @@ component AskBar
           // The plus and Send stay on the last line.
           row align-items="center" min-height=48
             AttachmentButton(menu=menu, label="Attach", test="bar-plus")
+            // A second row can land under Android's status icons above a landscape keyboard.
+            if compact and (about != "" or files.length > 0)
+              row align-items="center" gap=6 max-width="50%" min-width=0 margin-right=10 overflow-x="auto" scrollbar-width="none" testId="bar-attachments"
+                if about != ""
+                  column max-width="min(12rem, 100%)" flex-shrink=0
+                    PageChip(title=about, drop=dropAbout, test="bar-about")
+                for n in files key=n.path
+                  FileChip(name=n.name, remove=detach(n.path), still=still)
             EditorArea(solid=solid, compact=false, field=field)
-              textarea id=field value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=fiveLines() placeholder=`Ask ${agent}` aria-label=`Ask ${agent}` autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 padding-left=0 testId="bar-field"
+              textarea id=field value=value input=edit paste=paste focus=began blur=ended rows=1 field-sizing="content" max-height=(compact ? "1.194rem" : fiveLines()) placeholder=`Ask ${agent}` aria-label=`Ask ${agent}` autocorrect="off" spellcheck=false class=InputText font-size=(searching ? "min(-exact-body, 22px)" : "-exact-body") padding-top=0 padding-bottom=0 padding-left=0 testId="bar-field"
+            // Clear: only with words in a search. It keeps the focus, so the next words go in at once. The iPhone's is the
+            // small gray filled x of a search field, in a narrow slot that leaves the words their room; Android's is
+            // SearchView's x in a 48 dp slot.
+            if searching and value != ""
+              button press=clearSearch retainFocus=true appearance="none" display="flex" class=FieldControlSlot width=(solid ? 48 : 28) -exact-hit-slop=(solid ? "0px" : "0px 8px") -exact-press-haptic="impact-soft" aria-label="Clear search" testId="bar-clear-search"
+                image (solid ? "symbol:close" : "symbol:icon.x-circle-fill") font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=(solid ? 500 : 400) color=(solid ? ink() : "-exact-tertiary-label") aria-hidden=true
+            if solid and searching
+              button id="bar-close-search" press=closeSearch display="none" testId="bar-close-search"
+                text "Close search"
             if canSend
               row class=FieldControlSlot
                 ControlRound(first=true, d=30, still=still, keep=true, disabled=false, pick=send, label="Send", test="bar-send")
                   image "symbol:send" font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" font-weight=600 color=onInk()
+        if searching and not solid
+          ControlRound(first=false, d=48, still=still, keep=false, disabled=false, pick=closeSearch, label="Close search", test="bar-close-search")
+            image "symbol:close" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
 
 // The one line over the field of the one bar: what changed or why words did not go (the caller's slot), on the glass of
 // the bar tinted with the raised surface, so the words behind it never mix with its words. Its control (`act`: Undo, or

@@ -507,6 +507,7 @@ component Coconut
   resource spend = loadSpend(mode == "live", spendRange, spendRound, time.utcOffset, fixtureCase) when mode != "pair" and not spaceOff.includes("ai_spend") and (tabKey == "grow" or spendShown) as shape Spend else empty()
   // The section and the detail show the answer of the range that is chosen; until it comes, they say that it loads.
   derive spendReady = spend.state == "ready" and spend.range == spendRange
+  derive spendOnTab = tabKey == "grow" and not spaceOff.includes("ai_spend") and spend.state != "off" and (spend.state != "" or pending(spend))
   resource library = loadPages(mode == "live", libraryOpens, pairsRead, fixtureCase) with time.epochAtZero when mode != "pair" as shape PageList else empty()
   // The messages that have the words of the bar while it searches (app.ts, findMessages).
   resource found = findMessages(tellDraft.trim(), findWords, mode == "live", live.version) with time.epochAtZero when searching and findWords.length > 0 and mode != "pair" as shape Found else empty()
@@ -683,8 +684,12 @@ component Coconut
   derive android = page.platform == "android"
   // The Android fetch error includes the URL and the network stack's diagnostic.
   derive connectionNotice = android and home.banner.startsWith("TypeError: Failed to fetch") ? "Cannot reach your Mac. Check your connection." : home.banner
-  // A landscape keyboard can leave just one message above the composer.
-  derive compactChat = android and viewport.keyboardHeight > 0 and viewport.width > viewport.height + viewport.keyboardHeight
+  // Android resizes chats and issues above the keys. On a short screen the header
+  // and the progress through the inbox can take all the space left for a comment.
+  derive landscapeEditor = android and viewport.width > viewport.height + viewport.keyboardHeight
+  derive compactChat = landscapeEditor and viewport.keyboardHeight > 0
+  derive shortComposer = landscapeEditor and viewport.height < 360
+  derive writingInLandscape = compactChat and shortComposer
   // The most of an HTML document that a chat draws in its row: four screens. A longer one is cut there, and a tap
   // opens it whole.
   derive htmlCap = max(480, viewport.height * 4)
@@ -692,8 +697,15 @@ component Coconut
   derive barOpen = barFocus and tellDraft.trim() == ""
   // Android keeps the page at full height while the keyboard covers it.
   derive overlayPage = android and mode != "pair" and not barHidden and pageId != ""
-  // Over the tab bar the field sits 14 points above the safe area; with the keys up it sits on the keys, as in the one bar.
-  derive barFoot = overlayPage and viewport.keyboardHeight > 0 ? `${viewport.keyboardHeight}px` : barHidden or viewport.keyboardHeight > 0 ? "var(--exact-safe-area-inset-bottom)" : "calc(var(--exact-safe-area-inset-bottom) + 14px)"
+  // A page with the one bar resizes instead. Compare the whole screen for rotation and
+  // the space above the keys for the question, its chips and the header.
+  derive pageHeight = viewport.height + (overlayPage ? 0 : viewport.keyboardHeight)
+  derive shortPage = android and shownPage != "" and viewport.width > pageHeight and pageHeight - viewport.keyboardHeight < 500
+  derive writingOnShortPage = shortPage and viewport.keyboardHeight > 0
+  // Search on the Chat tab resizes above the keys. The toolbar can take all the space left for Ask.
+  derive shortList = landscapeEditor and top(nav).name == "chats" and viewport.height < 500
+  // Leave a gap above the tabs where space allows. With the keyboard open, the field sits on its top edge.
+  derive barFoot = overlayPage and viewport.keyboardHeight > 0 ? `${viewport.keyboardHeight}px` : barHidden or shortPage or shortList or viewport.keyboardHeight > 0 ? "var(--exact-safe-area-inset-bottom)" : "calc(var(--exact-safe-area-inset-bottom) + 14px)"
   // The height that the field covers at the foot of a page, which the page leaves free at its end: the field and 16
   // points, a line for each line of the words (as foundReserve counts them, up to four more), the row of chips, and the
   // line over the field. The frame also runs under the home indicator, and in the tab layout under the tab bar too,
@@ -1542,10 +1554,18 @@ component Coconut
     if searchLeft
       tellDraft = ""
       searchAt = -1
+  // Close of the search (the iPhone's control beside the field, Android's Back): no words, no keys, the same screen. The
+  // pins go at once too, with no delay for a pin tap.
   action clearBar
     editBar("")
     searchAt = -1
     blur(barField(android, top(nav).id))
+    barFocus = false
+  // The x in the field: no words, and the field keeps its focus and its keys, so the next words go in at once. With
+  // nothing typed the search shows the recent chats again (barBegan).
+  action clearSearch
+    editBar("")
+    focus(barField(android, top(nav).id))
   // A result of the search opens as its row does, and the bar is empty again: the words were for the search.
   action foundChat(id: string, row: string)
     leaveBar()
@@ -1565,6 +1585,9 @@ component Coconut
   // agent, by the route, not by the last page file, which can still be the page before.
   action barSend
     barAsk(barAbout, barAbout != "" ? aboutPageKey : "")
+    // Leave the confirmation and Open below the status icons on a short screen.
+    if writingOnShortPage or (shortList and viewport.keyboardHeight > 0)
+      blur(barField(android, top(nav).id))
   action dropBarAbout
     aboutOffAt = top(nav).id
   // A tab keeps the route of its root, so a way off the screen ends the x: back on the page, the chip shows again, as
@@ -1735,6 +1758,8 @@ component Coconut
     if issueId != "" and commentDraft.trim() != "" and not pending(issueActed)
       issueNote = ""
       commentSent = commentDraft
+      if writingInLandscape
+        blur("issue-comment-field")
       issueAct = "comment"
       send issueActed = actIssue(issueId, "comment", commentDraft.trim(), 0, false, "", now)
   action closeIssue
@@ -2260,7 +2285,7 @@ component Coconut
     attached = attached.filter(f => f.path != path)
     photos = photos.filter(p => p != path)
   view
-    main messagePush=receiveAlert navigationKey=`${top(nav).id}` navigationBack="back" navigate=goTo interactive-widget=(overlayPage ? "overlays-content" : "resizes-content") accent-color=ink() testId="app" width="100%" height="100%" display="flex" flex-direction="column" position="relative"
+    main messagePush=receiveAlert navigationKey=`${top(nav).id}` navigationBack=(android and mode != "pair" and searching ? "bar-close-search" : "back") navigate=goTo interactive-widget=(overlayPage ? "overlays-content" : "resizes-content") accent-color=ink() testId="app" width="100%" height="100%" display="flex" flex-direction="column" position="relative"
       // Press and hold a message, as Messages: the screen dims, the message shows lifted on its side, the reactions sit
       // above it in one glass control (the same six, in the same order; a chosen one is marked) and its actions below
       // it in one flat menu with no title. A tap anywhere else closes it. It is the app's own overlay, so UIKit adds no
@@ -2632,7 +2657,7 @@ component Coconut
                             PinCapsule(symbol="symbol:icon.grid", label="All pages", open=openAllPages, test="pin-all-pages", still=still)
                             PinCapsule(symbol="symbol:icon.clock", label=recentTitle, open=openRecent, test="pin-recent", still=still)
                             view width=8 height=1 flex-shrink=0 aria-hidden=true
-                      AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                      AskBar(solid=android, compact=shortPage, clearSearch=clearSearch, closeSearch=clearBar, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // An issue or a pull request of the inbox as a page (`issue`), from its row: the title, the body, the task
               // list as checkboxes and the comments (IssuePage), then Close issue (a pull request has none: it is merged or
               // closed on GitHub) and Open on GitHub. The field at the foot writes a comment. An item that left the inbox
@@ -2641,7 +2666,7 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="issue-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="issue-screen"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
-                  if android
+                  if android and not writingInLandscape
                     AndroidHeader(title=(match issueOpen.at(0) { case some(i) => (i.pullRequest ? "Pull request" : "Issue"), case none => "GitHub" }), test="issue-kind", exitTest="inbox-back", back=back, still=still, menu="")
                   match issuesAll.filter(i => i.key == e.params.id).at(0)
                     case some(it)
@@ -2681,13 +2706,13 @@ component Coconut
                       // The field of a comment, as the field of a chat, under the page. Why the last act did not go shows
                       // over it.
                       // Going through the inbox: where the person is in it, and Skip, or Next once an act went.
-                      if walkOn
+                      if walkOn and not writingInLandscape
                         WalkBar(at=(walkAt + 1), of=walkKeys.length, acted=walkActed, last=(walkNextKey == "done"), busy=pending(issueActed), next=walkNext(walkActed), still=still)
                       column flex-shrink=0 padding=(mac ? "8px 16px 12px" : android or viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
                         if issueNote != ""
                           NoteLine(words=issueNote, test="issue-note")
                         row
-                          Composer(solid=android, attachment=false, field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
+                          Composer(solid=android, short=shortComposer, attachment=false, field="issue-comment-field", value=commentDraft, edit=typeComment, paste=pasteComment, placeholder="Comment", canSend=(commentDraft.trim() != ""), send=sendComment, busy=pending(issueActed), running=false, stop=sendComment, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="issue-comment-box", inputTest="issue-comment-field", sendTest="issue-comment-send")
                     case none
                       // The end of going through the inbox: how many the person answered, and the way back.
                       if walkEnded
@@ -2865,7 +2890,7 @@ component Coconut
                   column class=BarLayer
                     if android
                       AndroidListGround()
-                    AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                    AskBar(solid=android, compact=shortPage, clearSearch=clearSearch, closeSearch=clearBar, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // A chat.
               if e.name == "chat"
                 column navigationKey=`${e.id}` navigationBar="none" navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chat-screen"
@@ -3041,11 +3066,11 @@ component Coconut
                       // The field names who gets the message while the name fits its one line; a longer name (a group chat
                       // takes 80 letters) would stand in three lines in an empty field, so the field then says Message alone.
                       // So it does at an accessibility text size, where the two words break in two lines.
-                      Composer(solid=android, attachment=true, field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 or viewport.accessibilityTextSize ? "Message" : `Message ${chat.agent}`), canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
+                      Composer(solid=android, short=shortComposer, attachment=true, field=`chat-input-${e.id}`, value=chatDraft, edit=editChat, paste=pastePhoto, placeholder=(chat.agent.length > 18 or viewport.accessibilityTextSize ? "Message" : `Message ${chat.agent}`), canSend=(canSend or pending(pastedNow)), send=sendChat, busy=(sending or pending(pastedNow)), running=(chat.turn.running and chat.kind != "direct"), stop=stopChat, focus=false, keys=(viewport.keyboardHeight > 0), still=still, boxTest="composer-box", inputTest="chat-input", sendTest="composer-send")
                         if replying
-                          ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still)
+                          ReplyLine(who=replyWho, words=replyQuote, drop=dropMsgReply, still=still, short=writingInLandscape)
                         if attached.length > 0
-                          row flex-wrap="wrap" gap=8 padding="8px 12px 0px 12px" testId="attachments"
+                          row flex-wrap=(writingInLandscape ? "nowrap" : "wrap") gap=8 padding=(writingInLandscape ? "0px" : "8px 12px 0px 12px") testId="attachments"
                             for n in attached key=n.path
                               FileChip(name=n.name, remove=detach(n.path), still=still)
                         if attached.length > chat.files
@@ -3061,7 +3086,8 @@ component Coconut
                   // The top row has a title only when the large title of the page has scrolled out of sight, as in Health. A page
                   // that a link of another page pushed names itself in the row, so Back reads as a way back, unless its frame
                   if android
-                    AndroidHeader(title=((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : pageDepth > 1 and firstPageId != e.params.id) and pageFile.id == e.params.id ? pageFile.title : ""), test="page-title", exitTest="page-back", back=back, still=still, menu=(library.pages.filter(p => p.id == e.params.id).length > 0 ? `page-menu-${e.params.id}` : ""))
+                    if not writingOnShortPage
+                      AndroidHeader(title=((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : pageDepth > 1 and firstPageId != e.params.id) and pageFile.id == e.params.id ? pageFile.title : ""), test="page-title", exitTest="page-back", back=back, still=still, menu=(library.pages.filter(p => p.id == e.params.id).length > 0 ? `page-menu-${e.params.id}` : ""))
                   else if library.pages.filter(p => p.id == pageId).length > 0 or titleTold.includes(e.params.id) or pageDepth > 1 and firstPageId != e.params.id
                     header display="flex" align-items="center" gap=8 padding="8px 16px" position="relative" z-index=3 background-color=ground()
                       text ((titleTold.includes(e.params.id) ? titleUp.includes(e.params.id) : pageDepth > 1 and firstPageId != e.params.id) ? (match library.pages.filter(p => p.id == e.params.id).at(0) { case some(p) => p.title, case none => (pageFile.id == e.params.id ? pageFile.title : "") }) : "") role="heading" font-weight=600 aria-level=2 flex=1 testId="page-title"
@@ -3091,12 +3117,12 @@ component Coconut
                   // The one line of a link of the app: what it did, Undo while it waits, and a tap opens the chat. It sits
                   // in the bar's layer above the field, so the field never covers it. On a page a scroll never hides the field.
                   // The field floats as glass over the page, which scrolls under it (pagesFooted); an older file ends over it.
-                  column class=BarLayer position=(pagesFooted.includes(e.params.id) ? "absolute" : "relative") padding-bottom=barFoot
+                  column class=BarLayer position=(writingOnShortPage or pagesFooted.includes(e.params.id) ? "absolute" : "relative") padding-top=(shortPage ? 4 : 24) padding-bottom=barFoot
                     if actLine != "" and e.params.id == pageId
                       BarNote(canUndo=(actUrl != ""), inField=false, undo=undoPageAct, act="Undo", still=still)
                         button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                           text actLine font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=(actUrl != "" ? 1 : 2) class=Breaks
-                    AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                    AskBar(solid=android, compact=shortPage, clearSearch=clearSearch, closeSearch=clearBar, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // Settings: only what works for the Mac of this phone. The Mac with its connection, GitHub, the permission
               // of notifications, One bar, Streaming, All pages, the main agent in the fixture, the deleted chats
               // (Restore has no other place) and Unpair. The build line at the foot.
@@ -3327,7 +3353,7 @@ component Coconut
                   column class=BarLayer padding-bottom=barFoot
                     if android
                       AndroidListGround()
-                    AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                    AskBar(solid=android, compact=shortPage, clearSearch=clearSearch, closeSearch=clearBar, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // What another app shared (app.json share_target): the agent, a note with the words, the files, Cancel and Send.
               if e.name == "share"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="share-form" position="absolute" inset=0 display="flex" flex-direction="column" testId="share-sheet"
@@ -3430,10 +3456,15 @@ component Coconut
               // search, whose results start under it.
               if e.name.startsWith("slot")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId=e.name
-                  header display="flex" align-items="center" gap=8 padding="8px 16px" position="relative" z-index=3 background-color=ground()
+                  header display=(writingOnShortPage ? "none" : "flex") align-items="center" gap=8 padding="8px 16px" position="relative" z-index=3 background-color=ground()
                     button href="/settings" aria-label="Settings" testId=`${e.name}-settings`
                       image "symbol:person-fill"
                     text slotName(tabLines, e.name) role="heading" font-weight=600 aria-level=2 flex=1 testId=`${e.name}-title`
+                    // A second header leaves no page between the total and Ask on a short phone.
+                    // An Android toolbar button draws one label. It opens the full range picker and chart.
+                    if shortPage and not writingOnShortPage and nav.tab == e.name and spendOnTab
+                      button press=openSpend font-size="min(-exact-subheadline, 20px)" aria-label=(spendReady ? spend.summary : "AI spend") testId="spend-open"
+                        text (spendReady ? `AI spend ${spend.total} · ${spendRange == "day" ? "Day" : spendRange == "week" ? "Week" : "Month"}` : spend.state == "error" and not pending(spend) ? "AI spend unavailable ›" : "AI spend…") font-weight=600 line-clamp=1 testId="spend-heading"
                     if nav.tab == e.name and library.pages.filter(p => p.id == tabPageId).length > 0
                       button popovertarget=`page-menu-${tabPageId}` aria-label="Page actions" testId=`${e.name}-actions`
                         image "symbol:ellipsis"
@@ -3458,7 +3489,7 @@ component Coconut
                   // page: the usage is a record of the agents, which Coconuts keeps (AGENTS.md, the design rules). A
                   // Mac that has no such route shows no section. It stands over the page, as a bar does, so its words
                   // stop growing a little above their size.
-                  if nav.tab == e.name and tabKey == "grow" and not spaceOff.includes("ai_spend") and spend.state != "off" and (spend.state != "" or pending(spend))
+                  if not shortPage and nav.tab == e.name and spendOnTab
                     column gap=6 padding="2px 16px 10px" border-bottom-width=0.5 border-bottom-style="solid" border-bottom-color=hair() flex-shrink=0 testId="spend"
                       row align-items="center" justify-content="space-between" flex-wrap="wrap" gap="4px 12px"
                         text "AI spend" role="heading" aria-level=3 font="-exact-footnote" font-size="min(-exact-footnote, 20px)" font-weight=600 color=quiet() testId="spend-heading"
@@ -3514,12 +3545,12 @@ component Coconut
                   // The one line of a link of the page: what it did, Undo while it waits, and a tap opens the chat. Then the
                   // field of the bar, over the tab bar, as glass over the page (pagesFooted). Only the tab that shows draws it.
                   if nav.tab == e.name
-                    column class=BarLayer position=(pagesFooted.includes(tabPageId) ? "absolute" : "relative") padding-bottom=barFoot
+                    column class=BarLayer position=(writingOnShortPage or pagesFooted.includes(tabPageId) ? "absolute" : "relative") padding-top=(shortPage ? 4 : 24) padding-bottom=barFoot
                       if actLine != "" and tabPageId == pageId
                         BarNote(canUndo=(actUrl != ""), inField=false, undo=undoPageAct, act="Undo", still=still)
                           button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
                             text actLine font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-clamp=(actUrl != "" ? 1 : 2) class=Breaks
-                      AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                      AskBar(solid=android, compact=shortPage, clearSearch=clearSearch, closeSearch=clearBar, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
               // Chat: one list of the inbox and the chats (see below), as the rows of Recent.
               if e.name == "chats"
                 column navigationKey=`${e.id}` navigationScroll=(searching ? "found-scroll" : "chats-scroll") position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chats"
@@ -3530,7 +3561,7 @@ component Coconut
                   // On the web it is a press only: the web gives a link to a path that is no route to the browser, which
                   // loads it. A native bar button with a press drops its link and sends the press through the element
                   // hatches, which the release binary does not have.
-                  if not groupCoversBars
+                  if not groupCoversBars and not (shortList and searching)
                     header display="flex" align-items="center" gap=8 padding="8px 16px"
                       button href="/settings" aria-label="Settings" testId="chats-settings"
                         image "symbol:person-fill"
@@ -3583,10 +3614,10 @@ component Coconut
                   // Keep the solid part of Ask outside the Android scroll area. Only the 16-point
                   // fade overlaps it, so bringing a chat into view stops above the field.
                   if nav.tab == e.name
-                    column class=BarLayer position=(android ? "relative" : "absolute") margin-top=(android ? -16 : 0) padding-bottom=barFoot
+                    column class=BarLayer position=(android and not (shortList and searching) ? "relative" : "absolute") margin-top=(android ? -16 : 0) padding-top=(shortList ? 16 : 24) padding-bottom=barFoot
                       if android
                         AndroidListGround()
-                      AskBar(solid=android, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
+                      AskBar(solid=android, compact=shortList, clearSearch=clearSearch, closeSearch=clearBar, field=barField(android, e.id), searching=searching, value=tellDraft, edit=editBar, paste=pastePhoto, began=barBegan, ended=barEnded, send=barSend, canSend=(barCanSend and not pending(started) and not pending(decided)), agent=agentName, about=barAbout, dropAbout=dropBarAbout, files=attached, detach=detach, keys=(viewport.keyboardHeight > 0), menu="bar-plus-menu", note=barNote, busy=(pending(decided) or pending(started)), canUndo=(undoOpen or startedOpen), undo=noteAct, act=(startedOpen ? "Open" : "Undo"), still=still)
       // The tab bar (UITabBarController, iOS 26's glass): the tabs of the layout in its order, a page each or Chat, which
       // counts its unread chats and has the name and the symbol that the layout gives it. A layout with no Chat has no
       // such tab, and the unread count has no tab to sit on. It hides under a chat, the photos, a file and the page of
