@@ -94,6 +94,31 @@ The check `evidence` (`scripts/evidence_check.py`) fails a pull request that cha
 
 ## Tests
 
+The main check is manual QA: build the change and use it the way a person would (see [AGENTS.md](AGENTS.md)). The
+tests are few, and they are no substitute for that. The check `tests` (`.github/workflows/tests.yml`) runs them on each
+pull request and each push to `main`:
+
+- `python3 -m unittest discover -s scripts/tests`: the unit tests of the service and of the scripts, and the end to end
+  tests (`scripts/tests/test_e2e_*.py`).
+- `node --test test/*.test.mjs` in `links/` and in `relay/`: the tests of the two Workers.
+
+The tests of the app (`exact/app.test.contract`) run by hand, with `bun exact.mjs test web` in `exact/`: no check runs
+them, because they need the Exact toolchain (docs/exact.md).
+
+An end to end test starts the real service on a scratch folder (`scripts/tests/e2e_support.py`) and talks to it as its
+clients do: the operator and the agent on the routes of the `coconuts` command, or through the built command on a Mac
+(`cd mac && swift build --product CoconutTool`); the phone of a member on the routes that the app reads; and a stand-in
+harness, so no model runs. Nothing leaves the machine. Each one protects a decision of [VISION.md](VISION.md) or a core
+flow, and its docstring names it, so a failure says in plain words what broke. Keep them few:
+
+- Add one only for a decision of VISION.md or a core flow, never for a detail that a unit test can hold.
+- A test that fails now and then is worse than none. It has no sleep, only a wait with a limit, and it depends on
+  nothing of the Mac that runs it.
+- A new route of the app gets a line in `scripts/tests/test_e2e_contract.py`, with the command that does the same.
+  That test fails until it has one ("The service first, then the command, then the app", above).
+
+Add a unit test only where that part of the code already has tests.
+
 ## Keep the company out
 
 Coconuts for Work is for any business. What is specific to Gumroad or Antiwork stays in their own repositories: their
@@ -112,7 +137,6 @@ through `scripts/company.py` ([docs/company.md](docs/company.md)). The files tha
 example company "Acme" of `company.example.json`. A new value of a deployment is a new key of `company.schema.json`,
 never a literal.
 
-The repository has few tests, two commit hooks (the check above and the check `provenance`) and no regression CI. Do not write tests or run test suites. QA each change by hand
-before the push: build it and use it the way a person would (see [AGENTS.md](AGENTS.md)). The release agent starts the
-Mac release workflow twice a day.
+The repository has two commit hooks: the check above and the check `provenance`. The release agent starts the Mac
+release workflow twice a day.
 

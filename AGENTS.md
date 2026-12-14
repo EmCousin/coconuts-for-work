@@ -21,10 +21,12 @@ Read [VISION.md](VISION.md) before you start any work here. In one sentence:
 Ship hyper fast, straight to `main`. Small changes, many times a day. Do not open pull requests or long-lived branches
 unless the user asks.
 
-The main check is manual QA: use the change as a person would. The repository has no regression
-CI, and a test suite is no substitute for that. Two checks exist, and steps 3 and 4 below say when you run them: the
-checks of the Exact app, and the Codex review. Two more run by themselves on each pull request: the check of the direction
-(`scripts/vision_check.py`) and the check of the before and after pictures (`scripts/evidence_check.py`). A third reads each commit for the model that wrote it (`scripts/provenance_check.py`, below). A fourth keeps the company out (`scripts/generic_check.py`, and CONTRIBUTING.md, "Keep the company out"): nothing specific to Gumroad or Antiwork goes into this repository, so write "the owner", "Acme" and "Juno" in examples and notes. Both also run as the commit hooks of `.githooks`. Add a test only where that part of the code already has tests.
+The main check is manual QA: use the change as a person would. A test suite is no substitute for that. The check
+`tests` runs the unit tests of the service and a few end to end tests on each pull request (CONTRIBUTING.md, "Tests"):
+they protect what the owner decided and the core flows, and a failure names the decision or the flow that broke. Two
+checks exist beside it, and steps 3 and 4 below say when you run them: the checks of the Exact app, and the Codex review. Two more run by themselves on each pull request: the check of the direction
+(`scripts/vision_check.py`) and the check of the before and after pictures (`scripts/evidence_check.py`). A third reads each commit for the model that wrote it (`scripts/provenance_check.py`, below). A fourth keeps the company out (`scripts/generic_check.py`, and CONTRIBUTING.md, "Keep the company out"): nothing specific to Gumroad or Antiwork goes into this repository, so write "the owner", "Acme" and "Juno" in examples and notes. Both also run as the commit hooks of `.githooks`. Add a test only where that part of the code already has tests, and an
+end to end test only for a decision of VISION.md or a core flow.
 
 1. Make the change.
 2. QA it by hand: build and use the change the way a person would, in the Exact app or the running service. Check

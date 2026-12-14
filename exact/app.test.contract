@@ -914,6 +914,80 @@ test "the detail of the AI spend follows the range, and a chat row opens its cha
   clock settle
   expect tree has "spend-detail"
 
+// One journey through the fixture, across the screens that the owner's decisions name (VISION.md, "What is decided"):
+// the tabs that the company set, in their order (2 and 3); the AI spend on Finance, its detail and a turn down to its
+// chat, then a chat with what it and a reply cost (6); the layouts of the company in Settings (2); and the people of
+// the company, with the view of another member under its banner (4 and 5). Each step has its own test. This one finds a screen that
+// breaks the next one.
+test "one journey: the tabs of the company, the AI spend and the cost of a chat, the layouts and the view of a member"
+  stored fixture true
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect text "tab-slot1" == "Finance"
+  expect text "tab-slot2" == "Product"
+  expect text "tab-slot3" == "Support"
+  expect tree has "tab-chats"
+  expect text "spend-total" == "$12.48"
+  tap "spend-open"
+  clock settle
+  clock data
+  clock settle
+  expect text "spend-detail-total" == "$12.48"
+  tap "spend-turn-0"
+  clock settle
+  expect text "spend-turn-total" == "$0.93"
+  tap "spend-turn-chat"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "chat-back"
+  tap "chat-back"
+  clock settle
+  expect tree has "spend-detail"
+  back
+  clock settle
+  expect tree missing "spend-detail"
+  // A chat of the person shows what it cost, and each reply that ended a turn.
+  tap "tab-chats"
+  clock settle
+  tap "chats-scroll" drag 0 -300 over 600
+  clock settle
+  tap "chat-fixture-coconut"
+  clock settle
+  clock data
+  clock settle
+  expect text "chat-cost" == "$0.96"
+  expect text "cost-fixture-main-4" == "$0.93"
+  tap "chat-back"
+  clock settle
+  tap "tab-slot1"
+  clock settle
+  expect text "tab-slot1" == "Finance"
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  expect text "settings-layout-default-tabs" == "Finance, Product, Support, Chat"
+  expect text "settings-layout-note" == "Acme sets these layouts."
+  expect tree has "settings-layout-default-on"
+  expect text "settings-person-maya-layout" == "Support desk · chosen"
+  tap "settings-person-maya"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect text "view-title" == "Viewing as Maya"
+  expect text "view-tab-1-name" == "Support"
+  expect text "view-line-0" == "Layout: Support desk, chosen by Maya"
+  tap "view-done"
+  clock settle
+  expect tree missing "view-screen"
+  expect tree has "settings-members"
+  expect tree has "settings-layout-default-on"
+  expect text "tab-slot1" == "Finance"
+
 // The design audit of 2026-12-10. What the chat cost is the small glass control at the right edge, where the three dots
 // are, and its sheet has the head of every sheet: the name in the middle and Done at the right, on one line. The web
 // draws the head as written; an iPhone shows it in the bar of the sheet.

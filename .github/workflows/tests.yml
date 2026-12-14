@@ -1,0 +1,79 @@
+# The regression tests of Coconuts, on each pull request and each push to main. They read files and run a scratch
+# service on the runner: no secret, no company file (a clone without one is the made-up company of
+# company.example.json), and nothing leaves the runner but the fetch of the packages.
+#
+#   service  The unit tests of the service and of the scripts (scripts/tests), with the end to end tests on the
+#            routes (test_e2e_*.py: a real service process, a stand-in relay, helper, phone and harness), and the
+#            tests of the two Workers (links/, relay/). On Linux, where the `coconuts` command does not build, the
+#            tests of the command skip.
+#   command  On a Mac: builds the `coconuts` command and the real helper of the company log, and runs the end to end
+#            tests again with both, so the tests of the command run (test_e2e_command.py).
+#
+# The tests of the app (exact/app.test.contract, `bun exact.mjs test web`) are not here: they need the Exact
+# toolchain at its pinned commit, whose set-up and first build take longer than every other check together
+# (docs/exact.md). Run them by hand when exact/ changes (AGENTS.md).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The tests of the relay use node:sqlite.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: The unit tests and the end to end tests of the service
+        run: python3 -m unittest discover -s scripts/tests
+      - name: The tests of the links Worker
+        working-directory: links
+        run: node --test test/*.test.mjs
+      - name: The tests of the relay Worker
+        working-directory: relay
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --omit=dev
+          node --test test/*.test.mjs
+
+  command:
+    # The image that builds the release of the Mac app (mac-release.yml). The Swift of macos-15 does not compile
+    # mac/Sources/CoconutKit/Setup.swift ("unable to type-check this expression in reasonable time").
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The Python of the image can be older than the service needs (3.11).
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Build the coconuts command
+        working-directory: mac
+        run: swift build --product CoconutTool
+      - name: Build the helper of the company log
+        run: python3 scripts/team.py --data-dir "$RUNNER_TEMP/helper" build
+      # COCONUT_E2E_NEED_TOOL makes a missing command a failure, not a skip.
+      - name: The end to end tests, with the command and the real helper
+        env:
+          COCONUT_E2E_NEED_TOOL: '1'
+        run: |
+          set -euo pipefail
+          export COCONUT_E2E_TOOL="$PWD/mac/.build/debug/CoconutTool"
+          export COCONUT_E2E_TEAM_HELPER="$RUNNER_TEMP/helper/team/team-helper"
+          python3 -m unittest discover -s scripts/tests -p 'test_e2e_*.py'

@@ -12,6 +12,7 @@ import stat
 import sys
 import tempfile
 import threading
+import types
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -210,8 +211,14 @@ class DeskTest(unittest.TestCase):
             if len(pauses) == 6:
                 raise KeyboardInterrupt
 
-        original, review_desk.time.sleep = review_desk.time.sleep, sleep
-        self.addCleanup(setattr, review_desk.time, 'sleep', original)
+        # Only the pause of the desk is replaced. `review_desk.time` is the module `time`, and a `sleep` put into
+        # it is the sleep of the whole process: `subprocess.run` of the desk polls with it while its `coconut`
+        # ends, and on a busy Mac those polls came into `pauses` and failed this test now and then.
+        clock = types.SimpleNamespace(**{name: getattr(review_desk.time, name) for name in dir(review_desk.time)
+                                         if not name.startswith('__')})
+        clock.sleep = sleep
+        original, review_desk.time = review_desk.time, clock
+        self.addCleanup(setattr, review_desk, 'time', original)
         with self.assertRaises(KeyboardInterrupt):
             desk.run()
         self.assertEqual(pauses, [5, 10, 20, 40, 60, 60])
