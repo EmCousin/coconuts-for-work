@@ -584,6 +584,7 @@ component Coconut
   derive connectKey = mode == "live" ? `token:${delivery.seq}:${round}` : mode == "pair" and pairing.status == "ready" ? `pair:${pairing.id}` : ""
   derive phone = android ? "phone" : "iPhone"
   derive pairInset = android ? max(24, (viewport.width - 500) / 2) : 24
+  derive compactPair = android and (viewport.height < 700 or viewport.accessibilityTextSize)
   derive pairText = code.code == "" ? "" : `pair ${code.code}`
   // A new code replaces the old one. Do not offer to copy it or ask for another while it changes.
   derive codeError = android and failed(code) ? "This phone could not get a code. Try again." : code.error
@@ -3547,10 +3548,11 @@ component Coconut
             progress aria-label="Opening Coconuts" testId="launch-wait"
       if noPairing and not (android and scanOpen)
         column position="absolute" inset=0 z-index=10 display="flex" flex-direction="column" background-color=ground() color=primary() testId="pair"
-          scroll flex=1 min-height=0 testId="pair-scroll"
-            column padding=(android ? `${viewport.height < 700 ? 24 : 64}px ${pairInset}px 24px` : viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
+          // Keep space at the edges when the instructions scroll past the status bar and the fixed action.
+          scroll flex=1 min-height=0 margin=(android ? "12px 0px 8px" : "0px") testId="pair-scroll"
+            column padding=(android ? `${compactPair ? 12 : 52}px ${pairInset}px ${compactPair ? 12 : 24}px` : viewport.accessibilityTextSize ? "64px 24px 24px 24px" : "136px 24px 24px 24px") testId="pair-rows"
               text "Pair with your Mac" role="heading" aria-level=1 class=ScreenTitle
-              column gap=24 margin-top=32
+              column gap=(compactPair ? 12 : 24) margin-top=(compactPair ? 16 : 32)
                 PairRow(title="Open Coconuts on your Mac")
                   text "Start a chat with Coconut. To join your company, send the command to the person who runs its Mac." font="-exact-body" color="-exact-secondary-label"
                 PairRow(title=(missingCode ? "Pairing code" : "Send this command"))
@@ -3581,7 +3583,7 @@ component Coconut
                 // The other way round, for a person who cannot send the command: the Mac makes a link
                 // (`coconuts member invite`), and the person pastes it here. The camera opens the same link from its QR code.
                 PairRow(title="Or paste a link from your Mac")
-                  input value=linkDraft input=typeLink placeholder="coconut://pair/…" aria-label="Pairing link from your Mac" autocapitalize="none" autocorrect="off" spellcheck=false font="-exact-body" font-family="monospace" border="none" background-color=cardFill() border-radius=10 padding="12px" margin-top=6 width="100%" box-sizing="border-box" testId="pair-link"
+                  input value=linkDraft input=typeLink placeholder=(android and viewport.accessibilityTextSize and viewport.width < 380 ? "coconut://…" : "coconut://pair/…") aria-label="Pairing link from your Mac" autocapitalize="none" autocorrect="off" spellcheck=false font="-exact-body" font-family="monospace" border="none" background-color=cardFill() border-radius=10 padding="12px" margin-top=6 width="100%" box-sizing="border-box" testId="pair-link"
                   if linkNote != ""
                     text linkNote font="-exact-footnote" color="-exact-secondary-label" margin-top=4 testId="pair-link-note"
                 // The Mac prints the link as a QR code (`coconuts member invite`); the back camera reads it. Only a phone
@@ -3601,6 +3603,9 @@ component Coconut
                       if pairWaiting and not android
                         progress aria-label="Waiting for your Mac"
                       text (pairStatus != "" ? pairStatus : "Waiting for your Mac…") font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0
+          // Soften a cut line above the button. Leave the focused link clear of the fade.
+          if compactPair and viewport.keyboardHeight == 0
+            view position="relative" z-index=1 width="100%" flex-shrink=0 height=16 margin-top=-24 margin-bottom=8 pointer-events="none" aria-hidden=true background-image="linear-gradient(light-dark(rgba(242,242,247,0), rgba(15,15,17,0)), light-dark(#f2f2f7, #0f0f11))"
           // One primary action: Copy the sentence; Try again when the iPhone could not make a code, New code once a
           // code ended and no new one came.
           column gap=8 padding=`8px ${pairInset}px 0px` padding-bottom="calc(var(--exact-safe-area-inset-bottom) + 8px)" flex-shrink=0 testId="pair-actions"
