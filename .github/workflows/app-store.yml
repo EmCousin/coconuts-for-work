@@ -59,7 +59,7 @@ jobs:
       # The app in App Store Connect and the review page of the listing are the ones of the company.
       - uses: ./.github/actions/company
         with:
-          json: ${{ vars.COCONUTS_COMPANY_JSON }}
+          json: ${{ secrets.COCONUTS_COMPANY_JSON || vars.COCONUTS_COMPANY_JSON }}
       - name: Write the App Store Connect API key
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

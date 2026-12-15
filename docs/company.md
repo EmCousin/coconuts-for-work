@@ -89,12 +89,12 @@ updates Workers, its keys, its App Store record and its site. Then:
 
 ```sh
 python3 scripts/company.py check --release            # the file is complete and is not the example
-gh variable set COCONUTS_COMPANY_JSON --repo <owner>/<repository> < company.json
+gh secret set COCONUTS_COMPANY_JSON --repo <owner>/<repository> < company.json
 cd relay && npm run deploy                            # and links/: the Workers of the company
 python3 scripts/company_site.py deploy                # the site, with /install and /server.json
 ```
 
-The release workflows build the apps with the file of the variable. Its Macs install with
+The release workflows build the apps with the file of the secret. Its Macs install with
 `curl -fsSL <site.url>/install | bash`, which is `updates.url` + `/install`.
 
 ## Where a deployment keeps its file
@@ -106,12 +106,20 @@ The release workflows build the apps with the file of the variable. Its Macs ins
 3. `~/.config/coconuts/company.json`, for every checkout and worktree of one Mac.
 4. `company.example.json`.
 
-On GitHub, the repository variable `COCONUTS_COMPANY_JSON` holds the content of the file. Each release workflow runs
-the step `.github/actions/company` after the checkout: it writes the file from the variable, outside of the checkout, names it in `COCONUTS_COMPANY` and checks it. When
-the variable is not set, the run fails there with one line, so no run builds the example company for a store.
+On GitHub, the repository secret `COCONUTS_COMPANY_JSON` holds the content of the file. Each release workflow runs
+the step `.github/actions/company` after the checkout: it writes the file from the secret, outside of the checkout,
+names it in `COCONUTS_COMPANY` and checks it. When the secret is not set, the run fails there with one line, so no run
+builds the example company for a store.
+
+No value of the file is a key, yet it is a secret and not a variable: GitHub prints what a step is given, and anyone
+can read the log of a run of a public repository. The step also hides each value by itself
+(`company.py github-masks`), so a later line that names one, such as the publisher in the environment of a step,
+shows `***`. A deployment that still holds the file in a variable of the same name keeps working: set the secret, then
+delete the variable (`gh variable delete COCONUTS_COMPANY_JSON`). The logs of earlier runs keep what they printed until
+they are deleted or expire.
 
 ```sh
-gh variable set COCONUTS_COMPANY_JSON --repo <owner>/<repository> < company.json
+gh secret set COCONUTS_COMPANY_JSON --repo <owner>/<repository> < company.json
 python3 scripts/company.py check --release    # says which company, and from which file
 ```
 

@@ -50,7 +50,7 @@ jobs:
       # The feed that this job reads is the one of the company (scripts/mac_feed.py).
       - uses: ./.github/actions/company
         with:
-          json: ${{ vars.COCONUTS_COMPANY_JSON }}
+          json: ${{ secrets.COCONUTS_COMPANY_JSON || vars.COCONUTS_COMPANY_JSON }}
       - name: Check the hourly publication gate
         id: gate
         env:
@@ -96,7 +96,7 @@ jobs:
       # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
       - uses: ./.github/actions/company
         with:
-          json: ${{ vars.COCONUTS_COMPANY_JSON }}
+          json: ${{ secrets.COCONUTS_COMPANY_JSON || vars.COCONUTS_COMPANY_JSON }}
       - name: Check that the Sparkle key belongs to the app
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}

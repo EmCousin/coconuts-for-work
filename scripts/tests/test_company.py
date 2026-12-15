@@ -218,6 +218,28 @@ class Commands(unittest.TestCase):
             self.assertIn('No company is set', result.stderr)
         self.assertFalse((self.root / 'updates/wrangler.company.toml').exists())
 
+    def test_github_masks_hide_each_value_of_the_company_and_none_of_the_example(self):
+        example = company.read(company.EXAMPLE)
+        mine = json.loads(json.dumps(example))
+        mine['publisher'] = 'Juno Works, Inc.'
+        mine['apple_team_id'] = 'JUNO123456'
+        mine['relay']['url'] = 'https://push.juno.example'
+        found = company.masks(mine, example)
+        for text in ('Juno Works, Inc.', 'JUNO123456', 'https://push.juno.example'):
+            self.assertIn(text, found)
+        # A value made from two of them, as the signing identity is, hides whole, before its parts.
+        whole = company.values(mine)['developer_id']
+        self.assertIn(whole, found)
+        self.assertLess(found.index(whole), found.index('JUNO123456'))
+        self.assertEqual(company.masks(example, example), [])
+        self.assertTrue(all(len(text) >= company.MASK_FROM for text in found))
+        self.assertFalse(set(found) & {str(text) for text in company._leaves(example)})
+
+    def test_the_step_of_the_company_hides_the_values_before_it_names_one(self):
+        text = (ROOT / '.github/actions/company/action.yml').read_text()
+        self.assertLess(text.index('company.py" github-masks'), text.index('company.py" check --release'))
+        self.assertLess(text.index('company.py" github-masks'), text.index('company.py" github-env'))
+
     def test_github_env_names_the_signing_identity(self):
         self.assertEqual(self.run_tool('github-env').stdout.splitlines(), [
             'COMPANY_PUBLISHER=Globex Corporation', 'COMPANY_APPLE_TEAM_ID=Z9Y8X7W6V5',
@@ -279,7 +301,8 @@ class Repository(unittest.TestCase):
         for name in ('exact-testflight.yml', 'exact-updates.yml', 'exact-mac.yml', 'mac-release.yml'):
             text = (ROOT / '.github/workflows' / name).read_text()
             self.assertIn('uses: ./.github/actions/company', text, name)
-            self.assertIn('json: ${{ vars.COCONUTS_COMPANY_JSON }}', text, name)
+            self.assertIn('json: ${{ secrets.COCONUTS_COMPANY_JSON || vars.COCONUTS_COMPANY_JSON }}', text, name)
+            self.assertNotIn('json: ${{ vars.COCONUTS_COMPANY_JSON }}', text, name)
             jobs = text[text.index('\njobs:'):]
             builds = [jobs.index(build) for build in ('exact-own-id.sh', 'company.py exact', 'mac_app.py build') if build in jobs]
             self.assertLess(jobs.index('uses: ./.github/actions/company'), min(builds), name)

@@ -111,7 +111,7 @@ jobs:
       # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
       - uses: ./.github/actions/company
         with:
-          json: ${{ vars.COCONUTS_COMPANY_JSON }}
+          json: ${{ secrets.COCONUTS_COMPANY_JSON || vars.COCONUTS_COMPANY_JSON }}
 
       # Each key names every input of what its cache holds. Change "v1" to drop a cache by hand. `ios` is the key of
       # "Name the cache" of exact-testflight.yml: keep the two the same.

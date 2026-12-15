@@ -1,14 +1,16 @@
 # The company of this deployment (docs/company.md). A release workflow runs this step after the checkout and before
 # it builds, signs or deploys anything. The repository holds only the example company (company.example.json), so the
-# values of the deployment come from the repository variable COCONUTS_COMPANY_JSON. None of them is a secret: each is in
-# a shipped app or in a public address.
+# values of the deployment come from the repository secret COCONUTS_COMPANY_JSON. No value of it is a key: each is in a
+# shipped app or in a public address. It is a secret so that the log of a run, which anyone can read in a public
+# repository, does not print the file: GitHub prints the inputs of a step, and hides the text of a secret.
 name: Company
-description: Write the company file from the repository variable COCONUTS_COMPANY_JSON, check it, and fail when it is missing.
+description: Write the company file from the repository secret COCONUTS_COMPANY_JSON, check it, and fail when it is missing.
 inputs:
   json:
-    # GitHub reads an expression even in the text of an action.yml, and an action has no `vars`, so this text names
-    # the variable without one. A workflow passes `json: <the expression of vars.COCONUTS_COMPANY_JSON>`.
-    description: The text of the repository variable COCONUTS_COMPANY_JSON.
+    # GitHub reads an expression even in the text of an action.yml, and an action has neither `secrets` nor `vars`, so
+    # this text names them without one. A workflow passes the secret, or the variable of the same name where a
+    # deployment has not moved it to a secret yet.
+    description: The text of the repository secret COCONUTS_COMPANY_JSON.
     required: true
 runs:
   using: composite
@@ -19,13 +21,16 @@ runs:
       run: |
         set -euo pipefail
         if [ -z "$COMPANY_JSON" ]; then
-          echo "::error::The repository variable COCONUTS_COMPANY_JSON is not set, so this run would build the example company of company.example.json. Set it to the company.json of this deployment (docs/company.md)."
+          echo "::error::The repository secret COCONUTS_COMPANY_JSON is not set, so this run would build the example company of company.example.json. Set it to the company.json of this deployment (docs/company.md)."
           exit 1
         fi
         # Outside of the checkout, so no build reads it as a file of the source.
         file="$RUNNER_TEMP/company.json"
         printf '%s\n' "$COMPANY_JSON" > "$file"
         echo "COCONUTS_COMPANY=$file" >> "$GITHUB_ENV"
+        # Before any line that names a value: GitHub hides a secret line by line, which leaves a value alone in a later
+        # line (the environment of a step, the output of a build) in the open. This hides each value by itself.
+        COCONUTS_COMPANY="$file" python3 "$GITHUB_WORKSPACE/scripts/company.py" github-masks
         # COMPANY_PUBLISHER, COMPANY_APPLE_TEAM_ID and COMPANY_DEVELOPER_ID for the steps that pick a signing identity.
         COCONUTS_COMPANY="$file" python3 "$GITHUB_WORKSPACE/scripts/company.py" check --release
         COCONUTS_COMPANY="$file" python3 "$GITHUB_WORKSPACE/scripts/company.py" github-env >> "$GITHUB_ENV"

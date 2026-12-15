@@ -81,7 +81,7 @@ jobs:
       # The company of this deployment, from the repository variable (docs/company.md). Without it the run stops here.
       - uses: ./.github/actions/company
         with:
-          json: ${{ vars.COCONUTS_COMPANY_JSON }}
+          json: ${{ secrets.COCONUTS_COMPANY_JSON || vars.COCONUTS_COMPANY_JSON }}
 
       # The key names every input of the cache that Cargo and Swift do not check themselves. Change "v1" to drop the
       # cache by hand. The same key as "Name the caches" of exact-updates.yml.

@@ -17,6 +17,7 @@ every other byte.
     company.py check [--release]            validate the company and each file of FILES; say where the company is from
     company.py get <name> [--variant phone] print one value of values()
     company.py github-env                   the values that a workflow needs, as lines for $GITHUB_ENV
+    company.py github-masks                 one `::add-mask::` line for each value, so a log of GitHub hides it
     company.py render <file>                write a wrangler.toml of FILES as wrangler.company.toml next to it
     company.py exact -- <command...>        run a command with the files of exact/ of the company, then put them back
 """
@@ -36,6 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / 'company.example.json'
 SCHEMA = ROOT / 'company.schema.json'
 ENVIRONMENT = 'COCONUTS_COMPANY'
+# A log of GitHub hides a value of the company from this length: a shorter one would hide common words of a log.
+MASK_FROM = 6
 BUNDLE_ID = re.compile(r'[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+')
 
 # The files that hold the values of the example company, and the names of values() that each holds. A value is always
@@ -394,6 +397,18 @@ def check(release: bool) -> str:
     return f'The company is {company["publisher"]}, from {path}.{note}'
 
 
+def masks(company: dict, example: dict) -> list[str]:
+    """The values of the company that a public log must not show: every text of the file and every value made from
+    one. A value that the example company has too says nothing about this company, and a short one would hide common
+    words of a log, so neither is in the list. The longest come first, so a value hides before a part of it does."""
+    def texts(found: dict) -> set[str]:
+        return {str(text) for text in [*_leaves(found), *values(found).values(), *values(found, 'phone').values()]
+                if isinstance(text, str)}
+    known = texts(example)
+    return sorted((text for text in texts(company) if len(text) >= MASK_FROM and text not in known and '\n' not in text),
+                  key=lambda text: (-len(text), text))
+
+
 def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     commands = parser.add_subparsers(dest='command', required=True)
@@ -403,6 +418,7 @@ def main(arguments: list[str]) -> int:
     get.add_argument('--variant', default='exact')
     get.add_argument('--release', action='store_true')
     commands.add_parser('github-env')
+    commands.add_parser('github-masks')
     rendering = commands.add_parser('render')
     rendering.add_argument('file')
     exact = commands.add_parser('exact')
@@ -420,6 +436,9 @@ def main(arguments: list[str]) -> int:
             found = values(load(release=True))
             for name in ('publisher', 'apple_team_id', 'developer_id'):
                 print(f'COMPANY_{name.upper()}={found[name]}')
+        elif options.command == 'github-masks':
+            for text in masks(load(release=True), read(EXAMPLE)):
+                print(f'::add-mask::{text}')
         elif options.command == 'render':
             # Wrangler deploys what this prints, so it never renders the example company.
             print(write_wrangler(options.file, load(release=True)))
