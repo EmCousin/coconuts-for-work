@@ -745,7 +745,8 @@ of `app.ts` where `useLive` is false. Two things must both hold before a screen 
   A test without that line starts on the pairing screen.
 
 A test asks the fixture for a case with a second kept state, `stored fixtureCase "<name>"` (`FIXTURE_CASES` of
-`app.ts`). No action writes it, and only the answers of the fixture read it, so it does nothing on a paired phone. The
+`app.ts`). No action writes it, and only the answers of the fixture read it, so it does nothing on a paired phone
+(`keychain-unread` is read before the app knows its mode, in a build with `COCONUT_FIXTURE=1` only). The
 web runner skips a test with `answer source` (only `contract verify` answers a source), so the tests of these cases use
 the state and run on each host:
 
@@ -757,6 +758,7 @@ the state and run on each host:
 | `no-people` | A Mac of before the list of the members: no People in Settings |
 | `empty` | A company with no chat, no page and no turn of an agent |
 | `page-unloaded` | No page loads |
+| `keychain-unread` | The Keychain does not say whether the phone is paired: the ground alone, and the app asks again |
 
 The inbox of GitHub has no such case: the test of the empty Chat signs out of GitHub first.
 

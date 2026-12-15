@@ -664,7 +664,7 @@ test "a company with the costs of a chat off shows no cost in a chat"
   clock settle
   tap "tab-chats"
   clock settle
-  tap "chats-scroll" drag 0 -300 over 600
+  tap "chats-scroll" wheel 0 300
   clock settle
   tap "chat-fixture-coconut"
   clock settle
@@ -829,8 +829,9 @@ test "a chat shows what each reply and the whole chat cost, and a tap says what 
   clock settle
   tap "tab-chats"
   clock settle
-  // The row of Coconut can stand under the field over the tabs: the list scrolls it up first.
-  tap "chats-scroll" drag 0 -300 over 600
+  // The row of Coconut can stand under the field over the tabs: the list scrolls it up first. A wheel lands at once;
+  // how far the drag of a finger throws the list depends on the speed of the machine.
+  tap "chats-scroll" wheel 0 300
   clock settle
   tap "chat-fixture-coconut"
   clock settle
@@ -1047,7 +1048,7 @@ test "the cost of a chat is a small control at the right, and its sheet has the 
   tap "tab-chats"
   clock settle
   // The row of Coconut can stand under the field over the tabs: the list scrolls it up first.
-  tap "chats-scroll" drag 0 -300 over 600
+  tap "chats-scroll" wheel 0 300
   clock settle
   tap "chat-fixture-coconut"
   clock settle
@@ -2249,7 +2250,7 @@ test "in dark mode the bubble of the person is the deeper blue, and bubbles in a
   tap "tab-chats"
   clock settle
   // The row of Coconut can stand under the field over the tabs: the list scrolls it up first.
-  tap "chats-scroll" drag 0 -300 over 600
+  tap "chats-scroll" wheel 0 300
   clock settle
   tap "chat-fixture-coconut"
   clock settle
@@ -2543,7 +2544,7 @@ test "a person gives a chat a color, changes it and removes it"
   expect tree missing "chat-fixture-coconut-color"
   // Done closes the sheet with no change.
   // The row of Launch week can stand under the field over the tabs: the list scrolls it up first.
-  tap "chats-scroll" drag 0 -300 over 600
+  tap "chats-scroll" wheel 0 300
   clock settle
   tap "chat-dm-g-acme-launch"
   clock settle
@@ -2895,6 +2896,7 @@ test "focus on the empty field shows the recent chats and pages, and words filte
 // A phone without a pairing shows the pairing screen and nothing else (the owner, 2026-12-10: "remove demo"). This test
 // has no `stored fixture true`, as a build for a person has no fixture.
 test "an unpaired phone shows only the pairing screen"
+  expect tree missing "launch"
   expect tree has "pair-actions"
   expect tree has "pair-link"
   expect tree missing "pair-demo"
@@ -2941,15 +2943,24 @@ test "the pairing screen copies and shares the sentence that pairs this iPhone"
   clock settle
   expect text "pair-copied" == "Copied"
 
-// Until the Keychain answers, the app shows neither the pairing screen nor a code: the ground alone.
+// Until the Keychain answers, the app shows neither the pairing screen nor a code: the ground alone. The answer of the
+// real read comes on real time, between two steps on a slow machine, and no step holds it. So the fixture answers as a
+// Keychain that did not tell (`keychain-unread`), on each host: the ground stays, with the spinner after the app asked
+// again. "An unpaired phone shows only the pairing screen" has what comes once the Keychain answered.
 test "a launch shows no pairing screen before the Keychain answers"
-  before data
+  stored fixtureCase "keychain-unread"
   expect tree has "launch"
+  expect tree missing "launch-wait"
   expect tree missing "pair"
   expect tree missing "pair-code"
+  expect state savedTries == 0
+  // The app asks again 1 second after the answer, and then after 3 more: 1.5 seconds pass the first and not the second.
+  clock +1500
   clock data
-  expect tree missing "launch"
-  expect tree has "pair"
+  expect state savedTries == 1
+  expect tree has "launch-wait"
+  expect tree missing "pair"
+  expect tree missing "pair-code"
 
 // A read of the pairing that failed shows no pairing screen. The app asks again, and a read that finds the pairing
 // opens the app.

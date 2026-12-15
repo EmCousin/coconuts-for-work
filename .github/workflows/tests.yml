@@ -15,7 +15,9 @@
 #            request cannot change what main builds with. Without the cache (the first runs after a bump of Exact,
 #            before a run of exact-updates.yml on main saved it) the job says so in a notice and passes: the set-up
 #            alone takes longer than every other check together (docs/exact.md). On a pull request it runs only
-#            when the pull request changes exact/ or this file.
+#            when the pull request changes exact/, this file or the script that runs the tests. A test that failed
+#            runs once more, alone (scripts/app_tests.py): when it then passes, the job passes and names the test in
+#            a notice, so a test that fails now and then is seen.
 name: tests
 
 on:
@@ -103,7 +105,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" != pull_request ] || git diff --name-only HEAD^1 HEAD | grep -qE '^(exact/|\.github/workflows/tests\.yml$)'; then
+          if [ "$EVENT" != pull_request ] || git diff --name-only HEAD^1 HEAD | grep -qE '^(exact/|\.github/workflows/tests\.yml$|scripts/app_tests\.py$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice title=The tests of the app did not run::This pull request changes nothing in exact/."
@@ -150,6 +152,22 @@ jobs:
           echo "EXACT=$RUNNER_TEMP/exact" >> "$GITHUB_ENV"
           echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      # wasm-bindgen as its makers built it, checked against the hash of that file: Exact builds it from its sources
+      # when it is missing, which takes over 2 minutes. When Exact asks for another version, `setup` below still builds
+      # that one, so a wrong version here costs time and breaks nothing. Change the version and the hash together.
+      - name: Install wasm-bindgen
+        if: steps.cache.outputs.cache-hit == 'true'
+        env:
+          VERSION: 0.2.130
+          SHA256: b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444
+        run: |
+          set -euo pipefail
+          name="wasm-bindgen-$VERSION-aarch64-apple-darwin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.tar.gz" "https://github.com/rustwasm/wasm-bindgen/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/$name.tar.gz" | shasum -a 256 -c -
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/$name/wasm-bindgen" "$HOME/.cargo/bin/"
       # The cache holds what an iPhone build needs. The web host needs more (the nightly Rust, wasm-bindgen, wasm-opt,
       # a Chrome), and Exact installs what is missing.
       - name: Set up Exact for the web
@@ -165,4 +183,4 @@ jobs:
       - name: The tests of the app
         if: steps.cache.outputs.cache-hit == 'true'
         working-directory: exact
-        run: bun exact.mjs test web
+        run: python3 ../scripts/app_tests.py

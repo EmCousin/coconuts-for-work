@@ -52,6 +52,8 @@ const FIXTURE_CASES = {
   empty: 'empty',
   // No page loads.
   pageUnloaded: 'page-unloaded',
+  // The Keychain does not say whether this phone is paired.
+  keychainUnread: 'keychain-unread',
 };
 // The relay of the company that built this app, for requests and for sockets. A pairing setup that names another relay
 // is refused, because the grants name this one, and another relay is another binary. These two lines hold the example
@@ -3983,7 +3985,10 @@ const sources: Sources = {
   // again, and show no pairing screen. A phone that this run unpaired is not paired, at once.
   // The kept state is read here, before the first screen, so a launch shows the last Home while the Mac connects. The
   // answer waits for it at most `KEPT_WAIT`.
-  loadSaved: async (_args, store, storage) => {
+  // In a build for the tests, the case `keychain-unread` is a read that did not tell: the real one answers on real time,
+  // which no step of a test holds.
+  loadSaved: async ([_pairs, variant], store, storage) => {
+    if (FIXTURE === '1' && variant === FIXTURE_CASES.keychainUnread) return { answered: false, paired: false, macName: '', deviceId: '', fixture: true };
     if (loadPairing(store)) await within(openKept(store, storage), undefined);
     else if (pairing !== null && (pairingFailed || (doubts < DOUBTS && (await keepsState(storage))))) {
       // The Keychain may have answered while the storage was read.
