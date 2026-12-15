@@ -151,7 +151,8 @@ class TeamPhoneFiles:
                 # Only legacy spaces inherit the old bar without a dedicated agent.
                 if space['layout_agent'] is not None:
                     return {'tabs': []}
-                tabs = read(STARTER_LAYOUT)['arrangement']['tabs']
+                # The bar of before: not the tabs of a new company, which also has pages that such a space lacks.
+                tabs = read(STARTER_LAYOUT)['arrangement']['legacyTabs']
             if not isinstance(tabs, list):
                 return None
             fields = ('kind', 'name', 'symbol', 'key')

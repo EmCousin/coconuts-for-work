@@ -230,13 +230,13 @@ class Company(ScratchCase):
         listed = self.scratch.mac('GET', f'{self.base}/groups')['groups']
         self.assertEqual(sorted(group['name'] for group in listed), ['Launch', 'Lunch'])
 
-    def test_a_company_starts_with_finance_product_and_support(self):
-        """Decision 8: a company starts with the pages Finance, Product and Support as its tabs, and the Product page
-        has a log of releases by default."""
+    def test_a_company_starts_with_finance_product_support_and_marketing(self):
+        """Decision 8, and the owner on 2026-12-14 (Marketing): a company starts with the pages Finance, Product,
+        Support and Marketing as its tabs, and the Product page has a log of releases by default."""
         tabs = [tab for tab in self.ann.get('/v1/arrangement')['space']['layouts'][0]['tabs']]
-        self.assertEqual([tab['name'] for tab in tabs], ['Finance', 'Product', 'Support', 'Chat'])
+        self.assertEqual([tab['name'] for tab in tabs], ['Finance', 'Product', 'Support', 'Marketing', 'Chat'])
         library = {page['key']: page for page in self.ann.get('/v1/documents')['documents']}
-        for tab in tabs[:3]:
+        for tab in tabs[:4]:
             self.assertEqual(library[tab['key']]['title'], tab['name'], 'Each starter tab has its page.')
         product = self.ann.get('/v1/documents/' + library[tabs[1]['key']]['id'])
         self.assertIn('Releases', product['content'], 'The Product page has the log of releases.')

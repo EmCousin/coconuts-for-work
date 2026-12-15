@@ -323,7 +323,7 @@ window.coconut = Object.freeze({
    color wash on the tile that leads, rounded numbers, a pill for a change, small charts in the tiles, and list tiles
    for what waits. The page sets its own look; it takes nothing from the kit but the text size of the person.
    The data is the JSON of the script `display-state` (draw), and a `state` message of the app draws it again.
-   display: { accent: green | blue | violet, tiles: [tile, ...] } in the order of the screen. A tile:
+   display: { accent: green | blue | violet | amber, tiles: [tile, ...] } in the order of the screen. A tile:
      kind: hero (full width, large number) | stat | list;  half: two in a row on a phone;  label, aside, to (a link)
      value, unit, delta {text, up (good), rise (arrow), label}, note, note_tone (good | bad)
      tone (good | bad | calm | alt | warm: the color of its marks), wash (the tone as a soft ground)
@@ -351,6 +351,7 @@ header { display: none; }
 main { --accent: var(--green); }
 main[data-accent="blue"] { --accent: var(--blue); }
 main[data-accent="violet"] { --accent: var(--violet); }
+main[data-accent="amber"] { --accent: var(--amber); }
 .b-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .b-tile { position: relative; display: flex; flex-direction: column; min-width: 0; grid-column: span 2; padding: 16px;
   border-radius: 24px; background: var(--tile); box-shadow: var(--shadow); color: inherit; text-decoration: none;

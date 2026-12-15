@@ -121,7 +121,7 @@ bar follow at once (`chooseLayout`, `wants`); a write that fails puts them back,
 (the line of the bar too, for a person who left Settings). The one bar is one of the layouts, so Settings, from the
 company menu of Home, is also the way back from it.
 
-When a new company gets its own agent, setup creates Finance, Product and Support pages and adds their tabs before Chat.
+When a new company gets its own agent, setup creates Finance, Product, Support and Marketing pages and adds their tabs before Chat (`tabs` of `exact/starter-layout.json`; Marketing since 2026-12-14, the owner: "we should invest more in that"). A company of before keeps its tabs: a layout that exists takes precedence, a tab with no page is not added, and a Mac or a company of before the layouts has the three tabs of `legacyTabs` of the same file.
 Each page uses the shared board template and a layout from `skills/coconut/references/starter-space/`. Metrics start without values and lists start empty. An existing layout takes precedence.
 The Product page has a log of releases by default (the owner, 2026-12-13): the starter board ends with the list
 Releases, which says "No releases yet" until the agent fills it. The agent reads the log from the repository of the

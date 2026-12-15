@@ -5656,7 +5656,7 @@ const sources: Sources = {
       if (variant === FIXTURE_CASES.layoutUnread) return kept();
       const own = parsedOf(local);
       const space = variant === FIXTURE_CASES.oneLayout ? { tabs: (fixtureLayout as { tabs?: unknown }).tabs } : fixtureLayout;
-      return layoutOf(own, spaceLayoutsOf(space, own, starterLayout.tabs), true);
+      return layoutOf(own, spaceLayoutsOf(space, own, starterLayout.legacyTabs), true);
     }
     const owner = pairing;
     for (let waited = 0; !connected(); waited += CONNECT_LOOK) {
@@ -5673,7 +5673,7 @@ const sources: Sources = {
       const file = body.arrangement ?? null;
       rawFile = filed(file) ? (file as Record<string, unknown>) : null;
       const own = arrangementOf(file);
-      const space = spaceLayoutsOf(body.space, own, starterLayout.tabs);
+      const space = spaceLayoutsOf(body.space, own, starterLayout.legacyTabs);
       // A Mac with no file yet keeps the phone's text size, and no tabs and no choice of a layout of the copy; the next
       // change writes the file.
       const { tabs: _tabs, layout: _layout, ...mine } = parsedOf(local);

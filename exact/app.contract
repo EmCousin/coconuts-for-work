@@ -74,7 +74,7 @@ fn pathOf(route: string): string = route == "chats" ? "/chats" : `/tab/${route.s
 fn tabPart(line: string, at: number): string = match line.split("\t").at(at) { case some(v) => v, case none => "" }
 fn slotName(lines: string[], tab: string): string = tabPart(slotOf(lines, tab), 0)
 // The symbol of a tab: an SF Symbol by its name, which Apple draws, or the document symbol when the layout names none.
-fn tabSymbol(name: string, portable: bool): string = name == "chart.xyaxis.line" ? "symbol:icon.tab-finance" : name == "hammer.fill" ? "symbol:icon.tab-product" : name == "lifepreserver.fill" ? "symbol:icon.tab-support" : name == "bubble.left.and.bubble.right.fill" ? "symbol:icon.tab-chats" : portable or name == "" ? "symbol:document" : `symbol:sf/${name}`
+fn tabSymbol(name: string, portable: bool): string = name == "chart.xyaxis.line" ? "symbol:icon.tab-finance" : name == "hammer.fill" ? "symbol:icon.tab-product" : name == "lifepreserver.fill" ? "symbol:icon.tab-support" : name == "megaphone.fill" ? "symbol:icon.tab-marketing" : name == "bubble.left.and.bubble.right.fill" ? "symbol:icon.tab-chats" : portable or name == "" ? "symbol:document" : `symbol:sf/${name}`
 // The label of a tab of the bar (iOS and the Mac): UIKit gives a long label a wider tab, so a name of more than 10
 // characters is cut with "…". The name in the file stays whole.
 fn tabLabel(name: string): string = name.length <= 10 ? name : `${name.slice(0, 9).trim()}…`
