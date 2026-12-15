@@ -15,7 +15,9 @@ Most apps ask you to work for them: you open them, learn them, and keep them tid
 
 ## Install
 
-You need a Mac with macOS 15 or later and an iPhone with iOS 18 or later.
+On Omarchy or another Arch-based desktop, see [Coconuts on Linux](docs/linux.md).
+
+For the Apple apps, you need a Mac with macOS 15 or later and an iPhone with iOS 18 or later.
 
 1. Run the install command of your company in Terminal on your Mac. It installs Coconut.app and starts Coconuts:
 

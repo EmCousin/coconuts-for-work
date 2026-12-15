@@ -17,7 +17,8 @@
         "height": 700
       }
     },
-    "android": {}
+    "android": {},
+    "linux": {}
   },
   "modules": [{ "tag": "chat-file", "hosts": ["android"] }],
   "share_target": {
@@ -39,7 +40,8 @@
       "web": "0",
       "ios": "A",
       "macos": "A",
-      "android": "A"
+      "android": "A",
+      "linux": "0"
     },
     "channels": {
       "prod": "appdrop"

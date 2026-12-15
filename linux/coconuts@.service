@@ -1,0 +1,17 @@
+[Unit]
+Description=Coconuts for Work service
+
+[Service]
+Type=exec
+WorkingDirectory=%f
+ExecStart=/usr/bin/python3 scripts/host.py serve --data-dir "%S/coconuts"
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+StateDirectory=coconuts
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+KillMode=mixed
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target
