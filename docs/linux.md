@@ -50,4 +50,17 @@ The service stores its data in `${XDG_STATE_HOME:-$HOME/.local/state}/coconuts` 
 
 To check the local runner without model credentials, run `python3 scripts/runner_check.py` from the checkout.
 
-The Swift relay sidecar and company helper are still Mac-only. The local Linux service cannot pair clients or sync a live company.
+## Sync a company
+
+The Linux service can use the Python company helper. From the checkout root, install the helper in the service's state directory:
+
+```sh
+data="${XDG_STATE_HOME:-$HOME/.local/state}/coconuts"
+uv venv --python /usr/bin/python3 "$data/team-venv"
+uv pip install --python "$data/team-venv/bin/python" -r linux/requirements.txt
+"$data/team-venv/bin/python" scripts/team.py --data-dir "$data" build
+```
+
+Use a [deployment company file](company.md) with a reachable HTTPS relay. With the service running, `python3 scripts/team.py --data-dir "$data" create --name "Example Team"` creates a company. Replace `create --name "Example Team"` with `join` to join an existing company using an invite link on standard input.
+
+The Linux helper uses the service's existing periodic sync. Run `python3 scripts/team.py --data-dir "$data" sync` to sync immediately. The relay sidecar for pairing clients is still Mac-only.

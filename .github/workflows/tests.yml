@@ -45,7 +45,14 @@ jobs:
         with:
           node-version: 22
       - name: The unit tests and the end to end tests of the service
-        run: python3 -m unittest discover -s scripts/tests
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/service-tests"
+          python="$RUNNER_TEMP/service-tests/bin/python"
+          "$python" -m pip install -r linux/requirements.txt
+          "$python" -m unittest discover -s scripts/tests
+          helper=$("$python" scripts/team.py --data-dir "$RUNNER_TEMP/linux-helper" build)
+          COCONUT_E2E_TEAM_HELPER="$helper" "$python" -m unittest scripts/tests/test_e2e_company.py
       - name: The tests of the links Worker
         working-directory: links
         run: node --test test/*.test.mjs

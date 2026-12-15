@@ -25,6 +25,7 @@ import getpass
 import http.client
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -54,18 +55,35 @@ def app_helper() -> Path | None:
 
 
 def build(data_dir: Path) -> Path:
-    """Compile the helper into <data>/team when its sources changed. Return the helper that the service uses.
+    """Install the helper into <data>/team. Return the helper that the service uses.
 
     Under Coconut.app nothing compiles: the service uses the helper of the app.
     """
     directory = team_directory(data_dir)
     if app_helper() is not None:
         return app_helper()
+    target = directory / 'team-helper'
+    if sys.platform == 'linux':
+        source = ROOT / 'linux/team-helper.py'
+        if subprocess.run([sys.executable, '-c', 'import cryptography, regex'], capture_output=True).returncode:
+            raise SystemExit('Install the Linux helper dependencies first (docs/linux.md), then run this command '
+                             'with that Python environment.')
+        command = shlex.join([sys.executable, str(source)])
+        with tempfile.NamedTemporaryFile(mode='w', dir=directory, delete=False) as helper:
+            pending = Path(helper.name)
+            try:
+                helper.write(f'#!/bin/sh\nexec {command}\n')
+                helper.flush()
+                pending.chmod(0o700)
+                pending.replace(target)
+            finally:
+                pending.unlink(missing_ok=True)
+        return target
     # In a checkout, tunnel/TeamLog.swift holds the host of the invite links of the example company.
     with tempfile.TemporaryDirectory() as scratch:
-        compile_swift(companies.sources(SOURCES, Path(scratch), companies.installed()), directory / 'team-helper',
+        compile_swift(companies.sources(SOURCES, Path(scratch), companies.installed()), target,
                       directory / 'helper.sha256')
-    return directory / 'team-helper'
+    return target
 
 
 def call(data_dir: Path, method: str, path: str, body: dict | None = None) -> dict:
@@ -111,7 +129,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('build', help='Compile the helper of the team log.')
+    commands.add_parser('build', help='Install the helper of the team log.')
     commands.add_parser('rooms', help='Print the rooms with their members and their sync state.')
     commands.add_parser('sync', help='Read each room from the relay now, then print the rooms.')
     create = commands.add_parser('create', help='Make a room. This Mac is its admin.')
