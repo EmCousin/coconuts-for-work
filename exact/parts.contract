@@ -967,7 +967,7 @@ fn fiveLines(): string = "5.97rem"
 fn graySoft(): string = "light-dark(rgba(118,118,128,0.12), rgba(118,118,128,0.24))"
 
 // An issue or a pull request of the inbox as a row of a list (docs/issues.md): the orange dot of a wait, the title in
-// body medium (up to three lines) with its age in gray at the right of its first line. Under it one gray line: "Review requested" for a review, or "Pull
+// body medium (up to `lines` lines: three, and one in the Chat list on Android) with its age in gray at the right of its first line. Under it one gray line: "Review requested" for a review, or "Pull
 // request" for a pull request, the repository and the number, and the ticked checkboxes of its task list, "1 of 3".
 // A tap opens it as a page (IssuePage). The title stops growing at 28 points, and the age and the gray line at 20,
 // so the largest text size breaks no word in the middle and the gray line is never larger than the title.
@@ -979,6 +979,7 @@ component IssueLine
     age: string
     open: action
     test: string
+    lines: number
   view
     button press=open appearance="none" display="flex" flex-direction="column" align-items="stretch" text-align="start" width="100%" padding="0px 24px" box-sizing="border-box" background-color=hueWash("orange") aria-label=item.title testId=test
       column gap=4 padding="16px 0px" border-top-width=(first ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
@@ -987,7 +988,7 @@ component IssueLine
           // size, so it moves with the text up to the cap of the title), as Mail and Messages set the dot of an unread
           // row, also when the title takes three lines. The dot stays 9 points.
           view position="absolute" left=-16 top="min(0.706rem, 19.76px)" margin-top=-4.5 width=9 height=9 border-radius=4.5 background-color=hueInk("orange") aria-label="Needs you"
-          text item.title font="-exact-body" font-size="min(-exact-body, 28px)" font-weight=600 line-height=(24 / 17) line-clamp=3 flex=1 min-width=0 class=Breaks
+          text item.title font="-exact-body" font-size="min(-exact-body, 28px)" font-weight=600 line-height=(24 / 17) line-clamp=lines flex=1 min-width=0 class=Breaks
           text age font="-exact-subheadline" font-size="min(-exact-subheadline, 20px)" line-height=(20 / 15) font-variant-numeric="tabular-nums" text-align="right" color=quiet() flex-shrink=0
         text `${item.review ? "Review requested · " : item.pullRequest ? "Pull request · " : ""}${item.repo}#${item.number}${item.tasks.length > 0 ? ` · ${item.done} of ${item.tasks.length}` : ""}` font="-exact-footnote" font-size="min(-exact-footnote, 20px)" line-height=(16 / 13) font-variant-numeric="tabular-nums" color=hueInk("orange") line-clamp=1 testId=`${test}-meta`
 
@@ -1064,11 +1065,13 @@ component InboxItems
     open: action
     test: string
     item: string
+    // The most lines of the title of each row (IssueLine).
+    lines: number
   view
     if issues.items.length > 1
       WalkStart(count=issues.items.length, start=walk, test=`${test}-walk`)
     for it, i in issues.items key=it.id
-      IssueLine(item=it, first=(i == 0 and issues.items.length < 2), age=compactAge(it.at, now, offset), open=open(it.key), test=`${item}-${it.key}`)
+      IssueLine(item=it, first=(i == 0 and issues.items.length < 2), age=compactAge(it.at, now, offset), open=open(it.key), test=`${item}-${it.key}`, lines=lines)
 
 // Going through the inbox, over the comment field of the page of an item: a line that fills as the person goes, "2 of
 // 4", and one control. It says Skip until an act of the person went to GitHub on this item (a tick, a comment, an
@@ -1082,14 +1085,20 @@ component WalkBar
     busy: bool
     next: action
     still: bool
+    android: bool
   view
     column gap=8 flex-shrink=0 padding="8px 16px 0px" testId="walk-bar"
       row height=3 border-radius=1.5 background-color=graySoft() overflow="hidden" aria-hidden=true
         view width=`${at * 100 / of}%` height=3 border-radius=1.5 background-color=hueInk("orange")
       row align-items="center" gap=12 padding="0px 8px"
         text `${at} of ${of}` font="-exact-subheadline" font-size="min(-exact-subheadline, 24px)" font-weight=600 font-variant-numeric="tabular-nums" color=quiet() flex=1 min-width=0 testId="walk-count"
-        Control(first=acted, small=true, still=still, disabled=busy, pick=next, slop="4px 0px", label=(acted ? (last ? "Done, the last one" : "Next") : (last ? "Skip, the last one" : "Skip")), test="walk-next")
-          text (acted ? (last ? "Done" : "Next") : "Skip") font="-exact-subheadline" font-weight=600 color=(acted ? onInk() : ink())
+        // Android draws the edge of a glass control on the ground as a light patch, so there the button has no glass.
+        if android
+          button press=next disabled=busy appearance="none" display="flex" align-items="center" justify-content="center" padding="0px 16px" min-height=36 border-radius=18 background-color=(acted ? "light-dark(#1c1c1e, #fafafc)" : none) -exact-hit-slop="4px 0px" opacity=(busy ? 0.4 : 1) aria-label=(acted ? (last ? "Done, the last one" : "Next") : (last ? "Skip, the last one" : "Skip")) testId="walk-next"
+            text (acted ? (last ? "Done" : "Next") : "Skip") font="-exact-subheadline" font-weight=600 color=(acted ? onInk() : ink())
+        else
+          Control(first=acted, small=true, still=still, disabled=busy, pick=next, slop="4px 0px", label=(acted ? (last ? "Done, the last one" : "Next") : (last ? "Skip, the last one" : "Skip")), test="walk-next")
+            text (acted ? (last ? "Done" : "Next") : "Skip") font="-exact-subheadline" font-weight=600 color=(acted ? onInk() : ink())
 
 // An issue or a pull request as a page of its own: the title, one gray line (the repository and the number, who opened
 // it and its labels), the Markdown of the body in blocks (Paras), the task list as checkboxes (`tick` takes
@@ -1203,10 +1212,12 @@ component ControlMenu
     keep: bool
     // The tint of its glass: `veil`, or the color of the chat (colorTint).
     tint: string
+    // False: no glass, only the symbol on the ground.
+    glass: bool
   slot
   view
     button appearance="none" popovertarget=menu retainFocus=keep aria-label=label aria-haspopup="menu" -exact-press-haptic="impact-soft" width=(d < 44 ? 44 : d) height=(d < 44 ? 44 : d) margin=(d < 44 ? "-2px" : "0px") display="flex" align-items="center" justify-content="center" flex-shrink=0 testId=test
-      column width=d height=d border-radius=(d / 2) backgroundMaterial="glass" -exact-glass-tint=tint glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
+      column width=d height=d border-radius=(d / 2) backgroundMaterial=(glass ? "glass" : "none") -exact-glass-tint=tint glassInteractive=true align-items="center" justify-content="center" aria-hidden=true
         children
 
 // The field of the one bar and of a chat: the same glass as the other controls (`glassInteractive`

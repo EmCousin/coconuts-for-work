@@ -570,6 +570,9 @@ component Coconut
   // Model and Effort in the + menu of a chat: the models of the Mac and the efforts of the model that every chat runs
   // with (ModelChoice). They replace the slash menu: a draft that starts with "/" is a message like any other.
   resource options = modelOptions(mode == "live", live.version) when openId != "" and mode != "pair" as shape ModelOptions else empty()
+  // The checked model and effort, which the Android menu names in their rows.
+  derive modelNow = match options.models.filter(o => o.chosen).at(0) { case some(o) => o.title, case none => "" }
+  derive effortNow = match options.efforts.filter(o => o.chosen).at(0) { case some(o) => o.title, case none => "" }
   mutation started as shape Made queue refreshes home then afterStart
   // A write to the Mac is a queue: a newer send of a mutation that takes the newest reply lets the answer in flight go,
   // and an answer let go stops wherever it is on the connection that every answer shares (app.ts, `write`).
@@ -2437,15 +2440,26 @@ component Coconut
           image "symbol:photo"
           text "Photo library"
         // Model and Effort (ModelChoice): each opens its list, the one that every chat runs with checked.
+        // Android's menu draws a second text as a second line and has no mark for a submenu, so there each row
+        // is one line that names its choice: "Model: Opus 5.5". A symbol puts its label in the column of the rows above.
         if chat.kind == "agent" and options.models.length > 0
           hr
-          button popovertarget="model-menu" testId="model-item"
-            text "Model"
-            text "›" aria-hidden=true
-          if options.efforts.length > 0
-            button popovertarget="effort-menu" testId="effort-item"
-              text "Effort"
+          if android
+            button popovertarget="model-menu" testId="model-item"
+              image "symbol:sparkles"
+              text (modelNow != "" ? `Model: ${modelNow}` : "Model")
+            if options.efforts.length > 0
+              button popovertarget="effort-menu" testId="effort-item"
+                image "symbol:adjust"
+                text (effortNow != "" ? `Effort: ${effortNow}` : "Effort")
+          else
+            button popovertarget="model-menu" testId="model-item"
+              text "Model"
               text "›" aria-hidden=true
+            if options.efforts.length > 0
+              button popovertarget="effort-menu" testId="effort-item"
+                text "Effort"
+                text "›" aria-hidden=true
       column id="model-menu" popover="auto" role="menu" aria-label="Model" position-area="right span-bottom"
         for o, i in options.models key=o.value
           button role="menuitemradio" aria-checked=o.chosen press=chooseModel(o.value) popovertarget="plus-menu" popovertargetaction="hide" testId=`model-${i}`
@@ -2634,7 +2648,7 @@ component Coconut
                             if issues.items.length > 1
                               WalkStart(count=issues.items.length, start=startWalk, test="home-walk")
                             for it in issues.items key=it.id
-                              IssueLine(item=it, first=false, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`)
+                              IssueLine(item=it, first=false, age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`home-issue-${it.key}`, lines=3)
                         else if not issues.loaded
                           column align-items="center" padding="120px 16px 0px" testId="home-loading"
                             CoconutLoader(coconut=12, still=still, label="Loading")
@@ -2677,8 +2691,10 @@ component Coconut
                 column navigationKey=`${e.id}` navigationScroll="issue-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="issue-screen"
                   ::view-transition-new
                     animation=(still ? "fadeIn 150ms ease both" : "riseIn 200ms ease both")
+                  // On Android a header, as Settings has: the platform's top bar with its Back arrow, on the ground.
                   if android and not writingInLandscape
-                    AndroidHeader(title=(match issueOpen.at(0) { case some(i) => (i.pullRequest ? "Pull request" : "Issue"), case none => "GitHub" }), test="issue-kind", exitTest="inbox-back", back=back, still=still, menu="")
+                    header display="flex" align-items="center" gap=8 padding="8px 16px" background-color=ground()
+                      text (match issueOpen.at(0) { case some(i) => (i.pullRequest ? "Pull request" : "Issue"), case none => "GitHub" }) role="heading" font-weight=600 aria-level=2 flex=1 testId="issue-kind"
                   match issuesAll.filter(i => i.key == e.params.id).at(0)
                     case some(it)
                       scroll id="issue-scroll" flex=1 min-height=0 keyboardDismissMode="on-drag" testId="issue-scroll"
@@ -2701,10 +2717,12 @@ component Coconut
                                 if pull.id == it.id and pull.note != ""
                                   text pull.note font=(android ? "-exact-subheadline" : "-exact-footnote") color=(android ? ink() : quiet()) class=Breaks testId="issue-merge-state"
                             row flex-wrap="wrap" gap=8 padding-top=(it.pullRequest ? 12 : 16) border-top-width=(it.pullRequest ? 0 : 0.5) border-top-style="solid" border-top-color=hair()
-                              Control(first=false, small=true, still=still, disabled=false, pick=openLink(it.url), slop="4px 0px", label="Open on GitHub, opens in the browser", test="issue-open")
-                                row gap=6 align-items="center"
-                                  text "Open on GitHub" font="-exact-subheadline" font-weight=600 color=ink()
-                                  image "symbol:link" font="-exact-footnote" font-weight=600 color=ink() aria-hidden=true
+                              // Android shows no glass around the controls, so there the words start in line with the text above.
+                              row margin-left=(android ? -16 : 0)
+                                Control(first=false, small=true, still=still, disabled=false, pick=openLink(it.url), slop="4px 0px", label="Open on GitHub, opens in the browser", test="issue-open")
+                                  row gap=6 align-items="center"
+                                    text "Open on GitHub" font="-exact-subheadline" font-weight=600 color=ink()
+                                    image "symbol:link" font="-exact-footnote" font-weight=600 color=ink() aria-hidden=true
                               if not it.pullRequest
                                 Control(first=false, small=true, still=still, disabled=pending(issueActed), pick=closeIssue, slop="4px 0px", label="Close issue", test="issue-close")
                                   text "Close issue" font="-exact-subheadline" font-weight=600 color=ink()
@@ -2718,7 +2736,7 @@ component Coconut
                       // over it.
                       // Going through the inbox: where the person is in it, and Skip, or Next once an act went.
                       if walkOn and not writingInLandscape
-                        WalkBar(at=(walkAt + 1), of=walkKeys.length, acted=walkActed, last=(walkNextKey == "done"), busy=pending(issueActed), next=walkNext(walkActed), still=still)
+                        WalkBar(at=(walkAt + 1), of=walkKeys.length, acted=walkActed, last=(walkNextKey == "done"), busy=pending(issueActed), next=walkNext(walkActed), still=still, android=android)
                       column flex-shrink=0 padding=(mac ? "8px 16px 12px" : android or viewport.keyboardHeight > 0 ? "8px 16px 8px" : "8px 16px 0px") margin-bottom=(android or viewport.keyboardHeight > 0 or mac ? 0 : -6) testId="issue-foot"
                         if issueNote != ""
                           NoteLine(words=issueNote, test="issue-note")
@@ -2830,14 +2848,15 @@ component Coconut
                           text spend.zone font="-exact-footnote" color="-exact-secondary-label" class=Breaks testId="spend-zone"
               if e.name == "github"
                 column navigationKey=`${e.id}` navigationScroll="github-scroll" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="github-screen"
-                  header display="flex" align-items="center" gap=8 padding="8px 16px"
+                  header display="flex" align-items="center" gap=8 padding="8px 16px" background-color=(android ? ground() : none)
                     text "GitHub" role="heading" font-weight=600 aria-level=2 flex=1 testId="github-title"
                   scroll id="github-scroll" flex=1 min-height=0 testId="github-scroll"
                     column gap=16 padding="16px 24px 24px"
                       if github.signedIn
                         text (github.login != "" ? `Signed in as ${github.login}` : "Signed in") font="-exact-body" class=Breaks testId="github-login"
                         text "Chat shows the issues and pull requests assigned to you, and the pull requests that wait on your review. A comment, a checkbox and a close go to GitHub as you." font="-exact-subheadline" color=quiet() class=Breaks
-                        row
+                        // Android shows no glass around Sign out, so there its words start in line with the text above.
+                        row margin-left=(android ? -16 : 0)
                           Control(first=false, small=true, still=still, disabled=pending(githubLeft), pick=signOutGithub, slop="4px 0px", label="Sign out of GitHub", test="github-sign-out")
                             text "Sign out" font="-exact-subheadline" font-weight=600 color=ink()
                       else if githubUserCode != ""
@@ -2895,7 +2914,7 @@ component Coconut
                             if openedPages.length > 0
                               text "Inbox" role="heading" aria-level=2 class=SectionHead line-height=(16 / 13) padding="0px 24px 8px" testId="recent-section-inbox"
                             InboxNote(issues=issues, shown=inboxShown, signIn=openGithub, test="recent-issues")
-                            InboxItems(issues=issues, now=now, offset=time.utcOffset, walk=startWalk, open=openIssue, test="recent-issues", item="recent-issue")
+                            InboxItems(issues=issues, now=now, offset=time.utcOffset, walk=startWalk, open=openIssue, test="recent-issues", item="recent-issue", lines=(android ? 1 : 3))
                         if recentChats.length > 0
                           column
                             if openedPages.length > 0
@@ -2915,7 +2934,7 @@ component Coconut
               // A chat.
               if e.name == "chat"
                 column navigationKey=`${e.id}` navigationBar="none" navigationScroll="transcript" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId="chat-screen"
-                  // The chat has no title and no ground under its top: the Back control and the three dots float over the messages, which
+                  // Except on Android (below), the chat has no title and no ground under its top: Back and the three dots float over the messages, which
                   // scroll under them to the top of the screen, where UIKit's soft edge blurs them under the clock, as on Home. The
                   // three dots open the actions of the agent or the chat, and their glass and symbol take the color of the chat (Color).
                   // The row is a bar: one line of controls 44 points high, in three places as a navigation bar has them. Back
@@ -2925,15 +2944,30 @@ component Coconut
                   // (`chat-cost-room`), so the name is in the middle of the screen with a cost too, and is cut before it
                   // touches a side. Its words and symbols grow with the text size a little and then stop (`min`), as the
                   // titles and the items of a UIKit bar do, so the row never grows over the messages.
-                  row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" gap=8 padding="0px 16px" pointer-events="none" display=(compactChat ? "none" : "flex")
-                    row flex=1 flex-shrink=0 justify-content="flex-start" align-items="center" gap=8
+                  // On Android every chat has a title: its name in one line after Back, as an Android top app bar has it.
+                  // There Back has the place and the size of the arrow of an Android top app bar, as on Settings, and the
+                  // row is as high as that bar (64 points), so its controls stand at the same height.
+                  row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" gap=8 min-height=(android ? 64 : none) padding=(android ? "0px 16px 0px 6px" : "0px 16px") pointer-events="none" display=(compactChat ? "none" : "flex")
+                    row flex=1 flex-shrink=0 justify-content="flex-start" align-items="center" gap=(android ? 4 : 8) min-width=(android ? 0 : none)
                       row pointer-events="auto"
-                        ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
-                          image "symbol:back" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
+                        // The edge of a glass disc shows on the Android ground, so there Back has no glass.
+                        if android
+                          button press=back appearance="none" -exact-press-haptic="impact-soft" width=44 height=44 display="flex" align-items="center" justify-content="center" flex-shrink=0 aria-label="Back" testId="chat-back"
+                            image "symbol:back" font="-exact-body" font-size="min(-exact-title2, 24px)" font-weight=600 color=ink() aria-hidden=true
+                        else
+                          ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
+                            image "symbol:back" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
                       // The room of the cost at the other side: its words in its type with the padding of its control.
-                      if chat.group and chat.cost != "" and not spaceOff.includes("chat_costs")
+                      // Android puts the name after Back, not in the middle, so it needs no room.
+                      if not android and chat.group and chat.cost != "" and not spaceOff.includes("chat_costs")
                         row visibility="hidden" aria-hidden=true flex-shrink=0 padding="0px 16px" testId="chat-cost-room"
                           text chat.cost font="-exact-footnote" font-size="min(-exact-footnote, 16px)" font-variant-numeric="tabular-nums"
+                      // The name of a group is the title too, and it opens Members for the person who made the chat.
+                      if android and chat.group and chat.canManage
+                        button press=openMembers appearance="none" pointer-events="auto" display="flex" align-items="center" flex=1 min-width=0 min-height=44 text-align="start" color=primary() aria-label=`${chat.title}, members` testId="chat-title"
+                          text chat.title role="heading" aria-level=2 font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=500 line-clamp=1 min-width=0
+                      else if android
+                        text chat.title role="heading" aria-level=2 font="-exact-title3" font-size="min(-exact-title3, 24px)" font-weight=500 line-clamp=1 flex=1 min-width=0 testId="chat-title"
                     // A group chat names who is in it: the name over its members, in one capsule as high as the controls. A
                     // name made from its people would say them twice, so only the members show.
                     // For the person who made the chat it presses, as the name of a group does in Messages, and opens
@@ -2942,15 +2976,15 @@ component Coconut
                     // capsule in the ground of the screen, which keeps its words readable over the messages. The
                     // words start at the left of their box and the box is in the middle: a long name cut in the
                     // middle of its box loses the end of its ellipsis.
-                    if chat.group and chat.canManage
+                    if not android and chat.group and chat.canManage
                       button press=openMembers appearance="none" pointer-events="auto" display="flex" flex-direction="column" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" text-align="start" padding="4px 16px" border-radius=22 backgroundMaterial="glass" -exact-glass-tint=veil() glassInteractive=true -exact-press-haptic="impact-soft" aria-label=`${chat.title}, members` testId="group-capsule"
                         :active
                           -exact-press-scale = (still ? 1 : 0.97)
                         GroupName(title=chat.title, people=chat.membersLine, named=(not chat.namedByPeople))
-                    else if chat.group
+                    else if not android and chat.group
                       column pointer-events="auto" flex-shrink=1 min-width=0 min-height=44 box-sizing="border-box" justify-content="center" align-items="center" padding="4px 16px" border-radius=22 background-color=ground() testId="group-label"
                         GroupName(title=chat.title, people=chat.membersLine, named=(not chat.namedByPeople))
-                    row flex=1 flex-shrink=0 justify-content="flex-end" align-items="center" gap=8
+                    row flex=(android ? "none" : 1) flex-shrink=0 justify-content="flex-end" align-items="center" gap=8
                       // What the chat cost so far, so a person sees a long chat grow dear: the sum in gray on the small glass
                       // control, beside the three dots. A tap opens the sheet.
                       if chat.cost != "" and not spaceOff.includes("chat_costs")
@@ -2959,11 +2993,14 @@ component Coconut
                             text chat.cost font="-exact-footnote" font-size="min(-exact-footnote, 16px)" color=quiet() font-variant-numeric="tabular-nums"
                       if chat.canDelete or chat.canRename or chat.group
                         row pointer-events="auto"
-                          ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false, tint=colorTint(chatColor))
+                          // On Android the glass spreads the colour of a bubble under the dots into a light disc, and its
+                          // edge draws a faint ring on the ground. There the dots have no glass and sit on the ground as Back does.
+                          ControlMenu(menu="agent-menu", d=44, label=(chat.canDelete ? "Agent actions" : "Chat actions"), test="agent-actions", keep=false, tint=(android ? ground() : colorTint(chatColor)), glass=(not android))
                             image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=colorInk(chatColor)
-                  // Android has no blur behind the controls. Keep scrolling messages below them.
+                  // Android has no blur behind the controls. The bar has the ground from the top of the screen to its
+                  // lower edge, and the messages scroll below it.
                   if android and not compactChat
-                    view height=44 flex-shrink=0 aria-hidden=true
+                    view height="calc(var(--exact-safe-area-inset-top) + 64px)" flex-shrink=0 background-color=ground() aria-hidden=true
                   // pan-left leaves a drag to the right to UIKit, so the swipe back works; a drag to the left shows the times.
                   list id="transcript" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true scroll=transcriptMoved keyboardDismissMode="interactive" flex=1 min-height=0 overflow-x="hidden" touch-action="pan-left pan-y" pan=dragTimes panrelease=releaseTimes testId="transcript"
                     // The space at the top, so the first message reads below the controls when the list is at its start.
@@ -3155,7 +3192,8 @@ component Coconut
               // (Restore has no other place) and Unpair. The build line at the foot.
               if e.name == "settings"
                 column navigationKey=`${e.id}` navigationScroll="settings-list" position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() testId="settings-sheet"
-                  header display="flex" align-items="center" gap=8 padding="8px 16px"
+                  // Android's top app bar takes the Material surface unless the header names the ground (as a page tab's does).
+                  header display="flex" align-items="center" gap=8 padding="8px 16px" background-color=(android ? ground() : none)
                     text "Settings" role="heading" font-weight=600 aria-level=2 flex=1 testId="settings-title"
                   list id="settings-list" appearance="auto" listStyle="inset-grouped" background-color=ground() width="100%" flex=1 min-height=0
                     section
@@ -3581,8 +3619,12 @@ component Coconut
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), all=foundOpen, seeAll=seeAllFound, reserve=foundReserve, top="max(8px, calc(62px - var(--exact-safe-area-inset-top)))", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   // The one line of a link of the page: what it did, Undo while it waits, and a tap opens the chat. Then the
                   // field of the bar, over the tab bar, as glass over the page (pagesFooted). Only the tab that shows draws it.
+                  // The Android host passes no messages of a frame, so its page never says that it takes the foot. Fade the
+                  // end of the page into the ground under the field, as the chat list does.
                   if nav.tab == e.name
-                    column class=BarLayer position=(writingOnShortPage or pagesFooted.includes(tabPageId) ? "absolute" : "relative") padding-top=(shortPage ? 4 : 24) padding-bottom=barFoot
+                    column class=BarLayer position=(writingOnShortPage or pagesFooted.includes(tabPageId) ? "absolute" : "relative") margin-top=(android and not writingOnShortPage and not pagesFooted.includes(tabPageId) ? -16 : 0) padding-top=(shortPage ? 4 : 24) padding-bottom=barFoot
+                      if android and not writingOnShortPage and not pagesFooted.includes(tabPageId)
+                        AndroidListGround()
                       if actLine != "" and tabPageId == pageId
                         BarNote(canUndo=(actUrl != ""), inField=false, undo=undoPageAct, act="Undo", still=still)
                           button press=tapPageAct appearance="none" display="flex" align-items="center" gap=6 min-width=0 text-align="start" testId="page-act-line"
@@ -3599,7 +3641,7 @@ component Coconut
                   // loads it. A native bar button with a press drops its link and sends the press through the element
                   // hatches, which the release binary does not have.
                   if not groupCoversBars and not (shortList and searching)
-                    header display="flex" align-items="center" gap=8 padding="8px 16px"
+                    header display="flex" align-items="center" gap=8 padding="8px 16px" background-color=(android ? ground() : none)
                       button href="/settings" aria-label="Settings" testId="chats-settings"
                         image "symbol:person-fill"
                       text chatName role="heading" font-weight=600 aria-level=2 flex=1 testId="chats-title"
@@ -3635,7 +3677,7 @@ component Coconut
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
                       column padding=(android ? "8px 0px" : "8px 0px 88px") testId="chats-list"
-                        InboxItems(issues=issues, now=now, offset=time.utcOffset, walk=startWalk, open=openIssue, test="issues", item="issue")
+                        InboxItems(issues=issues, now=now, offset=time.utcOffset, walk=startWalk, open=openIssue, test="issues", item="issue", lines=(android ? 1 : 3))
                         for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
                           SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
                             ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)
@@ -3835,7 +3877,7 @@ component AndroidHeader
         image "symbol:back" font="-exact-body" font-size="min(-exact-title3, 21px)" color=ink()
       text title role="heading" aria-level=2 flex=1 font-weight=600 line-clamp=1 testId=test
       if menu != ""
-        ControlMenu(menu=menu, d=48, label="Page actions", test="page-actions", keep=false, tint=veil())
+        ControlMenu(menu=menu, d=48, label="Page actions", test="page-actions", keep=false, tint=veil(), glass=true)
           image "symbol:ellipsis" font="-exact-body" font-size="min(-exact-title3, 21px)" color=ink()
 
 // Android paints these controls in the sheet and dispatches Press. An Apple navigation bar follows

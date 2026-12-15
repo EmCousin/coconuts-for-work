@@ -1179,6 +1179,32 @@ test "the top of a group chat stays one bar at the largest text size" on web
   prefer root-font-size "16"
   clock settle
 
+// On Android the name of a chat follows Back in one line, as the title of a top app bar, and the name of a group stands
+// in the same place, not in the middle capsule. A tap on it opens Members for the person who made the group.
+test "on Android the name of a chat follows Back" on android
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  tap "chat-00000000-0000-4000-8000-000000000002"
+  clock settle
+  clock data
+  clock settle
+  expect text "chat-title" == "Support"
+  expect layout "chat-title" left >= layout "chat-back" right
+  expect layout "chat-title" right <= layout "agent-actions" left
+  tap "chat-back"
+  clock settle
+  tap "chat-dm-g-acme-launch"
+  clock settle
+  clock data
+  clock settle
+  expect text "chat-title" == "Launch week"
+  expect tree missing "group-capsule"
+  expect tree missing "group-label"
+  expect layout "chat-title" left >= layout "chat-back" right
+
 // The design audit of 2026-12-13. A row of the task list of an issue is the control: 44 points high at least, and a
 // tap on it ticks the box. The detail of the AI spend stands on cards as wide as its choice of Day, Week and Month,
 // and Open the chat of the Cost sheet of a turn is the small control of the app (36 high), as Open on GitHub.
