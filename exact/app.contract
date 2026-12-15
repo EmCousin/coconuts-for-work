@@ -461,6 +461,13 @@ component Coconut
   mutation githubPolled as shape GitHubPoll refreshes github, issues then afterGithubPoll
   mutation githubLeft as shape Ack refreshes github, issues
   mutation githubDropped as shape Ack
+  // The sign-in goes to the Mac on each connection and at each change of it, so the Mac notifies a new item of the inbox
+  // while the app is closed (docs/issues.md, "Notices on the phone"). Signed out, the Mac forgets it.
+  mutation githubHanded as shape Ack queue
+  task githubHanding when mode == "live" and github.answered and sock.status == "open" and sock.key == connectKey key=`${connectKey} ${github.signedIn} ${github.login}`
+    change(handGithub)
+  action handGithub
+    send githubHanded = handGithub(mode == "live", github.signedIn)
   // The code of the last answer. While a new code is asked for, the old one does not show.
   derive githubUserCode = pending(githubCode) ? "" : (match githubCode { case some(c) => c.code, case none => "" })
   derive githubAddress = match githubCode { case some(c) => c.address, case none => "" }

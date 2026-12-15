@@ -75,7 +75,8 @@ const CACHE = 'app:/data/coconut.db';
 // The key keeps its first name: it is in the grants, and a new grant is a new binary.
 const INBOX_COUNT = 'coconut-needs-you';
 // The person's sign-in to GitHub (docs/issues.md): the token and the login name, in the Keychain only. The token goes to
-// no other place than GITHUB_SITE and GITHUB_API. GITHUB_APP is the public name of the app at GitHub, not a secret.
+// no other place than GITHUB_SITE, GITHUB_API and the paired Mac, which watches the inbox for the notices (handGithub).
+// GITHUB_APP is the public name of the app at GitHub, not a secret.
 const GITHUB = 'coconut-github';
 const GITHUB_SITE = 'https://github.com';
 const GITHUB_API = 'https://api.github.com';
@@ -3607,7 +3608,8 @@ const issueActs = new Map<string, { item: LvIssue | null; left: number }>();
 // A checkbox that the person ticked or cleared, by `<id> <index>`, until GitHub answers each of its acts (`n`).
 const issueTicks = new Map<string, { checked: boolean; n: number }>();
 // What this phone keeps of the sign-in to GitHub, in the Keychain (secret.keep): the token and the login name. The
-// token is in no file, no log, no state of a screen and no request to the Mac.
+// token is in no file, no log and no state of a screen. Its one request to the Mac is the hand-off for the notices
+// (handGithub, docs/issues.md "Notices on the phone").
 interface GithubKept { token: string; login: string }
 // The sign-in that a read of the Keychain found, or null once this run signed out (or GitHub refused the token). A read
 // that found none or failed leaves it undefined, so the next call reads the Keychain again, as `pairing`: Exact gives an
@@ -5271,6 +5273,22 @@ const sources: Sources = {
   dropGithubAsk: () => {
     [githubAsk, fixtureGithub.asked] = [null, false];
     return { ok: true };
+  },
+
+  // The sign-in of this phone for the notices of the Mac (docs/issues.md, "Notices on the phone"): signed in, the token
+  // and the login go to the Mac through the tunnel; signed out, the Mac forgets them. A Mac from before the notices
+  // does not know the route and changes nothing.
+  handGithub: async ([live, signedIn], store) => {
+    if (!live) return { ok: false };
+    const kept = signedIn ? githubKept(store) : null;
+    try {
+      if (kept) await write('PUT', '/v1/device/github', { token: kept.token, login: kept.login });
+      else if (!signedIn) await write('DELETE', '/v1/device/github', {});
+      return { ok: true };
+    } catch (error) {
+      if (!oldMac(error)) throw error;
+      return { ok: false };
+    }
   },
 
   // Sign out: the phone forgets the token. GitHub keeps the permission of the app until the person revokes it there.

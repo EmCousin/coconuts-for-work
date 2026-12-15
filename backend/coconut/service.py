@@ -78,6 +78,7 @@ from .view_as import ViewAs
 from .team_phone_files import TeamPhoneFiles
 from .team_phone_pages import TeamPhonePages
 from .team_phone_people import TeamPhonePeople
+from .team_phone_github import TeamPhoneGithub
 from .team_phone_push import TeamPhonePush
 from .team_phones import TeamPhones
 from .team_sync import TEAM_EVENT
@@ -158,8 +159,8 @@ def code_version(project: Path) -> str | None:
         return None
 
 
-class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhonePush, TeamPhoneFiles, TeamPhonePages,
-              TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team, Usage, Spend):
+class Service(ViewAs, MemberPrefs, SpaceSettings, TeamGroups, TeamPhoneGithub, TeamPhonePush, TeamPhoneFiles,
+              TeamPhonePages, TeamPhonePeople, TeamPhones, TeamTurns, Documents, Team, Usage, Spend):
     """The one service object. server.Handler serves it with Handler._service_routes."""
 
     # An update waits for a running turn of an agent (TeamTurns._team_poll_drain, host.drain_for_update).

@@ -47,7 +47,7 @@ export async function openNotification(data: string, kept: string | null | undef
     const alert = payload.aps?.alert;
     const navigate = payload.navigate;
     if (payload.coconut?.device_id !== device || typeof alert?.title !== 'string' || typeof alert.body !== 'string'
-        || typeof navigate !== 'string' || !navigate.startsWith('/chat/') || !navigate.endsWith('&device=' + encodeURIComponent(device))) return null;
+        || typeof navigate !== 'string' || !(navigate.startsWith('/chat/') || navigate.startsWith('/issue/')) || !navigate.endsWith('&device=' + encodeURIComponent(device))) return null;
     return { title: alert.title, body: alert.body, tag: packet.id, navigate };
   } catch {
     return null;

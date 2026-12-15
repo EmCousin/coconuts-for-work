@@ -11,7 +11,7 @@ The inbox of a person is the GitHub issues and pull requests that are assigned t
 | Closed | The item leaves the inbox |
 | Labels, who opened it | The same, as text |
 
-The Mac is not involved: it reads nothing of GitHub for the phone, writes nothing, and has no routes and no settings file for the inbox. Each read and each write is a request of the phone to GitHub as the person who signed in, so GitHub shows the person as the author of each comment and each change. Coconuts adds no words to them.
+The Mac shows nothing of the inbox and writes nothing to GitHub. It only watches the inbox for the notices on the phone (Notices on the phone, below). Each read and each write is a request of the phone to GitHub as the person who signed in, so GitHub shows the person as the author of each comment and each change. Coconuts adds no words to them.
 
 ## The sign-in
 
@@ -22,9 +22,9 @@ The phone signs in with the device flow of GitHub, which needs no secret in the 
 3. Meanwhile the phone asks `POST https://github.com/login/oauth/access_token` every few seconds, as GitHub says (`interval`, and 5 seconds more after each `slow_down`). When GitHub has the code, the answer has the token, and the screen closes.
 4. A code that ended (`expired_token`) and a sign-in that the person cancelled on GitHub (`access_denied`) say so in plain words, with a button for a new code.
 
-The token is only in the secret store of the phone (the Keychain, under the name `coconut-github`), with the login name of the person (`GET /user`). It is in no file, no log, no state of a screen and no request to the Mac. It goes only to `https://api.github.com`.
+The token is only in the secret store of the phone (the Keychain, under the name `coconut-github`), with the login name of the person (`GET /user`). It is in no log and no state of a screen. It goes to `https://api.github.com`, and once, sealed in the connection of the pairing, to the paired Mac, which keeps it for the notices (Notices on the phone, below).
 
-Sign out (Settings, GitHub) forgets the token. GitHub keeps the permission of the app until the person revokes it at github.com (Settings, Applications, Authorized OAuth Apps). When GitHub answers 401, the phone signs out by itself and says "Sign in to GitHub again." Unpairing the Mac does not sign out of GitHub.
+Sign out (Settings, GitHub) forgets the token, on the phone and on the Mac. GitHub keeps the permission of the app until the person revokes it at github.com (Settings, Applications, Authorized OAuth Apps). When GitHub answers 401, the phone signs out by itself and says "Sign in to GitHub again." Unpairing the Mac does not sign out of GitHub.
 
 A launch that cannot read the token does not sign out. Exact gives a Keychain item that it could not read at a launch as none (docs/exact.md, "Pairing at a launch"), and before this the phone then showed Sign in with the token still kept. So `githubKept` keeps only a token that it found, and a read that found none or failed reads the Keychain again at the next call. The cache (`app:/data/coconut.db`, table `mark`) keeps a mark, with no token, that the phone is signed in. While the read fails, or the Keychain shows none and the mark is there, `loadGithub` answers that it cannot tell (`answered` false), 6 times at most (a read that keeps failing counts too): Settings shows no state, the GitHub screen says "Checking sign-in…" and asks GitHub for no code, and the inbox shows no row. The app reads again after 1 second, twice after 3 seconds, then every 15 seconds, and each time it comes to the front. A sign-out of this run, or a 401, ends the sign-in at once and clears the mark.
 
@@ -68,6 +68,17 @@ A company has one top priority: the open issue with the label `top priority`. Th
 - A closed issue is no top priority. Close issue on its page takes it from the top at once.
 
 When the phone has no connection to its Mac, the same place says that first, and the top priority comes back with the connection.
+
+## Notices on the phone
+
+The phone cannot ask GitHub while it sleeps, so the paired Mac watches the inbox for it and sends the notices through the push path that the chats use (docs/exact.md).
+
+- When the phone is signed in to GitHub and the connection to the Mac is open, it hands the token and the login to the Mac: `PUT /v1/device/github` over the sealed connection of the pairing. At a sign-out it sends `DELETE /v1/device/github`. A Mac older than this answers that it does not know the route, and the phone goes on without the notices.
+- The Mac keeps the token in `<data>/github/<device>.json` (mode 0600, folder 0700), one file for each phone, and nowhere else. Unpairing the phone removes the file at the next read. When GitHub answers 401, the Mac forgets the token until the phone hands it again.
+- Each minute the Mac asks the two searches of the list (What the phone reads) as the person. The first answer only learns what is there. An item that a later answer has and the last one did not notifies once: "Assigned to you" or "Review requested", with `<owner>/<repo>#<number>` and the title. A tap opens the page of the item.
+- The Mac sends the notice whenever the item is new; it holds one back only for work hours that `push_schedule.py` gives the phone, and today it gives none (docs/exact.md). A notice that did not reach the relay is tried again, 5 times at most. A rate limit of GitHub pauses the reads of that phone until GitHub allows them again.
+- The phone has no settings of its own for these notices; the system settings of the phone turn them off.
+- An Android app older than this drops these notices, because it opened only a notice for a chat.
 
 ## What the phone writes
 

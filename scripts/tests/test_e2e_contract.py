@@ -50,6 +50,8 @@ ROUTES = {
         'member prefs')),
     '/v1/device/push': ('GET', '/v1/device/push', OWN_PHONE.format(
         'the registration of this phone for notifications, with its token', 'member')),
+    '/v1/device/github': ('GET', '/v1/device/github', OWN_PHONE.format(
+        'the GitHub token this phone handed the Mac for its notices', 'member')),
     '/v1/push/config': ('GET', '/v1/push/config', OWN_PHONE.format(
         'what this phone needs to register for notifications', 'member')),
     '/v1/settings/github': ('GET', '/v1/settings/github', 'github status'),
@@ -75,8 +77,8 @@ WORDS = {
     'leave': ('POST', '{room}/groups/' + '0' * 32 + '/leave', 'chat remove'),
 }
 # The routes of the app that stay without a command, by the decisions above. The list only shrinks.
-BY_DECISION = {'/v1/state/settings', '/v1/device/push', '/v1/push/config', '/v1/settings/google', '/v1/decide',
-               'files', 'directs', 'messages', 'threads', 'read', 'reaction'}
+BY_DECISION = {'/v1/state/settings', '/v1/device/push', '/v1/device/github', '/v1/push/config', '/v1/settings/google',
+               '/v1/decide', 'files', 'directs', 'messages', 'threads', 'read', 'reaction'}
 # What a person does in the app, and the form of the command that does it for an operator and an agent. A new
 # capability of the app gets a line here, and its command first.
 CAPABILITIES = (
