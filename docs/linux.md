@@ -4,7 +4,13 @@ Omarchy can run the Python service and the browser preview. The native Exact cli
 
 ## Open the preview in a browser
 
-Use Bun 1.4.2 or later. Set `EXACT` to the Exact checkout named in [Coconuts on Exact](exact.md). In the SDK checkout, run `bun install --frozen-lockfile` and `cargo fetch --locked` before the first build. Then, from the Coconuts checkout:
+Use Bun 1.4.2 or later and Rust via rustup. Set `EXACT` to the Exact checkout named in [Coconuts on Exact](exact.md). In the SDK checkout, run `bun install --frozen-lockfile` and `cargo fetch --locked` before the first build. The pinned SDK also needs this toolchain for the web target:
+
+```sh
+rustup toolchain install nightly-2026-08-21 --profile minimal --component rust-src --component llvm-tools
+```
+
+Then, from the Coconuts checkout:
 
 ```sh
 (cd exact && COCONUT_FIXTURE=1 bun exact.mjs web)
