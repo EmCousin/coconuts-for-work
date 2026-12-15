@@ -1653,6 +1653,24 @@ test "a chat draws an agent's HTML document in its row, and a tap opens it full 
   expect text "file-title" == ""
   expect tree has "file-frame"
 
+// An agent's short reply with HTML marks in its words, not a whole document, shows them as Markdown in a bubble:
+// bold, italics, a list and a link, and no tag as text.
+test "a chat shows the HTML marks of an agent's short reply as Markdown"
+  stored fixture true
+  clock data
+  clock settle
+  tap "tab-chats"
+  clock settle
+  scroll "chat-00000000-0000-4000-8000-000000000005"
+  clock settle
+  tap "chat-dm-t-acme-juno"
+  clock settle
+  clock data
+  expect tree has "entry-dm-t-acme-juno-f"
+  expect tree missing "html-frame-dm-t-acme-juno-f"
+  expect state chat.messages.4.id == "dm-t-acme-juno-f"
+  expect state chat.messages.4.body == "Payouts are **up 12%** this week.\n\n- Held: *three*\n- See [the report](https://example.com/payouts)"
+
 // Streaming: the words that an agent still writes show in the chat, and Settings turns them off for this app.
 test "a reply shows while the agent writes it, and Streaming off in Settings hides it"
   stored fixture true

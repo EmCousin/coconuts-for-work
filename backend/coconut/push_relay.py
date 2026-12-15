@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import html
 import http.client
 import json
 from pathlib import Path
@@ -176,9 +177,34 @@ def html_title(text):
     return title or 'HTML'
 
 
+# An agent's message with HTML marks in its words, not a whole document (`htmlMarksIn` of exact/app.ts): the chat
+# draws its marks as Markdown, so a notification keeps the words and lines and drops the tags.
+HTML_MARK = re.compile(r'</?(p|br|b|strong|i|em|u|s|del|strike|code|pre|a|h[1-6]|ul|ol|li|blockquote|hr|div|span|font|'
+                       r'small|sup|sub|mark|table|thead|tbody|tr|td|th|img)\b[^<>]*>', re.IGNORECASE)
+
+
+def html_marks_text(text):
+    """The text of a message with HTML marks, as plain lines: a block ends a line, a list item is a bullet."""
+    t = re.sub(r'<!--[\s\S]*?-->', '', text)
+    t = re.sub(r'<(script|style|head|title)\b[^>]*>[\s\S]*?</\1\s*>', '', t, flags=re.IGNORECASE)
+    t = re.sub(r'<br\s*/?>', '\n', t, flags=re.IGNORECASE)
+    t = re.sub(r'<li\b[^>]*>', '\n- ', t, flags=re.IGNORECASE)
+    t = re.sub(r'</?(p|div|ul|ol|h[1-6]|blockquote|pre|table|tr|hr|section|article|header|footer|main)\b[^>]*>',
+               '\n\n', t, flags=re.IGNORECASE)
+    t = re.sub(r'</t[dh]\s*>', ' ', t, flags=re.IGNORECASE)
+    t = html.unescape(re.sub(r'</?[a-z][a-z0-9-]*\b[^<>]*>', '', t, flags=re.IGNORECASE))
+    t = re.sub(r'[ \t]+\n', '\n', t)
+    t = re.sub(r'\n[ \t]*\n(?=- )', '\n', t)
+    return re.sub(r'\n{3,}', '\n\n', t).strip()
+
+
 def agent_text(text):
-    """What a notification says of an agent's message: the title of an HTML document, else the text."""
-    return html_title(text) or text
+    """What a notification says of an agent's message: the title of an HTML document, else the text, with any HTML
+    marks taken out of it."""
+    title = html_title(text)
+    if title:
+        return title
+    return html_marks_text(text) if HTML_MARK.search(str(text or '')) else text
 
 
 def message_text(service, message):

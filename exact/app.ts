@@ -441,6 +441,9 @@ const build = (): State => {
       })),
       // A report that the agent wrote as one HTML document: the chat draws it in its row (FIXTURE_HTML).
       message(`${FIXTURE_SPACE_AGENT}-h`, 'html', false, -24 * MINUTE + 30 * SECOND, 'HTML · Tap to open', { author: 'Juno', title: htmlTitle(FIXTURE_HTML) }),
+      // A short reply that the agent wrote with HTML marks, not as a whole document: a bubble draws its marks as
+      // Markdown (htmlMarksIn), and no tag shows.
+      message(`${FIXTURE_SPACE_AGENT}-f`, 'text', false, -24 * MINUTE + 40 * SECOND, htmlMarksIn(FIXTURE_HTML_MARKS) ?? FIXTURE_HTML_MARKS, { author: 'Juno' }),
       // A table of the held payouts.
       ...[
         '| Account | Held | Decision |\n| --- | --- | --- |\n| paperhouse | $3.1k | Hold stands |\n| studio-a | $420 | Release |\n| norah.k | $1.2k | Hold stands |\n| bytecraft | $88 | Release |\n| lena-art | $2.7k | Review |\n| mikaoyama | $640 | Release |\n| northwind | $5.0k | Hold stands |',
@@ -896,6 +899,8 @@ const FIXTURE_HTML = `<!doctype html>
 </table>
 </body>
 </html>`;
+// A short reply of the fixture with HTML marks in its words (htmlMarksIn).
+const FIXTURE_HTML_MARKS = '<p>Payouts are <b>up 12%</b> this week.</p><ul><li>Held: <i>three</i></li><li>See <a href="https://example.com/payouts">the report</a></li></ul>';
 // The fixture's group chat: `dm-g-<room>-<group>`, as a group chat of the Mac.
 const FIXTURE_GROUP = 'dm-g-acme-launch';
 // A chat with a space agent: `dm-<team bot ID>` (`t-<room>-<entry>`), and a further one `dm-<team bot ID>-<thread>`.
@@ -1155,6 +1160,67 @@ const htmlIn = (text: string): string | null => {
   if (!whole || !html.endsWith('>')) return null;
   return html;
 };
+// An agent's message with HTML marks in its words, not a whole document: `<b>`, `<p>`, `<br>`, `<ul><li>`, `<a href>`
+// and the like. A bubble escapes raw HTML, so such a message showed its tags. Its marks become the Markdown that a
+// bubble draws (bold, italics, code, links, headings, lists, quotes, rules), and any other tag goes with its words kept.
+// Text in Markdown code (a fence or backticks) is left as written, and so is a message with no tag that we know.
+const HTML_MARK = /<\/?(p|br|b|strong|i|em|u|s|del|strike|code|pre|a|h[1-6]|ul|ol|li|blockquote|hr|div|span|font|small|sup|sub|mark|table|thead|tbody|tr|td|th|img)\b[^<>]*>/i;
+const HTML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bull: '•', middot: '·', times: '×', rarr: '→', larr: '←', uarr: '↑', darr: '↓' };
+const unentity = (t: string): string => t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+[0-9]*);/gi, (all, name: string) => {
+  if (name[0] === '#') {
+    const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+    return name === '#39' ? "'" : Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : all;
+  }
+  return HTML_ENTITIES[name.toLowerCase()] ?? all;
+});
+const attrOf = (tag: string, name: string): string => {
+  const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+  return m ? unentity(m[2] ?? m[3] ?? m[4] ?? '') : '';
+};
+// One run of HTML (no Markdown code in it) as Markdown.
+const markdownOfHtml = (html: string): string => {
+  let t = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|head|title)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  // A table: one Markdown table, its first row the head.
+  t = t.replace(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi, (_, inner: string) => {
+    const rows = [...inner.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)].map(r => [...r[1].matchAll(/<t([dh])\b[^>]*>([\s\S]*?)<\/t\1\s*>/gi)].map(c => markdownOfHtml(c[2]).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
+    const wide = Math.max(0, ...rows.map(r => r.length));
+    if (wide === 0) return '';
+    const line = (r: string[]) => `| ${[...r, ...Array(wide - r.length).fill('')].join(' | ')} |`;
+    return `\n\n${[line(rows[0]), `|${' --- |'.repeat(wide)}`, ...rows.slice(1).map(line)].join('\n')}\n\n`;
+  });
+  t = t.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi, (_, inner: string) => `\n\n\`\`\`\n${unentity(inner.replace(/<\/?code\b[^>]*>/gi, '').replace(/<[^>]+>/g, '')).replace(/^\n+|\n+$/g, '')}\n\`\`\`\n\n`);
+  t = t.replace(/<code\b[^>]*>([\s\S]*?)<\/code\s*>/gi, (_, inner: string) => `\`${unentity(inner.replace(/<[^>]+>/g, ''))}\``);
+  t = t.replace(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi, (all, attrs: string, inner: string) => {
+    const href = attrOf(` ${attrs}`, 'href');
+    const words = inner.replace(/<[^>]+>/g, '').trim();
+    return /^(https?:|mailto:)/i.test(href) ? `[${words || href}](${href.replace(/\)/g, '%29')})` : words;
+  });
+  t = t.replace(/<img\b([^>]*)>/gi, (_, attrs: string) => {
+    const src = attrOf(` ${attrs}`, 'src');
+    return /^https:/i.test(src) ? `![${attrOf(` ${attrs}`, 'alt')}](${src})` : attrOf(` ${attrs}`, 'alt');
+  });
+  t = t.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, (_, n: string, inner: string) => `\n\n${'#'.repeat(Number(n))} ${inner.replace(/\s*\n\s*/g, ' ').trim()}\n\n`);
+  t = t.replace(/<\/?(b|strong)\b[^>]*>/gi, '**').replace(/<\/?(i|em)\b[^>]*>/gi, '*').replace(/<\/?(s|del|strike)\b[^>]*>/gi, '~~');
+  t = t.replace(/<br\s*\/?>/gi, '\n').replace(/<hr\b[^>]*>/gi, '\n\n---\n\n');
+  t = t.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote\s*>/gi, (_, inner: string) => `\n\n${markdownOfHtml(inner).trim().split('\n').map(l => `> ${l}`).join('\n')}\n\n`);
+  // Lists, the innermost first, so a list in a list indents under its item.
+  for (let pass = 0; pass < 6 && /<(ul|ol)\b/i.test(t); pass++) {
+    t = t.replace(/<(ul|ol)\b[^>]*>((?:(?!<(?:ul|ol)\b)[\s\S])*?)<\/\1\s*>/gi, (_, kind: string, inner: string) => {
+      const items = [...inner.matchAll(/<li\b[^>]*>([\s\S]*?)(?=<li\b|$)/gi)].map(i => i[1].replace(/<\/li\s*>/gi, '').trim().replace(/\n{2,}/g, '\n')).filter(i => i !== '');
+      return `\n\n${items.map((item, n) => `${kind.toLowerCase() === 'ol' ? `${n + 1}.` : '-'} ${item.split('\n').map((l, k) => (k === 0 ? l : `  ${l}`)).join('\n')}`).join('\n')}\n\n`;
+    });
+  }
+  t = t.replace(/<\/?(p|div|section|article|header|footer|main)\b[^>]*>/gi, '\n\n');
+  t = unentity(t.replace(/<\/?[a-z][a-z0-9-]*\b[^<>]*>/gi, ''));
+  return t;
+};
+const htmlMarksIn = (text: string): string | null => {
+  // The parts of the message outside Markdown code: a fence, then a run of backticks.
+  const parts = text.split(/(^ {0,3}(?:```|~~~)[^\n]*\n[\s\S]*?^ {0,3}(?:```|~~~)[ \t]*$|`[^`\n]+`)/m);
+  if (!parts.some((part, n) => n % 2 === 0 && HTML_MARK.test(part))) return null;
+  const md = parts.map((part, n) => (n % 2 === 0 ? markdownOfHtml(part) : part)).join('');
+  return md.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+};
 // The title of an HTML document: its `<title>`, else HTML.
 const htmlTitle = (html: string): string => {
   const t = /<title[^>]*>([^<]{1,120})<\/title>/i.exec(html)?.[1].replace(/\s+/g, ' ').trim() ?? '';
@@ -1219,8 +1285,10 @@ const directRow = (d: LiveDirect, m: LvDirectMessage, at: number): Msg => {
     directFiles.set(id, { path: '', name: title, html });
     return message(id, 'html', false, at, 'HTML · Tap to open', { author: d.group ? m.writer_name ?? '' : d.name, entry: m.id, title, ...quote });
   }
+  // An agent's message with HTML marks in its words shows them as Markdown (htmlMarksIn).
+  const marked = mine || m.card ? null : htmlMarksIn(m.text);
   // A message of a group chat names its writer.
-  return message(id, 'text', mine, at, m.text, { author: mine ? '' : d.group ? m.writer_name ?? '' : d.name, entry: m.id, ...quote });
+  return message(id, 'text', mine, at, marked ?? m.text, { author: mine ? '' : d.group ? m.writer_name ?? '' : d.name, entry: m.id, ...quote });
 };
 // The photos of a chat with a space agent: the files that the phone can make a tile of (FileRules.isImageName).
 const PHOTO_TYPE = /^image\/(png|jpe?g|gif|webp|hei[cf])$/i;
