@@ -118,9 +118,19 @@ class Prefs(unittest.TestCase):
         self.assertEqual(self.prefs(member=BEN)['members'][0]['layout']['by'], 'default')
 
     def test_each_member_of_the_space_reads_it_and_a_read_writes_nothing(self):
-        self.own(BEN, {'layout': 'other'})
+        self.own(BEN, {'layout': 'other', 'pins': ['plan', 'gone', 'support', 'plan'], 'colors': {'chat-1': 'blue'}})
+        # The pages that the company shows. A key of a page that is gone pins nothing, as in a view of the member.
+        self.service._phone_library = lambda space, member: {'documents': [{'key': 'plan'}, {'key': 'support'}]}
+        self.service.phone_request('PUT', '/v1/settings/notifications', {'agents': 'urgent'}, (ROOM, BEN))
         got = self.service.phone_request('GET', BASE + '/prefs', {'member': 'Cat'}, (ROOM, ANN))
-        self.assertEqual([sorted(member) for member in got['members']], [['layout', 'member', 'name', 'text']] * 3)
+        # What a member sees, with the pins, which a view of the member shows too. The notifications are a person's
+        # own quiet hours, and only the operator reads them (the owner's call, 2026-12-14).
+        self.assertEqual([sorted(member) for member in got['members']], [['layout', 'member', 'name', 'pins', 'text']] * 3)
+        self.assertEqual([member['pins'] for member in got['members']], [[], ['plan', 'support'], []])
+        for word in ('notifications', 'paused_until', 'urgent', 'colors', 'chat-1'):
+            self.assertNotIn(word, json.dumps(got))
+        operator = self.prefs(member=BEN)['members'][0]
+        self.assertEqual((operator['notifications']['agents'], operator['pins']), ('urgent', ['plan', 'gone', 'support', 'plan']))
         self.assertEqual([member['layout'] for member in got['members']],
                          [member['layout'] for member in self.prefs()['members']])
         self.assertEqual(got['layouts'], self.prefs()['layouts'])
@@ -135,6 +145,19 @@ class Prefs(unittest.TestCase):
             with self.assertRaises(ServiceError) as refused:
                 self.service.phone_request(method, BASE + '/prefs', {}, (ROOM, ANN))
             self.assertGreaterEqual(refused.exception.status, 400, method)
+
+    def test_a_phone_reads_that_the_company_placed_a_member(self):
+        """The operator may place a member (the owner's call, 2026-12-14), and each reader learns who set the layout:
+        `by` is `company` for the operator, for the phone of each member and in a view. A phone names no version on
+        these routes, so an app from before the value gets it too, and the new app words it."""
+        self.service.team_request('PUT', BASE + '/prefs', {'member': BEN, 'layout': 'other'})
+        for query in ({}, {'knows': 'company'}, {'version': '1'}):
+            got = self.service.phone_request('GET', BASE + '/prefs', query, (ROOM, ANN))
+            self.assertEqual({row['name']: row['layout']['by'] for row in got['members']},
+                             {'Ann': 'default', 'Ben': 'company', 'Cat': 'default'}, query)
+        self.service.phone_request('POST', BASE + '/view-as', {'member': BEN}, (ROOM, ANN))
+        view = self.service.phone_request('GET', f'{BASE}/view-as/{BEN}', {}, (ROOM, ANN))
+        self.assertEqual(view['layout']['by'], 'company')
 
 
 if __name__ == '__main__':

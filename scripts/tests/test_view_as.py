@@ -87,6 +87,64 @@ class ViewAs(unittest.TestCase):
         self.assertEqual([(chat['name'], chat['line']) for chat in closed], [('Secret plan', 'The private words.')])
         self.assertTrue(got['private_chats'])
 
+    def test_no_setting_and_no_variable_turns_the_switch_on(self):
+        """The owner's call of 2026-12-14: a view keeps the private chats of a member closed. The switch is a constant
+        of the code. A settings file, a route, a variable of the environment and a field of a request leave it off,
+        and the service sends no title and no word of a private chat to another member."""
+        import ast
+        import inspect
+        source = inspect.getsource(view_as)
+        writes = [node for node in ast.walk(ast.parse(source))
+                  if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.NamedExpr, ast.Global, ast.Delete))
+                  and 'INCLUDE_PRIVATE_CHATS' in ast.dump(node)]
+        self.assertEqual([ast.unparse(node) for node in writes], ['INCLUDE_PRIVATE_CHATS = False'],
+                         'The switch is written once, as the literal False.')
+        for read in ('os.environ', 'getenv', 'json.load', 'read_bytes'):
+            self.assertNotIn(read, source, 'The module reads no variable and no file that could set the switch.')
+        backend = Path(view_as.__file__).parent
+        named = sorted(path.name for path in backend.rglob('*.py') if 'INCLUDE_PRIVATE_CHATS' in path.read_text())
+        self.assertEqual(named, ['view_as.py'], 'No other part of the service reads or sets the switch.')
+        tool = Path(__file__).resolve().parents[2] / 'mac' / 'Sources'
+        self.assertEqual([str(path) for path in tool.rglob('*.swift')
+                          if 'INCLUDE_PRIVATE' in path.read_text() or 'private_chats' in path.read_text()], [],
+                         'The command has no word for the switch.')
+        # Ben also has a direct chat with the agent, with a title and words of its own.
+        with self.service.lock:
+            direct = self.service._phone_space(self.service.team_store.room(ROOM), BEN).get('bot_directs', [])
+        secrets = ['Secret plan', 'The private words.'] + [chat['bot_name'] for chat in direct]
+
+        def closed():
+            self.phone('POST', BASE + '/view-as', {'member': BEN})
+            got = self.phone('GET', f'{BASE}/view-as/{BEN}', {'private_chats': 'true', 'include_private_chats': '1'})
+            self.assertIs(got['private_chats'], False)
+            rows = [chat for chat in got['chats'] if chat['private']]
+            self.assertGreaterEqual(len(rows), 1)
+            self.assertEqual({tuple(sorted(chat)) for chat in rows}, {('at', 'kind', 'private')})
+            for secret in secrets:
+                self.assertNotIn(secret, json.dumps(got))
+        closed()
+        # A settings file that a person edited by hand, with the switch under each name that it could have.
+        settings = Path(self.root) / 'spaces' / ROOM / 'settings.json'
+        self.service.team_request('PUT', BASE + '/settings', {'features': {'group_chats': True}})
+        self.assertTrue(settings.is_file())
+        kept = json.loads(settings.read_text())
+        on = {'INCLUDE_PRIVATE_CHATS': True, 'include_private_chats': True, 'private_chats': True}
+        settings.write_text(json.dumps({**kept, **on, 'features': {**kept.get('features', {}), **on}}))
+        closed()
+        # The route of the settings (`coconuts company settings set`) refuses a switch that the company does not have.
+        for body in ({'features': {'private_chats': True}}, {'features': {'include_private_chats': True}},
+                     {'private_chats': True}, {'INCLUDE_PRIVATE_CHATS': True}):
+            with self.assertRaises(ServiceError) as refused:
+                self.service.team_request('PUT', BASE + '/settings', body)
+            self.assertEqual(refused.exception.status, 400, body)
+        # A phone cannot ask for it either: the start and the view take no such field.
+        self.phone('POST', BASE + '/view-as', {'member': BEN, 'private_chats': True, 'include_private_chats': True})
+        os.environ['INCLUDE_PRIVATE_CHATS'] = os.environ['COCONUT_INCLUDE_PRIVATE_CHATS'] = '1'
+        self.addCleanup(os.environ.pop, 'INCLUDE_PRIVATE_CHATS', None)
+        self.addCleanup(os.environ.pop, 'COCONUT_INCLUDE_PRIVATE_CHATS', None)
+        closed()
+        self.assertIs(view_as.INCLUDE_PRIVATE_CHATS, False)
+
     def test_a_view_only_reads(self):
         self.phone('POST', BASE + '/view-as', {'member': BEN})
         own = Path(self.root) / 'members' / BEN / 'layout.json'

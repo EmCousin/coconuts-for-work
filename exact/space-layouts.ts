@@ -104,7 +104,8 @@ export const wordsOf = (layout: SpaceLayout): string => (layout.oneBar ? 'One ba
 
 // MARK: What another member sees (backend/coconut/member_prefs.py and view_as.py)
 
-// A member of the space, for the row of People in Settings: `layout` is the quiet line of the row.
+// A member of the space, for the row of People in Settings: `layout` is the quiet line of the row, the layout of the
+// member and how many pages the member pinned ("Support desk · chosen · 2 pins").
 export interface SpacePerson { id: string; name: string; layout: string }
 // A chat of the viewed member: a private one has no name, and `at` is the time of its last change (ms of the epoch).
 export interface ViewChat { name: string; private: boolean; at: number }
@@ -117,11 +118,18 @@ export interface MemberView { id: string; name: string; error: string; oneBar: b
 const wordOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 // The layout of a member in a few words, for the row of People: "Support desk · chosen", "Default · the company’s
 // default", "Support desk · set by the company" (the operator of the Mac placed the member on it), or the name alone
-// for the one bar of before the layouts.
+// for the one bar of before the layouts. A `by` that this app does not know (a Mac that is newer than the app) is the
+// name alone too: the app says nothing that it does not know.
 const layoutWords = (layout: unknown): string => {
   const l = filed(layout) ? layout : {};
   const name = nameOf(l.name) || wordOf(l.id) || 'Default';
   return l.by === 'choice' ? `${name} · chosen` : l.by === 'default' ? `${name} · the company’s default` : l.by === 'company' ? `${name} · set by the company` : name;
+};
+// How many pages a member pinned, after the layout in the row of People: " · 1 pin", " · 3 pins", or nothing for no
+// pin and for a Mac that gives a phone no pins (before 2026-12-14). The view of the member names the pages.
+const pinWords = (pins: unknown): string => {
+  const count = Array.isArray(pins) ? new Set(pins.filter((p) => typeof p === 'string' && p !== '')).size : 0;
+  return count === 0 ? '' : count === 1 ? ' · 1 pin' : ` · ${count} pins`;
 };
 
 // The other members of the answer of GET /v1/team/rooms/<space>/prefs, in its order: each with an ID and a name, and
@@ -131,7 +139,7 @@ export const peopleOf = (answer: unknown, me: string, myName: string): SpacePers
   return members.flatMap((m) => {
     const id = wordOf(m.member), name = nameOf(m.name);
     if (id === '' || name === '' || (me !== '' ? id === me : name === myName)) return [];
-    return [{ id, name, layout: layoutWords(m.layout) }];
+    return [{ id, name, layout: `${layoutWords(m.layout)}${pinWords(m.pins)}` }];
   });
 };
 
@@ -154,8 +162,10 @@ export const viewOf = (answer: unknown, id: string, timeOf: (at: unknown) => num
   });
   const text = filed(a.text) ? wordOf(a.text.value) : '';
   const layoutName = nameOf(layout.name) || wordOf(layout.id) || 'Default';
-  const by = layout.by === 'choice' ? `chosen by ${name}` : layout.by === 'default' ? 'the company’s default' : layout.by === 'company' ? 'set by the company' : 'from before the layouts';
+  // Where the layout comes from. Only the one bar of before the layouts is "from before the layouts"; a `by` that this
+  // app does not know says nothing, so no person reads a wrong sentence about a member.
+  const by = layout.by === 'choice' ? `chosen by ${name}` : layout.by === 'default' ? 'the company’s default' : layout.by === 'company' ? 'set by the company' : layout.by === 'one_bar' ? 'from before the layouts' : '';
   const pinned = pages.filter((p) => p.pinned).map((p) => p.title);
-  const lines = [`Layout: ${layoutName}, ${by}`, ...(text !== '' && text !== 'normal' ? [`Text size: ${text}`] : []), ...(pinned.length > 0 ? [`Pinned: ${pinned.join(', ')}`] : [])];
+  const lines = [`Layout: ${layoutName}${by === '' ? '' : `, ${by}`}`, ...(text !== '' && text !== 'normal' ? [`Text size: ${text}`] : []), ...(pinned.length > 0 ? [`Pinned: ${pinned.join(', ')}`] : [])];
   return { id, name, error: '', oneBar, tabs: bar.map(lineOf), pageIds: bar.map((t) => (t.kind === 'chat' ? '' : pages.find((p) => p.key === t.key)?.id ?? t.key)), lines, pages, chats: chats.sort((x, y) => y.at - x.at) };
 };

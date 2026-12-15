@@ -103,6 +103,9 @@ class Command(ScratchCase):
         seen = self.ann.get('/v1/arrangement')
         self.assertEqual((seen['space']['layout'], seen['space']['by']), ('quiet', 'company'))
         self.assertEqual(self.ben.get('/v1/arrangement')['space']['layout'], 'desk', 'One member is placed, no other.')
+        # The phone of another member reads who set it, in People of Settings: the company, not Ann.
+        people = {person['name']: person['layout'] for person in self.ben.get(f'{self.base}/prefs')['members']}
+        self.assertEqual((people['Ann']['id'], people['Ann']['by']), ('quiet', 'company'))
         self.assertIn('No chat', self.scratch.tool('member', 'layout', 'Ann').stdout)
         # The member chooses again on the phone, as the app does: the file as it is, with another layout.
         self.ann.send('PUT', '/v1/arrangement', {'arrangement': dict(seen['arrangement'], layout='desk')})
@@ -161,6 +164,11 @@ class Command(ScratchCase):
         views = self.scratch.tool_json('member', 'views')['views']
         self.assertIn(('Ben', 'Ann'), [(view['viewer_name'], view['member_name']) for view in views])
         self.assertIn('Ben', self.scratch.tool('member', 'views').stdout)
+        # No word of the command opens the private chats of a member in a view: the company has no such switch.
+        for word in ('private_chats', 'include_private_chats'):
+            refused = self.scratch.tool('company', 'settings', 'set', word, 'on', check=False)
+            self.assertNotEqual(refused.returncode, 0, word)
+        self.assertIs(self.ben.get(f'{self.base}/view-as/{self.ann.member}')['private_chats'], False)
 
     def test_the_switches_of_the_command_reach_the_phone(self):
         """Core flow, the feature switches through the command: `coconuts company settings set feature.<name> off`

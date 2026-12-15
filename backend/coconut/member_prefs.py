@@ -33,7 +33,15 @@ of the space (the owner, 2026-12-13: each member can know what the others see):
   layout afterwards. The answer is that of the GET for that member.
 
 A phone reads only the members of its own space (the route of another space answers it 403), and of each member
-only `member`, `name`, `layout` and `text`: what the member sees, not the notifications, the pins or the colors.
+only `member`, `name`, `layout`, `text` and `pins`: what the member sees. A view of the member shows the pins too
+(view_as.py), so the list hides nothing by leaving them out; for a phone `pins` are the keys that pin a page, as
+the view has them, and for the operator each key of the file. The notifications are the member's own quiet hours and
+decide nothing that another member needs, so only the operator reads them (the owner's call, 2026-12-14); the colors
+of chats stay with the operator too.
+
+An app from before `by: "company"` (2026-12-14) words a member whom the operator placed as "from before the layouts"
+until it takes its update. A phone sends no version and names nothing that it knows on this route, so the service
+cannot tell such an app from a new one, and the answer keeps `company` for each of them.
 """
 from __future__ import annotations
 
@@ -41,6 +49,9 @@ from .service_base import ServiceError
 from .space_settings import NO_SPACE, member_layout
 
 OTHER_SPACE = 'This phone is not in this company.'
+
+# What the phone of a member reads of each member of its company.
+PHONE_READS = ('member', 'name', 'layout', 'text', 'pins')
 
 TEXT = ('smaller', 'normal', 'bigger', 'biggest')
 COLORS = ('yellow', 'green', 'teal', 'blue')
@@ -137,6 +148,11 @@ class MemberPrefs:
         if parts[3] != place[0]:
             raise ServiceError(403, OTHER_SPACE)
         answer = self._team_route('GET', f'/v1/team/rooms/{place[0]}/prefs', {})
-        # A member reads what the others see, and not how they are notified or what they pinned.
-        return dict(answer, members=[{key: row[key] for key in ('member', 'name', 'layout', 'text')}
+        # A member reads what the others see: not how they are notified, which only the operator reads. The pins are
+        # those that pin a page, as a view of the member has them: each member of a company sees the same pages, and a
+        # key of a page that is gone or hidden pins nothing (team_phone_pages.py).
+        from .team_phone_pages import pins_of
+        shown = {page['key'] for page in self._phone_library(place[0], place[1])['documents']}
+        return dict(answer, members=[dict({key: row[key] for key in PHONE_READS},
+                                          pins=[key for key in pins_of(row) if key in shown])
                                      for row in answer['members']])

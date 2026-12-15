@@ -129,9 +129,12 @@ class Company(ScratchCase):
 
     def test_what_each_person_chose_is_known_and_kept(self):
         """Decision 4: the service keeps the layout that each member chose, and the operator and each member of the
-        company can read it, with whether the member chose it or follows the default."""
+        company can read it, with whether the member chose it or follows the default. A member reads the pins of
+        another member too. How a member is notified is that person's own, and only the operator reads it."""
         self.scratch.mac('PUT', f'{self.base}/settings', {'layouts': [DESK, QUIET], 'default': 'desk'})
-        self.ann.send('PUT', '/v1/arrangement', {'arrangement': {'layout': 'quiet', 'text': 'bigger'}})
+        self.ann.send('PUT', '/v1/arrangement', {'arrangement': {'layout': 'quiet', 'text': 'bigger', 'pins': ['grow']}})
+        self.ann.send('PUT', '/v1/settings/notifications', {'agents': 'urgent'})
+        self.addCleanup(self.ann.send, 'PUT', '/v1/settings/notifications', {'agents': 'all'})
         for reader in (lambda: self.scratch.mac('GET', f'{self.base}/prefs'), lambda: self.ben.get(f'{self.base}/prefs')):
             prefs = reader()
             self.assertEqual(prefs['default'], 'desk')
@@ -139,11 +142,19 @@ class Company(ScratchCase):
             self.assertEqual((people['Ann']['layout']['id'], people['Ann']['layout']['by']), ('quiet', 'choice'))
             self.assertEqual((people['Ben']['layout']['id'], people['Ben']['layout']['by']), ('desk', 'default'))
             self.assertEqual(people['Ann']['text']['value'], 'bigger')
+            self.assertEqual((people['Ann']['pins'], people['Ben']['pins']), (['grow'], []),
+                             'What a member pinned is known to the operator and to each member.')
+        operator = self.scratch.mac('GET', f'{self.base}/prefs?member={self.ann.member}')['members'][0]
+        self.assertEqual(operator['notifications']['agents'], 'urgent', 'The operator reads how a member is notified.')
+        for person in self.ben.get(f'{self.base}/prefs')['members']:
+            self.assertEqual(sorted(person), ['layout', 'member', 'name', 'pins', 'text'],
+                             'A member reads what another member sees, and not how that member is notified.')
 
     def test_anyone_can_see_what_anyone_else_sees(self):
         """Decision 5: each member of the company, not only the person who runs it, sees the app as another member
         has it. A chat that the viewer is not in comes back as a row with no name and no words, a phone outside the
-        company is refused, and each start of a view is logged."""
+        company is refused, and each start of a view is logged. The private chats stay closed whatever the operator
+        sets: the company has no switch for them (the owner's call, 2026-12-14)."""
         self.scratch.mac('PUT', f'{self.base}/settings', {'layouts': [DESK, QUIET], 'default': 'desk'})
         self.ann.send('PUT', '/v1/arrangement', {'arrangement': {'layout': 'quiet'}})
         self.ask(self.ann, 'The private words of Ann.', 'A private answer.')
@@ -161,6 +172,16 @@ class Company(ScratchCase):
             self.assertEqual(sorted(chat), ['at', 'kind', 'private'], 'A private chat is a row with nothing of it.')
         self.assertNotIn('private words', json.dumps(view))
         self.assertNotIn('private answer', json.dumps(view))
+        self.assertIs(view['private_chats'], False)
+        # No setting opens them: the route of `coconuts company settings` has no such switch, and a view that a
+        # phone asks to be open is the same view.
+        for body in ({'features': {'private_chats': True}}, {'features': {'include_private_chats': True}},
+                     {'private_chats': True}):
+            self.assertEqual(self.scratch.mac_status('PUT', f'{self.base}/settings', body), 400, body)
+        again = self.ben.get(f'{self.base}/view-as/{self.ann.member}?private_chats=true&include_private_chats=1')
+        self.assertEqual([sorted(chat) for chat in again['chats'] if chat['private']],
+                         [sorted(chat) for chat in closed], 'A private chat stays a row with nothing of it.')
+        self.assertNotIn('private words', json.dumps(again))
         # Managing up: Ann sees what Ben sees, too.
         self.ann.send('POST', f'{self.base}/view-as', {'member': self.ben.member})
         self.assertEqual(self.ann.get(f'{self.base}/view-as/{self.ben.member}')['layout']['id'], 'desk')

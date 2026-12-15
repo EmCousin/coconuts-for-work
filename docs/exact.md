@@ -75,8 +75,10 @@ host. In the fixture the spend is a Thursday at 2:36 PM of a company with the ag
 (`fixtureSpend` of `app.ts`), whatever the clock of a test says. The two chats of the company that the spend of the day
 names, the group chat "Launch week" and the chat with Juno, take their cost from it (`spendUsage`): the chat shows the
 sum and the turns of its row of the spend, and the dearest turn of the row stands under a reply of the chat. So the
-chat that a turn of the spend opens shows that turn. The week and the month of the spend have other sums for the same
-chats: only the day agrees.
+chat that a turn of the spend opens shows that turn. The week and the month agree too: the fixture is one set of
+made-up turns, in which these two chats began today, so the row of each in the week and in the month is its row of the
+day (the same sum and turns, with a smaller share), and the work of Juno outside a chat has the rest. A person, or a
+test, follows each range down to a chat and reads the same sum at its top.
 
 ### The layouts of a company
 
@@ -154,9 +156,24 @@ layout once the person is at its root (`keepTab`, `tabGone`).
 A layout with no Chat tab: a chat still opens on the stack of the tab that shows (a notification, a link, a found
 chat, the toast of a chat that Send started). Settings has a row **Chats** that opens Recent, only in such a layout.
 The link of the widget opens Recent there too; a link to `/chats` goes to the first tab. The count of unread chats has
-no tab to sit on, so the row Chats has it, as a gray number at its right (`settings-chats-unread`), and it shows
-nowhere in the bar. The inbox of GitHub issues, which is a part of Chat, has no screen in such a layout. Not
-built, and the owner's call: a mark of the unread chats on the person button of each tab, and a place for the inbox.
+no tab to sit on, so two places have it (the owner's call, 2026-12-14):
+
+- the row Chats, as a gray number at its right (`settings-chats-unread`);
+- the button of the person at the leading edge of the bar of each tab (`slot<n>-settings`, `slot<n>-unread`). While a
+  chat is unread its face is the count in white on the ink, in a round box 28 points high, and VoiceOver reads
+  "Settings, 3 unread". It is the one-part badge of a bar item in Exact: the bar of an iPhone takes a symbol, a text or
+  such a box as the face of an item and has no item with a symbol and a count beside it (the build refuses one,
+  `lower-header-item`), so the count stands in the place of the person until each chat is read. The box writes no
+  font size, so its type is the bar's and follows the text size as the bar does. A layout with Chat has the count on
+  its tab, and the button there is always the person: the count is never said twice.
+
+Recent is the list of the chats in such a layout, so it has the inbox of GitHub over the chats, as the list of Chat has
+it (`recentInbox`; Inbox, below): the row of the sign-in or the reason of a failed read, Go through all, and the rows
+of the issues and pull requests, then the chats, as one list. They are the parts of the list of Chat (`InboxNote` and
+`InboxItems` of `parts.contract`), not a second list. With the band of opened pages over them, the inbox has the
+title "Inbox" as the chats have "Chats". With no chat and an item in the inbox, Recent has the inbox and no "No chats
+yet". The inbox is read again while Recent shows there, as on Chat. In a layout with Chat, and with the one bar,
+Recent is as before: Chat and Home have the inbox.
 
 The three switches of the company (`settings.features` of `GET /v1/team/rooms/<company>/settings`, `loadSpaceSettings`;
 the phone keeps the parts that are off in `spaceOff`): `ai_spend` off shows no AI spend on Finance and reads none;
@@ -184,7 +201,9 @@ Where the eye is. Settings has a section **People** under Layout (`settings-memb
 and agents, which stays a page of All pages), with one row for each other member of the company: the
 name, a quiet line with the layout of the member ("Support desk · chosen", "Default · the company’s default",
 "Support desk · set by the company" where the operator of the Mac placed the member on it, `by: "company"`, or
-the name alone for the one bar of before the layouts), and an eye at the right (`symbol:icon.eye`, the eye of Recent on
+the name alone for the one bar of before the layouts and for a `by` that this app does not know), then how many pages
+the member pinned (" · 2 pins"; nothing for none, and for a Mac of before 2026-12-14, which gives a phone no pins),
+and an eye at the right (`symbol:icon.eye`, the eye of Recent on
 Home, which Settings does not show). The row and its eye open the view. The foot of the section says who looked at the
 view of the person last ("Leo looked at your view 2 hr ago") and that each member can see what another sees. The list
 is `GET /v1/team/rooms/<company>/prefs` and the line of the foot the first entry of `GET /v1/team/rooms/<company>/view-as`
@@ -198,7 +217,8 @@ The screen (route `view`, `/view/<member ID>`, on the stack over Settings). A ta
 the banner **Viewing as \<name\>** with **Done**, which goes back to Settings. Under it:
 
 - quiet lines: the layout and where it comes from ("Layout: Support desk, chosen by Maya", "the company’s default",
-  "set by the company", "from before the layouts"), the text size when it is not normal, and the pinned pages of the member;
+  "set by the company", "from before the layouts" for the one bar of before, `by: "one_bar"`, and the name alone for
+  a `by` that this app does not know), the text size when it is not normal, and the pinned pages of the member;
 - what the tab that shows has. A page tab shows its page as the app shows a page (`openPage`, in a file of its own,
   `viewFile`, so the page of the person's own tab stays as it is): a page of a company is the same for each member. The
   Chat tab, and Home of a member on the one bar, list the chats of the member, the newest first: a group chat that
@@ -218,6 +238,14 @@ chats of the person stay as they are under the view.
 When the Mac refuses the start or the view (403 from another company, 404 for a member that left, 409 for a view with no
 start in the last hour), the screen says why in one line, in the Mac's words, with Done. A view on the stack after a
 relaunch has no answer: "This view has ended. Open it again from Settings."
+
+What the list gives a phone, and what not (the owner's calls of 2026-12-14). The pins of each member are in it, since
+a view shows them. The notification settings are not: they are a person's own quiet hours, and only the operator
+reads them (`coconuts member prefs`). The operator may place a member on a layout (`coconuts member layout`), and the
+list and the view then say "set by the company". An app from before that value (2026-12-14) words such a member "from
+before the layouts" until it takes its update: a phone names no version on these routes, so the Mac cannot answer an
+older app another value. The private chats of a member stay closed in a view: the switch for them is a constant of
+`backend/coconut/view_as.py`, which no settings file and no command sets.
 
 The log. Each start is one line of `<data>/spaces/<company ID>/view-as.log` of the Mac (the time, the viewer and the
 member; `backend/coconut/view_as.py`), which the operator reads with `coconuts member views` and the member in the foot
@@ -624,7 +652,10 @@ Mac whose room view has `groups`.
   (`page.platform == "web"`), as the web gives a link to a path that is no route to the browser. The sheet
   opens at half height on glass, as Color and Rename, and a drag makes it tall.
 - The chat is the transcript of a chat with an agent of a company. Each message of another member, and of the agent, has the
-  name of its writer over it. The top of the chat shows the name and who is in it. Reply and the six reactions work as
+  name of its writer over it. The top of the chat shows the name and who is in it, in the middle of the screen
+  whatever stands at its sides: beside Back is the room of the cost at the other side (`chat-cost-room`, a copy of
+  its words that nobody sees), so the two sides are as wide as each other, and a long name is cut before it touches
+  one. Reply and the six reactions work as
   in a chat with an agent of a company, and each member sees a reaction. A group chat takes no photo and no file yet.
 - The "..." of the chat has Leave chat, and for the person who made the chat also Members: the same sheet with the name
   and the members of the chat, and Save changes them (`changeGroup`). A press on the name at the top of the chat opens
@@ -653,7 +684,8 @@ list, "Sign in to GitHub to see what waits on you", which opens the sign-in; aft
 "Sign in to GitHub again." When a read of GitHub fails, one quiet line under the heading says why, and the last list
 stays. Signed in with nothing waiting and no such line, there is no section. The list has no pull to refresh: it is
 read again when the Chat tab or Home of the one bar shows, once a minute while it shows, and after each act. Home of the one bar starts with the
-same section (One bar).
+same section (One bar). In a layout with no Chat tab, Recent has these rows over its chats, from the same parts
+(The layouts of a company), and reads the inbox again while it shows.
 
 The page of an issue (`issue`, `IssuePage` in `parts.contract`). A tap on a row opens it: the title, one gray line
 (the repository and the number, who opened it, its labels), the body as Markdown, and the task list as checkboxes. A
@@ -756,6 +788,7 @@ the state and run on each host:
 | `layout-refused` | The write of a chosen layout fails |
 | `one-layout` | A Mac of before the layouts: the page tabs alone, so one layout and no choice |
 | `no-people` | A Mac of before the list of the members: no People in Settings |
+| `placed` | The operator placed Leo on his layout (`by: "company"`), and Ines has a `by` that the app does not know |
 | `empty` | A company with no chat, no page and no turn of an agent |
 | `page-unloaded` | No page loads |
 | `keychain-unread` | The Keychain does not say whether the phone is paired: the ground alone, and the app asks again |
@@ -1760,12 +1793,6 @@ a `push --watch` update.
 
 ## Gaps found
 
-- The name of a group chat is not in the middle of its top row when the chat shows a cost. The two sides of the row
-  have the same share only while each holds what is in it: Back is 44 points wide, and the cost with the three dots is
-  about 118. On a screen 420 points wide the name stands 18 points left of the middle, more on a narrower screen and at
-  a larger text size. The fixture's group chat had no cost until 2026-12-14, so the test of the top row read the name
-  in the middle. It now reads that the name stands between Back and the cost. Whether the name must be in the middle,
-  with less room for it, is not decided.
 - Exact Build compiles with the newest snapshot of its catalog, and the catalog lags main: on 2026-11-17 it listed main
   of 2026-11-14, and the build status said so in `sdk.note`. That snapshot refuses a Forma token name as a colour
   (`background-color="surface.card"`), and has no `"section"` style for `formatDay` and no `"month-day"` style for

@@ -2,7 +2,7 @@
 // of the Library, a background process, a notice, the day and the New line), the working line, and the parts of Home
 // and the bar. A part draws what it is given. An action is the caller's: a part takes one as a prop, already bound to
 // its item (`choose=openChat(c.id)`), as ItemSections does in the list-detail pattern.
-use ChatColor, ChatRow, CostPart, FoundMessage, FoundPage, Issue, IssueComment, Message, Photo, Turn, Group, Para, SpendBar from "./shapes.contract"
+use ChatColor, ChatRow, CostPart, FoundMessage, FoundPage, Issue, Issues, IssueComment, Message, Photo, Turn, Group, Para, SpendBar from "./shapes.contract"
 use CoconutLoader from "./loader.contract"
 
 // The time of a turn to the second, without leading zeros: 9s, 4m 5s, 1h 2m 5s (ConversationActivity.elapsed).
@@ -1034,6 +1034,41 @@ component WalkStart
     button press=start appearance="none" display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" width="100%" min-height=44 padding="10px 24px" box-sizing="border-box" background-color=hueWash("orange") aria-label=`Go through all ${count}, one after the other` testId=test
       text `Go through all ${count}` font="-exact-subheadline" font-size="min(-exact-subheadline, 24px)" font-weight=600 color=hueInk("orange") flex=1 min-width=0 class=Breaks
       image "symbol:forward-chevron" font="-exact-footnote" font-weight=600 color=hueInk("orange") aria-hidden=true
+
+// The inbox of GitHub in a list of chats (docs/exact.md, Inbox), in two parts that both lists use: the Chat tab has
+// them over its chats, and so has Recent in a layout with no Chat tab. InboxNote is the one quiet row over the list: the
+// sign-in for a phone that is not signed in, or why the last read of GitHub failed. `shown` is whether the inbox shows.
+// Each tab keeps its screens, so the two lists can be there at once: `test` starts the test IDs of each ("issues",
+// "recent-issues").
+component InboxNote
+  props
+    issues: Issues
+    shown: bool
+    signIn: action
+    test: string
+  view
+    if shown and not issues.signedIn
+      button press=signIn appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId=`${test}-sign-in`
+        text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what waits on you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId=`${test}-sign-in-words`
+    else if shown and issues.fault != ""
+      text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId=`${test}-fault`
+
+// InboxItems is the rows: Go through all with more than one item, then each issue and pull request that waits on the
+// person. `open` takes the key of an item, and `item` starts the test ID of a row ("issue", "recent-issue").
+component InboxItems
+  props
+    issues: Issues
+    now: number
+    offset: number
+    walk: action
+    open: action
+    test: string
+    item: string
+  view
+    if issues.items.length > 1
+      WalkStart(count=issues.items.length, start=walk, test=`${test}-walk`)
+    for it, i in issues.items key=it.id
+      IssueLine(item=it, first=(i == 0 and issues.items.length < 2), age=compactAge(it.at, now, offset), open=open(it.key), test=`${item}-${it.key}`)
 
 // Going through the inbox, over the comment field of the page of an item: a line that fills as the person goes, "2 of
 // 4", and one control. It says Skip until an act of the person went to GitHub on this item (a tick, a comment, an

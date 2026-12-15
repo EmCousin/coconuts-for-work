@@ -13,8 +13,10 @@ What a member sees of another member, and what not:
   member (a direct chat with an agent, a group chat without the viewer) is one row with `private` true: when it last
   changed and nothing else, so no title, no agent, no member and no word of a message.
 INCLUDE_PRIVATE_CHATS is the one switch for that: true would add to each private row the name of its agent or of the
-group chat and the first line of its last message. It is false, and only the owner turns it on. No route here gives
-the messages of a chat of another member, with either value.
+group chat and the first line of its last message. It is false and stays so (the owner's call, 2026-12-14). It is a
+constant of this file: no settings file, no route, no command and no variable of the environment sets it, so turning
+it on is a change of the code with its review. No route here gives the messages of a chat of another member, with
+either value.
 
 It is a view and nothing else: the routes below read. No route takes the member for a write, so nobody sends a
 message, changes a layout or answers anything in the name of another member.

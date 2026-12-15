@@ -490,7 +490,8 @@ shape SpaceSettings
   off: string[]
 
 // Another member of the space, for the row of People in Settings (`loadPeople`): `layout` says the layout of the member
-// in a few words ("Support desk · chosen", "Default · the default of the space", "One bar").
+// in a few words, then how many pages the member pinned ("Support desk · chosen · 2 pins", "Default · the company’s
+// default", "One bar").
 shape Person
   id: string
   name: string

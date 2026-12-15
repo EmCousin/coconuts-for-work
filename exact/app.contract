@@ -16,7 +16,7 @@
 // token name as a colour. A thing that a person presses is Liquid Glass (`backgroundMaterial="glass"`) and everything else is flat (docs/exact.md, One look).
 // Colours, fonts, sizes and the safe area are the platform's unless a row says otherwise.
 use Ack, Arranged, Change, Pasted, Decided, PageWords, Chat, DeliveryState, Edited, Found, Home, Issues, IssueComments, IssueActed, GitHub, GitHubCode, GitHubPoll, Layout, Live, Made, Media, ModelOptions, PageAsk, PageFile, PageList, PairCode, PairLinked, PairState, Photo, Saved, SpaceSettings, Sock, Time, Viewport, Notify, Page, FrameHeight, Spend, Pull, People, MemberView, ViewPage, ViewChat from "./shapes.contract"
-use AskBar, TopAlert, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, hueInk, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
+use AskBar, TopAlert, SheetCard, ListCard, SheetField, ScreenTitle, SectionHead, SheetDone, CostParts, NoteLine, Retry, SpendRange, GroupName, BarFound, BarNote, Paras, Working, FileChip, GroupChoice, ColorChoice, colorNames, colorLabel, colorInk, colorTint, colorOf, fadeIn, riseIn, IssueLine, InboxNote, InboxItems, WalkStart, WalkBar, IssuePage, HomeSection, HomeLine, ChatLine, PinCapsule, BarLayer, ground, veil, cardFill, primary, quiet, compactAge, Breaks, runAge, otherFill, attention, hueInk, Composer, HoldAction, PairRow, ArtifactCard, Bubble, HandoffRow, Switch, DayPill, PageCard, NewLine, NoticeCard, PhotoTile, ProcessRow, SenderLine, SwipeDelete, WorkingLine, TypingDots, ReplyLine, PageTile, ink, hair, raised, onInk, Control, ControlRound, ControlMenu, fadeOut, MacTab, SheetHead, SheetAct, SheetName, bubbleFill, onBubble, SpendBars, SpendLine from "./parts.contract"
 use EmptyState from "exact:content"
 use CoconutLoader from "./loader.contract"
 use subscribePush, pushSubscription, pushPermissionState, PushSubscription, PushPermissionStatus, push as messagePush, PushEvent from "@exact/push"
@@ -736,6 +736,9 @@ component Coconut
   derive theme = viewport.prefersColorScheme == "dark" ? "dark" : "light"
   derive openedPages = sortBy(library.pages.filter(p => pagesOpened.includes(p.id)), p => pagesOpened.indexOf(p.id), "asc")
   derive recentTitle = "Recent"
+  // A layout with no Chat tab has no list of Chat, so Recent, which the row Chats of Settings opens, has the inbox of
+  // GitHub over its chats, as the list of Chat has it. The one bar has the inbox on Home, and a layout with Chat on Chat.
+  derive recentInbox = not oneBar and not hasChat
   derive recentChats = sortBy(home.chats.filter(c => not c.empty), c => c.at, "desc").slice(0, 20)
   // The search of the bar (BarFound): while the bar has words and no page chip, on every screen of the bar, the chats
   // and pages whose names have every word, without case, at most 20 of each, and the messages that app.ts finds.
@@ -1431,7 +1434,7 @@ component Coconut
   // The eye of a member in People: the start of a view, which the Mac logs, and its screen. The view only reads.
   action openView(id: string)
     viewTab = 0
-    send viewGot = viewMember(id, mode == "live", time.epochAtZero)
+    send viewGot = viewMember(id, mode == "live", time.epochAtZero, fixtureCase)
     nav = push(nav, path("view", id))
   // The eye of a layout in Layout: its preview, on the screen of a view. It asks the Mac nothing.
   action openPreview(id: string)
@@ -1821,9 +1824,9 @@ component Coconut
       case none
         issueNote = ""
     fetchIssues()
-  // One read of the inbox from GitHub: once the phone is signed in, when the Chat tab or Home of the one bar shows,
-  // once a minute while it shows, and after each act. The fixture reads nothing.
-  derive issuesWatched = mode == "live" and github.signedIn and (oneBar or nav.tab == "chats") and page.visibilityState == "visible"
+  // One read of the inbox from GitHub: once the phone is signed in, when the Chat tab, Home of the one bar or Recent
+  // of a layout with no Chat tab shows, once a minute while it shows, and after each act. The fixture reads nothing.
+  derive issuesWatched = mode == "live" and github.signedIn and (oneBar or nav.tab == "chats" or (recentInbox and top(nav).name == "recent")) and page.visibilityState == "visible"
   action fetchIssues
     if mode == "live" and github.signedIn and not pending(issuesFetched)
       send issuesFetched = readIssues(true, time.epochAtZero + performanceNow())
@@ -2883,16 +2886,26 @@ component Coconut
                                   PageTile(title=p.title, picture=(pagesPictured.includes(`${p.id}-${theme}`) ? picturePath(`${p.id}-${theme}`) : ""), open=openPage(p.id), test=`recent-page-${p.id}`)
                               // The end of the band keeps the margin of the screen, as the pins do.
                               view width=4 height=1 flex-shrink=0 aria-hidden=true
-                      if recentChats.length > 0
-                        column
-                          if openedPages.length > 0
-                            text "Chats" role="heading" aria-level=2 class=SectionHead line-height=(16 / 13) padding="0px 24px 8px" testId="recent-section-conversations"
+                      // In a layout with no Chat tab the inbox of GitHub stands over the chats, in the parts of the
+                      // list of Chat (InboxNote, InboxItems): one list with the chats, as there. With the band of pages
+                      // over it, each of the two has its title, as Chats has.
+                      column gap=(openedPages.length > 0 ? 24 : 0)
+                        if recentInbox and inboxShown
+                          column testId="recent-inbox"
+                            if openedPages.length > 0
+                              text "Inbox" role="heading" aria-level=2 class=SectionHead line-height=(16 / 13) padding="0px 24px 8px" testId="recent-section-inbox"
+                            InboxNote(issues=issues, shown=inboxShown, signIn=openGithub, test="recent-issues")
+                            InboxItems(issues=issues, now=now, offset=time.utcOffset, walk=startWalk, open=openIssue, test="recent-issues", item="recent-issue")
+                        if recentChats.length > 0
                           column
-                            for c, i in recentChats key=c.id
-                              SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
-                                ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0), open=openChat(c.id), test=`recent-${c.id}`)
-                      else
-                        text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
+                            if openedPages.length > 0
+                              text "Chats" role="heading" aria-level=2 class=SectionHead line-height=(16 / 13) padding="0px 24px 8px" testId="recent-section-conversations"
+                            column
+                              for c, i in recentChats key=c.id
+                                SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`recent-${c.id}`, still=still)
+                                  ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue="", color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and (openedPages.length > 0 or not recentInbox or issues.items.length == 0)), open=openChat(c.id), test=`recent-${c.id}`)
+                        else if not recentInbox or issues.items.length == 0
+                          text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="recent-empty"
                   if searching
                     BarFound(chats=foundChats, hits=foundHits, pages=foundPages, colors=layout.colors, words=tellDraft.trim(), searched=(found.q == tellDraft.trim()), all=foundOpen, seeAll=seeAllFound, reserve=foundReserve, top="8px", now=now, offset=time.utcOffset, still=still, toChat=foundChat, toPage=foundPage)
                   column class=BarLayer
@@ -2907,14 +2920,20 @@ component Coconut
                   // three dots open the actions of the agent or the chat, and their glass and symbol take the color of the chat (Color).
                   // The row is a bar: one line of controls 44 points high, in three places as a navigation bar has them. Back
                   // leads, the name of a group chat is in the middle, and what the chat cost and the three dots trail, so each
-                  // stands in one place in every chat. The two sides take the same share of the row, which keeps the name in the
-                  // middle. Its words and symbols grow with the text size a little and then stop (`min`), as the titles and the
-                  // items of a UIKit bar do, so the row never grows over the messages.
+                  // stands in one place in every chat. The two sides take the same share of the row and hold the same
+                  // width: Back is as wide as the three dots, and beside Back stands a copy of the cost that nobody sees
+                  // (`chat-cost-room`), so the name is in the middle of the screen with a cost too, and is cut before it
+                  // touches a side. Its words and symbols grow with the text size a little and then stop (`min`), as the
+                  // titles and the items of a UIKit bar do, so the row never grows over the messages.
                   row position="absolute" top="calc(var(--exact-safe-area-inset-top) + 0px)" left=0 right=0 z-index=2 align-items="center" gap=8 padding="0px 16px" pointer-events="none" display=(compactChat ? "none" : "flex")
-                    row flex=1 flex-shrink=0 justify-content="flex-start"
+                    row flex=1 flex-shrink=0 justify-content="flex-start" align-items="center" gap=8
                       row pointer-events="auto"
                         ControlRound(first=false, d=44, still=still, keep=false, disabled=false, pick=back, label="Back", test="chat-back")
                           image "symbol:back" font="-exact-body" font-size="min(-exact-body, 21px)" font-weight=600 color=ink()
+                      // The room of the cost at the other side: its words in its type with the padding of its control.
+                      if chat.group and chat.cost != "" and not spaceOff.includes("chat_costs")
+                        row visibility="hidden" aria-hidden=true flex-shrink=0 padding="0px 16px" testId="chat-cost-room"
+                          text chat.cost font="-exact-footnote" font-size="min(-exact-footnote, 16px)" font-variant-numeric="tabular-nums"
                     // A group chat names who is in it: the name over its members, in one capsule as high as the controls. A
                     // name made from its people would say them twice, so only the members show.
                     // For the person who made the chat it presses, as the name of a group does in Messages, and opens
@@ -3465,8 +3484,18 @@ component Coconut
               if e.name.startsWith("slot")
                 column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" background-color=ground() color=primary() testId=e.name
                   header display=(writingOnShortPage ? "none" : "flex") align-items="center" gap=8 padding="8px 16px" position="relative" z-index=3 background-color=ground()
-                    button href="/settings" aria-label="Settings" testId=`${e.name}-settings`
-                      image "symbol:person-fill"
+                    // A layout with no Chat tab has no tab for the count of the unread chats, so the button of the
+                    // person carries it here, on each tab: its face is the count on the ink, the one-part badge of a
+                    // bar item (the bar of an iPhone has no item with a symbol and a count), and VoiceOver reads
+                    // "Settings, 3 unread". Its type is the bar's, so it follows the text size as the bar does. With
+                    // nothing unread, and in a layout with Chat, whose tab has the count, it is the person.
+                    if not hasChat and unreadChats > 0
+                      button href="/settings" aria-label=`Settings, ${unreadChats} unread` testId=`${e.name}-settings`
+                        row min-width=28 height=28 padding="0px 8px" box-sizing="border-box" align-items="center" justify-content="center" border-radius=14 background-color=ink() testId=`${e.name}-unread`
+                          text `${unreadChats}` font-weight=600 color=onInk()
+                    else
+                      button href="/settings" aria-label="Settings" testId=`${e.name}-settings`
+                        image "symbol:person-fill"
                     text slotName(tabLines, e.name) role="heading" font-weight=600 aria-level=2 flex=1 testId=`${e.name}-title`
                     // A second header leaves no page between the total and Ask on a short phone.
                     // An Android toolbar button draws one label. It opens the full range picker and chart.
@@ -3601,19 +3630,12 @@ component Coconut
                     // then the unread chats, in pink, then the rest, each group by its last message. No section
                     // titles. A phone that is not signed in to GitHub has one quiet row that opens the sign-in; a read
                     // that failed says why over the list.
-                    if inboxShown and not issues.signedIn
-                      button press=openGithub appearance="none" display="flex" flex-direction="row" align-items="center" text-align="start" width="100%" min-height=44 padding="0px 24px" box-sizing="border-box" testId="issues-sign-in"
-                        text (issues.fault != "" ? issues.fault : "Sign in to GitHub to see what waits on you") font="-exact-footnote" color=quiet() flex=1 min-width=0 class=Breaks testId="issues-sign-in-words"
-                    else if inboxShown and issues.fault != ""
-                      text issues.fault font="-exact-footnote" color=quiet() padding="0px 24px 8px" class=Breaks testId="issues-fault"
+                    InboxNote(issues=issues, shown=inboxShown, signIn=openGithub, test="issues")
                     if home.chats.filter(c => not c.empty).length == 0 and issues.items.length == 0
                       text "No chats yet" font="-exact-body" color=quiet() text-align="center" padding-top=120 testId="chats-empty"
                     else
                       column padding=(android ? "8px 0px" : "8px 0px 88px") testId="chats-list"
-                        if issues.items.length > 1
-                          WalkStart(count=issues.items.length, start=startWalk, test="issues-walk")
-                        for it, i in issues.items key=it.id
-                          IssueLine(item=it, first=(i == 0 and issues.items.length < 2), age=compactAge(it.at, now, time.utcOffset), open=openIssue(it.key), test=`issue-${it.key}`)
+                        InboxItems(issues=issues, now=now, offset=time.utcOffset, walk=startWalk, open=openIssue, test="issues", item="issue")
                         for c, i in sortBy(home.chats.filter(c => not c.empty), c => (c.step > 0 ? 2000000000000000 : c.unread > 0 ? 1000000000000000 : 0) + c.at, "desc") key=c.id
                           SwipeDelete(android=android, canDelete=c.canDelete, remove=deleteChat(c.id), test=`chat-${c.id}`, still=still)
                             ChatLine(title=c.title, preview=(c.lead != "" ? `${c.lead} ${c.line}` : c.line), time=compactAge(c.at, now, time.utcOffset), unread=(c.unread > 0), hue=(c.step > 0 ? "purple" : c.unread > 0 ? "pink" : ""), color=colorOf(layout.colors, colorHeldId, colorHeld, c.id), first=(i == 0 and issues.items.length == 0), open=openChat(c.id), test=`chat-${c.id}`)

@@ -50,6 +50,9 @@ const FIXTURE_CASES = {
   noPeople: 'no-people',
   // A company with nothing yet: no chat, no page and no turn of an agent.
   empty: 'empty',
+  // The operator of the Mac placed Leo on his layout (`by: "company"`), and the Mac says of Ines a `by` that this app
+  // does not know, as a Mac that is newer than the app would.
+  placed: 'placed',
   // No page loads.
   pageUnloaded: 'page-unloaded',
   // The Keychain does not say whether this phone is paired.
@@ -1887,11 +1890,12 @@ const oldMac = (error: unknown): boolean => !cut(error) && ([404, 405].includes(
 const fixtureMembers = fixtureSpace.members as { member: string; name: string; layout: string; by: string; text: string; pins: string[]; chats: { kind: string; name?: string; ago: number }[] }[];
 const fixtureViews = fixtureSpace.views as { viewer: string; viewer_name: string; ago: number }[];
 // A member of the fixture as the Mac lists it (GET /v1/team/rooms/<space>/prefs).
-const fixturePrefs = (m: (typeof fixtureMembers)[number]) => ({
+const fixturePrefs = (m: (typeof fixtureMembers)[number], variant = '') => ({
   member: m.member,
   name: m.name,
-  layout: { id: m.layout, name: (fixtureSpace.layout.layouts as { id: string; name: string }[]).find((l) => l.id === m.layout)?.name ?? m.layout, by: m.by },
+  layout: { id: m.layout, name: (fixtureSpace.layout.layouts as { id: string; name: string }[]).find((l) => l.id === m.layout)?.name ?? m.layout, by: variant !== FIXTURE_CASES.placed ? m.by : m.member === 'leo' ? 'company' : m.member === 'ines' ? 'later' : m.by },
   text: { value: m.text, by: m.text === 'normal' ? 'default' : 'choice' },
+  pins: m.pins,
 });
 // The space of this phone with the member ID of its person, for the routes of a view: the active space of the Mac's list.
 const viewRoom = async (): Promise<LvRoom | undefined> => {
@@ -2440,16 +2444,29 @@ const fixtureSpend = (range: string): LvSpend => {
   const turns = buckets.reduce((sum, b) => sum + b.turns, 0), free = buckets.reduce((sum, b) => sum + b.no_price_turns, 0);
   const sum = (share: number, turnShare: number, tokens: number): LvSpendSum => ({ cost_usd: Math.round(cost * share * 100) / 100, before_usd: Math.round(before * share * 100) / 100, turns: Math.max(1, Math.round(turns * turnShare)), tokens: Math.round(tokens * cost), no_price_turns: 0, estimated: true, share: Math.round(share * 100) });
   const split = (c: LvSpendSum, input: number, read: number, write: number): Record<string, number> => ({ input_tokens: c.cost_usd * input, cache_read_tokens: c.cost_usd * read, cache_write_tokens: c.cost_usd * write, output_tokens: c.cost_usd * (1 - input - read - write) });
-  const chats: LvSpendChat[] = [
-    { ...sum(0.31, 0.52, 410000), key: 'work:t-acme-juno', kind: 'work', agent: 'Juno', chats: Math.max(2, Math.round(turns / 6)), split: {} },
+  // One set of made-up turns for each range. The two chats that the person can open, Launch week and the chat with
+  // Juno, began today: each turn of them is of today, so their rows of the week and of the month are their rows of the
+  // day (the same sum, turns and tokens, with nothing in the period before), and what a chat says it cost (`spendUsage`)
+  // agrees with its row in each range. The work of Juno outside a chat has the rest of what these three had of the day.
+  const opened: LvSpendChat[] = day ? [] : fixtureSpend('day').chats.filter((c) => c.kind === 'group' || c.kind === 'direct').map((c) => ({ ...c, before_usd: 0, share: Math.round((100 * c.cost_usd) / cost) }));
+  const openedCost = opened.reduce((all, c) => all + c.cost_usd, 0), openedTurns = opened.reduce((all, c) => all + c.turns, 0);
+  const listed: LvSpendChat[] = [
+    { ...sum(day ? 0.31 : 0.65 - openedCost / cost, day ? 0.52 : 0.71 - openedTurns / turns, 410000), key: 'work:t-acme-juno', kind: 'work', agent: 'Juno', chats: Math.max(2, Math.round(turns / 6)), split: {} },
     { ...sum(0.24, 0.14, 380000), key: 'work:t-acme-scout', kind: 'work', agent: 'Scout', chats: Math.max(2, Math.round(turns / 20)), split: {} },
-    { ...sum(0.21, 0.08, 520000), key: 'group:launch', kind: 'group', agent: 'Juno', group: 'launch', title: 'Launch week', chats: 1, split: {} },
-    { ...sum(0.13, 0.11, 300000), key: 'direct:t-acme-juno:main', kind: 'direct', agent: 'Juno', bot: 't-acme-juno', thread: 'main', title: null, chats: 1, split: {} },
+    ...(day
+      ? [
+          { ...sum(0.21, 0.08, 520000), key: 'group:launch', kind: 'group', agent: 'Juno', group: 'launch', title: 'Launch week', chats: 1, split: {} },
+          { ...sum(0.13, 0.11, 300000), key: 'direct:t-acme-juno:main', kind: 'direct', agent: 'Juno', bot: 't-acme-juno', thread: 'main', title: null, chats: 1, split: {} },
+        ]
+      : opened),
     { ...sum(0.1, 0.09, 260000), key: 'private', kind: 'private', agent: '', split: {} },
     { ...sum(0.01, 0.06, 40000), key: 'coconuts:title', kind: 'coconuts', agent: 'Coconuts', title: 'title', chats: 1, split: {} },
   ];
-  const parts = [[0.08, 0.2, 0.22], [0.12, 0.18, 0.16], [0.04, 0.2, 0.64], [0.06, 0.42, 0.2], [0.1, 0.3, 0.2], [0.5, 0, 0]];
-  chats.forEach((c, i) => { c.split = split(c, parts[i][0], parts[i][1], parts[i][2]); });
+  const parts: Record<string, [number, number, number]> = { 'work:t-acme-juno': [0.08, 0.2, 0.22], 'work:t-acme-scout': [0.12, 0.18, 0.16], 'group:launch': [0.04, 0.2, 0.64], 'direct:t-acme-juno:main': [0.06, 0.42, 0.2], private: [0.1, 0.3, 0.2], 'coconuts:title': [0.5, 0, 0] };
+  listed.forEach((c) => { if (!opened.includes(c)) c.split = split(c, ...parts[c.key]); });
+  // The dearest first, as the Mac lists them.
+  const chats = [...listed].sort((x, y) => y.cost_usd - x.cost_usd);
+  const chatOf = (key: string): LvSpendChat => chats.find((c) => c.key === key) ?? chats[0];
   const kinds = COST_PARTS.map(([field]) => {
     const paid = chats.reduce((all, c) => all + c.split[field], 0);
     return { kind: field.slice(0, -'_tokens'.length), tokens: Math.round(paid * (field === 'cache_read_tokens' ? 5000000 : field === 'output_tokens' ? 25000 : 110000)), cost_usd: paid, share: cost > 0 ? Math.round((100 * paid) / cost) : null };
@@ -2476,11 +2493,11 @@ const fixtureSpend = (range: string): LvSpend => {
     ],
     kinds,
     turns: [
-      turn(chats[2], 'claude-fable-5-2', 214, now - 2.1 * 3600, [412, 6120, 1480000, 38200]),
-      turn(chats[0], 'claude-fable-5-2', 388, now - 5.4 * 3600, [2210, 9480, 910000, 12400]),
-      turn(chats[4], 'claude-fable-5-2', 141, now - 1.2 * 3600, [180, 3900, 640000, 21800]),
-      turn(chats[1], 'claude-sonnet-5-5', 96, now - 6.8 * 3600, [5400, 7700, 1220000, 44100]),
-      turn(chats[3], 'claude-sonnet-5-5', 62, now - 0.6 * 3600, [90, 2100, 380000, 30200]),
+      turn(chatOf('group:launch'), 'claude-fable-5-2', 214, now - 2.1 * 3600, [412, 6120, 1480000, 38200]),
+      turn(chatOf('work:t-acme-juno'), 'claude-fable-5-2', 388, now - 5.4 * 3600, [2210, 9480, 910000, 12400]),
+      turn(chatOf('private'), 'claude-fable-5-2', 141, now - 1.2 * 3600, [180, 3900, 640000, 21800]),
+      turn(chatOf('work:t-acme-scout'), 'claude-sonnet-5-5', 96, now - 6.8 * 3600, [5400, 7700, 1220000, 44100]),
+      turn(chatOf('direct:t-acme-juno:main'), 'claude-sonnet-5-5', 62, now - 0.6 * 3600, [90, 2100, 380000, 30200]),
     ],
   };
 };
@@ -2491,7 +2508,8 @@ const noSpend = (a: LvSpend): LvSpend => ({
   buckets: a.buckets.map((b) => ({ start: b.start, cost_usd: 0, before_usd: 0, turns: 0, no_price_turns: 0 })),
 });
 // The cost of a chat of the company in the fixture, from the AI spend of the day, so that the chat and the spend
-// agree: the sum, the tokens and the turns of the row of the chat. Its dear turn stands under the reply `message`. The
+// agree: the sum, the tokens and the turns of the row of the chat, which is the same row in the week and in the month
+// (`fixtureSpend`), so a person follows each range down to the chat. Its dear turn stands under the reply `message`. The
 // other turns share the rest in equal parts, and their replies are older than the messages that the chat shows.
 const spendUsage = (key: string, message: string): LvUsage | undefined => {
   const spend = fixtureSpend('day'), row = spend.chats.find((c) => c.key === key), dear = spend.turns.find((t) => t.chat === key);
@@ -5605,7 +5623,7 @@ const sources: Sources = {
     if (!live) {
       if (variant === FIXTURE_CASES.noPeople) return none;
       const looked = fixtureViews[0];
-      return { given: true, members: peopleOf({ members: fixtureMembers.map((m) => fixturePrefs(m)) }, '', fixtureSpace.me), lookedBy: looked?.viewer_name ?? '', lookedAt: looked ? zero - looked.ago * MINUTE : 0 };
+      return { given: true, members: peopleOf({ members: fixtureMembers.map((m) => fixturePrefs(m, variant)) }, '', fixtureSpace.me), lookedBy: looked?.viewer_name ?? '', lookedAt: looked ? zero - looked.ago * MINUTE : 0 };
     }
     try {
       const room = await viewRoom();
@@ -5624,12 +5642,12 @@ const sources: Sources = {
   // The view of a member (backend/coconut/view_as.py): the start, which the Mac writes in its log (POST
   // .../view-as), then what that member sees (GET .../view-as/<member>). Both only read what the member has: no route
   // takes the member for a write. A refusal of the Mac (403, 404, 409) is the `error` of the answer, in its words.
-  viewMember: async ([id, live, zero]): Promise<MemberView> => {
+  viewMember: async ([id, live, zero, variant]): Promise<MemberView> => {
     useLive = live;
     if (!live) {
       const member = fixtureMembers.find((m) => m.member === id);
       if (!member) return noView(id, '', 'This company has no such phone member.');
-      const prefs = fixturePrefs(member);
+      const prefs = fixturePrefs(member, variant);
       const layout = (fixtureSpace.layout.layouts as { id: string; oneBar: boolean; tabs: unknown[] }[]).find((l) => l.id === member.layout);
       const pages = fixturePages.map((d) => ({ id: d.id, key: d.key, title: d.title, pinned: d.key !== '' && member.pins.includes(d.key ?? '') }));
       const chats = member.chats.map((c) => ({ kind: c.kind, private: !('name' in c), at: zero - c.ago * MINUTE, ...('name' in c ? { name: c.name } : {}) }));

@@ -144,7 +144,9 @@ test "a layout of six tabs has Chat where the layout puts it"
   expect tree has "tab-page-frame"
 
 // A layout without Chat: no Chat tab. The chats open from Settings (Recent), a chat opens on the tab that shows, and
-// Send of the field still starts a chat, which its toast opens.
+// Send of the field still starts a chat, which its toast opens. The count of the unread chats has no tab to sit on,
+// so the button of the person carries it on each tab, and the row Chats of Settings has it. Recent has the inbox of
+// GitHub over the chats, in the rows of the list of Chat, as one list.
 test "a layout without Chat has no Chat tab, and its chats open from Settings"
   stored fixture true
   stored arrangementJson "{\"layout\":\"no-chat\"}"
@@ -154,16 +156,37 @@ test "a layout without Chat has no Chat tab, and its chats open from Settings"
   expect tree has "tab-slot3"
   expect tree missing "tab-chats"
   expect tree missing "badge-chats"
-  tap "slot1-settings"
+  expect text "slot1-unread" == "3"
+  expect text "slot1-settings" == "3"
+  tap "tab-slot2"
+  clock settle
+  expect text "slot2-unread" == "3"
+  tap "slot2-settings"
   clock settle
   clock data
-  // The count of the unread chats has no tab to sit on in such a layout: the row has it.
   expect text "settings-chats-unread" == "3"
   tap "settings-chats"
   clock settle
   clock data
+  clock settle
   expect tree has "recent-title"
+  expect tree has "recent-inbox"
+  expect tree missing "recent-section-inbox"
+  expect text "recent-issues-walk" == "Go through all 4"
+  expect text "recent-issue-example--shop--412-meta" == "shop#412 · 1 of 3"
+  expect text "recent-issue-example--shop--405-meta" == "Review requested · shop#405"
   expect tree has "recent-dm-g-acme-launch"
+  expect layout "recent-issues-walk" top >= layout "recent-title" bottom
+  expect layout "recent-issue-example--shop--397" bottom <= layout "recent-list" bottom
+  // A row of the inbox opens the page of its issue, and Back is Recent.
+  tap "recent-issue-example--shop--412"
+  clock settle
+  clock data
+  clock settle
+  expect text "issue-title" == "Choose what goes out with the refund email"
+  back
+  clock settle
+  expect tree has "recent-inbox"
   tap "recent-dm-g-acme-launch"
   clock settle
   clock data
@@ -213,6 +236,9 @@ test "Settings has the row Chats only in a layout without Chat"
   clock data
   expect tree has "settings-library"
   expect tree missing "settings-chats"
+  // The tab of Chat has the count, so the button of the person does not say it a second time.
+  expect text "badge-chats" == "3"
+  expect tree missing "slot1-unread"
 
 // The member chooses among the layouts of the space in Settings: each row has the name of a layout and what it shows,
 // with a check on the member's. A tap moves the check, the bar follows, the file has `layout`, and a new start of the
@@ -299,12 +325,40 @@ test "Settings lists the people of the company with their layouts"
   clock settle
   expect tree has "settings-members"
   expect text "settings-person-maya-name" == "Maya"
-  expect text "settings-person-maya-layout" == "Support desk · chosen"
+  expect text "settings-person-maya-layout" == "Support desk · chosen · 1 pin"
   expect text "settings-person-leo-layout" == "Default · the company’s default"
-  expect text "settings-person-ines-layout" == "One bar"
+  expect text "settings-person-ines-layout" == "One bar · 1 pin"
   expect tree has "settings-person-maya-eye"
   expect tree missing "settings-person-sam"
   expect text "settings-members-note" == "Leo looked at your view 2 hr ago. Each member of Acme can see what another member sees."
+
+// The operator of the Mac may place a member on a layout (`coconuts member layout`). People says who set it, "set by
+// the company", in the row and in the view, and never that the member chose it. A `by` that this app does not know, as
+// a newer Mac may send one, says nothing: the name of the layout alone, and not "from before the layouts", which is
+// only the one bar of before (`by: "one_bar"`).
+test "a member whom the company placed reads as set by the company"
+  stored fixture true
+  stored fixtureCase "placed"
+  clock data
+  clock settle
+  tap "slot1-settings"
+  clock settle
+  clock data
+  clock settle
+  expect text "settings-person-leo-layout" == "Default · set by the company"
+  expect text "settings-person-ines-layout" == "One bar · 1 pin"
+  tap "settings-person-leo"
+  clock settle
+  clock data
+  clock settle
+  expect text "view-line-0" == "Layout: Default, set by the company"
+  tap "view-done"
+  clock settle
+  tap "settings-person-ines"
+  clock settle
+  clock data
+  clock settle
+  expect text "view-line-0" == "Layout: One bar"
 
 // The eye opens the view of a member: the banner, the bar of the member in its order (Maya has Support desk: Support,
 // Product, Our chats, Finance, Revenue, Week), and the page of its first tab. The view has no field, no composer and
@@ -964,14 +1018,42 @@ test "the detail of the AI spend follows the range, and a chat row opens its cha
   expect text "spend-detail-total" == "$105"
   expect text "spend-no-price" == "3 turns (63k tokens) have no price and are not in the sum."
   expect text "spend-model-3-cost" == "No price"
-  tap "spend-chat-2"
+  // The chats of the person began today, so the week has for each the sum of the day, and the chat says the same.
+  expect text "spend-chat-0-name" == "Juno · work outside a chat"
+  expect text "spend-chat-3-name" == "Launch week"
+  expect text "spend-chat-3-cost" == "$2.62"
+  expect text "spend-chat-3-detail" == "9 turns · 64% cache writes"
+  tap "spend-chat-3"
   clock settle
   clock data
   clock settle
-  expect tree has "chat-back"
+  expect text "group-title" == "Launch week"
+  expect text "chat-cost" == "$2.62"
   tap "chat-back"
   clock settle
   expect tree has "spend-detail"
+  // The month too, down to the chat with the agent.
+  tap "spend-detail-range-month"
+  clock data
+  clock settle
+  expect text "spend-detail-total" == "$466"
+  expect text "spend-chat-4-name" == "Launch week"
+  expect text "spend-chat-4-cost" == "$2.62"
+  expect text "spend-chat-5-name" == "Juno"
+  expect text "spend-chat-5-cost" == "$1.62"
+  tap "spend-chat-5"
+  clock settle
+  clock data
+  clock settle
+  expect text "chat-cost" == "$1.62"
+  tap "chat-back"
+  clock settle
+  expect tree has "spend-detail"
+  // The dearest turn of the month is a turn of that chat, with the same sum as under its reply.
+  tap "spend-turn-0"
+  clock settle
+  expect text "spend-turn-name" == "Launch week"
+  expect text "spend-turn-total" == "$0.93"
 
 // One journey through the fixture, across the screens that the owner's decisions name (VISION.md, "What is decided"):
 // the tabs that the company set, in their order (2 and 3); the AI spend on Finance, its detail and a turn down to its
@@ -1022,7 +1104,7 @@ test "one journey: the tabs of the company, the AI spend and the cost of a chat,
   expect text "settings-layout-default-tabs" == "Finance, Product, Support, Chat"
   expect text "settings-layout-note" == "Acme sets these layouts."
   expect tree has "settings-layout-default-on"
-  expect text "settings-person-maya-layout" == "Support desk · chosen"
+  expect text "settings-person-maya-layout" == "Support desk · chosen · 1 pin"
   tap "settings-person-maya"
   clock data
   clock settle
@@ -1064,7 +1146,9 @@ test "the cost of a chat is a small control at the right, and its sheet has the 
   expect layout "cost-done" left >= layout "cost-heading" right
 
 // The top of a chat is one bar at every text size: at the largest one the name of a group chat and its members still
-// stand in the 52 points over the first message, between Back and what the chat cost, and Back keeps its 44 points.
+// stand in the 52 points over the first message, in the middle of the screen, and Back keeps its 44 points. The chat
+// shows what it cost, and the name is in the middle all the same, at the default text size too: it stands between
+// Back and the cost and touches neither.
 test "the top of a group chat stays one bar at the largest text size" on web
   stored fixture true
   clock data
@@ -1075,12 +1159,17 @@ test "the top of a group chat stays one bar at the largest text size" on web
   clock settle
   clock data
   clock settle
+  expect text "chat-cost" == "$2.62"
+  expect layout "group-title" centerX == layout "chat-screen" centerX within 1
+  expect layout "group-capsule" centerX == layout "chat-screen" centerX within 1
+  expect layout "group-capsule" left >= layout "chat-back" right
+  expect layout "group-capsule" right <= layout "chat-cost" left
   prefer root-font-size "53"
   clock settle
   expect layout "group-title" top >= 0
   expect layout "group-people" bottom <= 52
-  // The chat shows what it cost, so the name stands between Back and the cost and gives way to the left: it is in
-  // the middle of the screen only in a chat with no cost.
+  expect layout "group-title" centerX == layout "chat-screen" centerX within 1
+  expect layout "group-capsule" centerX == layout "chat-screen" centerX within 1
   expect layout "group-capsule" left >= layout "chat-back" right
   expect layout "group-capsule" right <= layout "chat-cost" left
   expect layout "group-capsule" height >= 44
@@ -1254,13 +1343,16 @@ test "Chat with no chat and no issue says No chats yet"
   expect tree missing "chats-list"
   expect tree has "issues-sign-in"
 
-// Recent with no chat and no opened page: the same line, and no band of pages.
+// Recent with no chat and no opened page: the same line, and no band of pages. In a layout without Chat the inbox of
+// GitHub is there, so the test signs out first, as the test of the empty Chat does: the row of the sign-in stays over
+// the line. With nothing unread the button of the person is the person, with no count.
 test "Recent with no chat says No chats yet"
   stored fixture true
   stored fixtureCase "empty"
   stored arrangementJson "{\"layout\":\"no-chat\"}"
   clock data
   clock settle
+  expect tree missing "slot1-unread"
   tap "slot1-settings"
   clock settle
   clock data
@@ -1268,7 +1360,26 @@ test "Recent with no chat says No chats yet"
   clock settle
   clock data
   clock settle
+  // Signed in with no chat: the inbox alone, and no line that says there is nothing.
+  expect tree has "recent-issues-walk"
+  expect tree missing "recent-empty"
+  back
+  clock settle
+  tap "settings-github"
+  clock settle
+  clock data
+  tap "github-sign-out"
+  clock data
+  clock settle
+  back
+  clock settle
+  tap "settings-chats"
+  clock settle
+  clock data
+  clock settle
   expect text "recent-empty" == "No chats yet"
+  expect text "recent-issues-sign-in-words" == "Sign in to GitHub to see what waits on you"
+  expect tree missing "recent-issues-walk"
   expect tree missing "recent-pages"
 
 // A page that did not load says why, with Try again: on its tab, and opened from All pages.
