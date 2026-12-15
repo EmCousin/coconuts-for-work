@@ -411,7 +411,8 @@ component Coconut
   // Reduce Motion, which keeps the coconut that waits still.
   resource viewport = exactViewport() as shape Viewport
   resource page = exactPage() as shape Page
-  resource saved = loadSaved(pairsRead) as shape Saved else empty()
+  // `fixtureCase` comes after `with`, so it is no part of what names the read: a phone shows the answer that it kept.
+  resource saved = loadSaved(pairsRead) with fixtureCase as shape Saved else empty()
   resource code = pairCode(codeRound, time.epochAtZero, phone) when noPairing as shape PairCode else empty()
   resource pairing = pairWait(code.id, poll) when mode == "pair" and code.id != "" as shape PairState else empty()
   mutation linked as shape PairLinked then afterLink

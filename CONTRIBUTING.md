@@ -105,7 +105,10 @@ pull request and each push to `main`:
 The tests of the app (`exact/app.test.contract`) run with `bun exact.mjs test web` in `exact/`. The job `app` of the
 check runs them when a pull request changes `exact/`, with the Exact toolchain from the cache that `exact-updates.yml`
 saves on `main` (docs/exact.md). While `main` has no such cache, the job says so in a notice and passes, and the tests
-run by hand.
+run by hand. A test that failed runs once more, alone (`scripts/app_tests.py`): when it then passes, the job passes and
+names the test in a notice. Such a test is a fault to fix, not to leave. A step of a test waits on the clock for what
+it reads (`clock data`, `clock settle`) and scrolls with the wheel: what a real read answers between two steps, and how
+far the drag of a finger throws a list, depend on the speed of the machine.
 
 An end to end test starts the real service on a scratch folder (`scripts/tests/e2e_support.py`) and talks to it as its
 clients do: the operator and the agent on the routes of the `coconuts` command, or through the built command on a Mac
