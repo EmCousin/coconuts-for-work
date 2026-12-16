@@ -60,7 +60,7 @@
     }
   },
   "before_build": ["bun", "install", "--frozen-lockfile"],
-  "env": ["COCONUT_FIXTURE"],
+  "env": ["COCONUT_FIXTURE", "COCONUT_LOCAL"],
   "$schema": ".exact/checkout/scripts/app.schema.json",
   "name": "Coconuts",
   "short_name": "Coconuts",

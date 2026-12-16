@@ -1,6 +1,6 @@
 # Coconuts on Linux
 
-Omarchy can run the Python service and the browser preview. The native Exact client is an experimental build target.
+Omarchy can run the Python service and the Exact browser app. The native Exact client is an experimental build target.
 
 ## Open the preview in a browser
 
@@ -64,3 +64,28 @@ uv pip install --python "$data/team-venv/bin/python" -r linux/requirements.txt
 Use a [deployment company file](company.md) with a reachable HTTPS relay. With the service running, `python3 scripts/team.py --data-dir "$data" create --name "Example Team"` creates a company. Replace `create --name "Example Team"` with `join` to join an existing company using an invite link on standard input.
 
 The Linux helper uses the service's existing periodic sync. Run `python3 scripts/team.py --data-dir "$data" sync` to sync immediately. The relay sidecar for pairing clients is still Mac-only.
+
+## Open the live app on this computer
+
+Set up the local service and company helper above, then create or join a company on your deployment's relay. Sign in to GitHub with `gh auth login` if `gh auth status` shows no account. The browser inbox reads the repository you pass to `--repo` using that login.
+
+Enable the local service's device routes and restart it:
+
+```sh
+data="${XDG_STATE_HOME:-$HOME/.local/state}/coconuts"
+unit="$(systemd-escape --path --template=coconuts@.service "$PWD")"
+touch "$data/team-phones"
+systemctl --user restart "$unit"
+```
+
+From the checkout root, build and launch:
+
+```sh
+(cd exact && COCONUT_LOCAL=1 COCONUT_FIXTURE=0 bun exact.mjs web-build --render none --out .exact/local-web)
+python3 linux/local-ui.py --data-dir "$data" --dist exact/.exact/local-web \
+  --repo OWNER/REPO --member "Desktop browser"
+```
+
+Open the URL the launcher prints and leave it running. Keep the URL private. Use the same member name on later launches, or pass an existing phone member ID on the first launch to use that member's chats. If the service has more than one active company, pass `--company` with its name or ID. To configure the company agent to use the same repo, add `--agent-folder /path/to/agent`.
+
+The browser talks to the service on this computer. The GitHub token stays in the launcher. Company sync still uses the deployment relay, and a phone still needs a host with the relay sidecar.

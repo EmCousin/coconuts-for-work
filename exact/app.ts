@@ -34,9 +34,19 @@ import {
 import preview from './preview.json';
 import fixtureSpace from './team-preview.json';
 import starterLayout from './starter-layout.json';
+import PULL_QUERY from './github-pull-query.json';
 
 // Whether this build answers the tests from the fixture: a setting of the build (app.json `env`), not of a launch.
 const FIXTURE = import.meta.env.COCONUT_FIXTURE ?? '';
+const LOCAL_BUILD = import.meta.env.COCONUT_LOCAL ?? '';
+const LOCAL = LOCAL_BUILD === '1' && FIXTURE !== '1';
+const LOCAL_ORIGIN = 'http://127.0.0.1:8970';
+const LOCAL_SESSION = 'coconut-local-session';
+let localSession = '';
+const localFetch = (path: string, options: RequestInit & { exactTimeout?: number } = {}): Promise<Response> => fetch(`${LOCAL_ORIGIN}/local${path}`, {
+  ...options,
+  headers: { ...options.headers, 'X-Coconuts-Local': localSession },
+});
 // The cases of the fixture: a test asks for one with `stored fixtureCase "<name>"`, and the fixture then answers as a
 // Mac does there. No screen sets the case, and an answer of a Mac never reads it.
 const FIXTURE_CASES = {
@@ -95,6 +105,8 @@ export const grants = [
   // The inbox reads and writes GitHub as the person (docs/issues.md). A binary built before these grants cannot take
   // an update that has them.
   `net.fetch ${GITHUB_SITE}`, `net.fetch ${GITHUB_API}`, `secret.keep ${GITHUB}`,
+  `net.fetch ${LOCAL_ORIGIN}`,
+  `secret.keep ${LOCAL_SESSION}`,
   // "Scan a code" on the pairing screen reads the QR of a pairing link (startScan in app.contract) with the camera.
   // A binary built before this grant cannot take an update that has it.
   'device.camera scanPurpose',
@@ -922,7 +934,7 @@ let spacesRead = false;
 // at once: docs/exact.md, "Requests side by side"). Each caller waits for a free place.
 const SPACE_READS = 6;
 type Ask = (method: string, path: string) => Promise<Reply>;
-const askingAtMost = (mac: Tunnel, most: number): Ask => {
+const askingAtMost = (mac: Connection, most: number): Ask => {
   let active = 0;
   const waiting: Array<() => void> = [];
   return async (method, path) => {
@@ -944,7 +956,7 @@ let spacesApplied = 0;
 // awaits and starts in its own answer, where Exact lets the tunnel send. A read that a write made void (readSpacesNow
 // answers false) is read again once, in the same run.
 let spacesRunning: Promise<void> | null = null;
-const readSpaces = async (mac: Tunnel): Promise<void> => {
+const readSpaces = async (mac: Connection): Promise<void> => {
   const asked = spacesRunning;
   if (asked) {
     await asked.catch(() => undefined);
@@ -967,7 +979,7 @@ const allEnded = async <T>(work: Array<Promise<T>>): Promise<T[]> => {
   return ended.map((e) => (e as PromiseFulfilledResult<T>).value);
 };
 // False when a write that the Mac took after the read started made it void.
-const readSpacesNow = async (mac: Tunnel): Promise<boolean> => {
+const readSpacesNow = async (mac: Connection): Promise<boolean> => {
   spacesRead = false;
   const from = pairing;
   const started = ++spaceReads;
@@ -1026,7 +1038,7 @@ const tookMessage = async (direct: LiveDirect, made: { thread?: string; message?
     ? liveSpaces.flatMap((t) => t.directs).find((d) => d.space === direct.space && d.id === threadChatId(direct.other, made.thread ?? ''))
     : undefined;
   if (!into || !message) {
-    await readSpaces(tunnel as Tunnel).catch(() => undefined);
+    await readSpaces(tunnel as Connection).catch(() => undefined);
     return;
   }
   if (!into.messages.some((m) => m.id === message.id)) into.messages = [...into.messages, message];
@@ -1796,7 +1808,22 @@ interface Plan {
 const tickets = new Map<string, { ticket: string; plan: Plan }>();
 let conn: Conn | null = null;
 let plan: Plan | null = null;
-let tunnel: Tunnel | null = null;
+type Connection = Pick<Tunnel, 'request'>;
+const localConnection: Connection = {
+  async request(method, path, headers, body, patience) {
+    const { Accept, 'Content-Type': contentType, 'Idempotency-Key': key } = headers;
+    const response = await localFetch(`/service${path}`, {
+      method,
+      headers: { ...(Accept ? { Accept } : {}), ...(contentType ? { 'Content-Type': contentType } : {}),
+        ...(key ? { 'Idempotency-Key': key } : {}) },
+      body: method === 'GET' || !body ? undefined : new Uint8Array(body).buffer, exactTimeout: patience ?? LONG_POLL,
+    });
+    const result: Record<string, string> = {};
+    response.headers.forEach((value, name) => { result[name.toLowerCase()] = value; });
+    return { status: response.status, headers: result, body: new Uint8Array(await response.arrayBuffer()) };
+  },
+};
+let tunnel: (Tunnel | Connection) | null = null;
 let tunnelKey = '';
 let version = 0;
 // Each update of the Mac that says a page of the Library changed: the open page and a page tab read it again.
@@ -1884,7 +1911,7 @@ const linkOf = (c: Conn): Link => ({
 
 const headers = (method: string, extra: Record<string, string> = {}): Record<string, string> => {
   const out: Record<string, string> = { Accept: 'application/json', ...extra };
-  if (pairing) out.Authorization = `Bearer ${pairing.token}`;
+  if (!LOCAL && pairing) out.Authorization = `Bearer ${pairing.token}`;
   if (method !== 'GET') {
     out['Content-Type'] = 'application/json';
     out['Idempotency-Key'] ??= crypto.randomUUID();
@@ -1915,7 +1942,8 @@ const codeOf = (reply: Reply): string => {
 // once, so a write waits for the new one. `writing`: the writes that wait for their answer (`wakeRound`).
 let roundKey = '';
 let writing = 0;
-const connected = (): boolean => tunnel !== null && !tunnel.session.broken && conn !== null && conn.ended === '' && tunnelKey === conn.key && conn.key === roundKey;
+const connected = (): boolean => LOCAL ? tunnel === localConnection
+  : tunnel !== null && 'session' in tunnel && !tunnel.session.broken && conn !== null && conn.ended === '' && tunnelKey === conn.key && conn.key === roundKey;
 // How long a write waits for the connection, and how often it looks.
 const CONNECT_WAIT = 25000;
 const CONNECT_LOOK = 250;
@@ -1934,7 +1962,7 @@ const until = async (ready: () => boolean): Promise<boolean> => {
 // says why the Mac cannot be reached only when none comes.
 const write = async (method: string, path: string, body: unknown, key?: string): Promise<unknown> => {
   if (!(await until(connected))) throw new Error(lastError || 'Your Mac is not connected.');
-  const t = tunnel as Tunnel;
+  const t = tunnel as Connection;
   const from = pairing;
   const bytes = body instanceof Uint8Array ? body : utf8(JSON.stringify(body ?? {}));
   // A read (GET) is safe to lose with its socket, so it does not hold a new round back.
@@ -2181,7 +2209,7 @@ const jsonOf = async (reply: Reply): Promise<unknown> => {
 
 // The notification settings of the Mac (GET /v1/state/settings). A read that fails keeps what the app had, and a later
 // one tries again.
-const readSettings = async (t: Tunnel, at: number): Promise<void> => {
+const readSettings = async (t: Connection, at: number): Promise<void> => {
   settingsAt = at;
   try {
     const reply = await t.request('GET', '/v1/state/settings', headers('GET', { 'Accept-Encoding': 'gzip' }));
@@ -2853,7 +2881,7 @@ const keepPhoto = async (storage: Storage, file: string, source: string): Promis
 // The bytes of a file of the Mac (a file of a chat with a space agent), which come as they are, not as JSON.
 const download = async (path: string): Promise<Uint8Array> => {
   if (!connected()) throw new Error(lastError || 'Your Mac is not connected.');
-  const reply = await (tunnel as Tunnel).request('GET', path, headers('GET'));
+  const reply = await (tunnel as Connection).request('GET', path, headers('GET'));
   if (reply.status !== 200) throw new Error(failureOf(reply));
   return reply.body;
 };
@@ -3049,7 +3077,7 @@ const takeSpaceName = (snap: Snapshot): void => {
 const readPageList = async (): Promise<LvDocument[]> => {
   listReads += 1;
   const started = listReads;
-  const reply = await (tunnel as Tunnel).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
+  const reply = await (tunnel as Connection).request('GET', '/v1/documents', headers('GET', { 'Accept-Encoding': 'gzip' }));
   if (reply.status !== 200) throw new Error(failureOf(reply));
   const listed = (await jsonOf(reply)) as { documents?: LvDocument[]; team_bots?: typeof pageAgents; kit?: string };
   if (started < listApplied) return pageList;
@@ -3059,7 +3087,7 @@ const readPageList = async (): Promise<LvDocument[]> => {
   withEdits();
   kitOfMac = listed.kit ?? '';
   pageAgents = listed.team_bots ?? [];
-  const spacesReply = await (tunnel as Tunnel).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
+  const spacesReply = await (tunnel as Connection).request('GET', '/v1/team/rooms', headers('GET')).catch(() => null);
   const rooms = spacesReply && spacesReply.status === 200 ? ((await jsonOf(spacesReply)) as { rooms?: typeof spaceRows }).rooms ?? [] : [];
   if (started === listApplied) spaceRows = rooms;
   return pageList;
@@ -3227,7 +3255,7 @@ const readRaw = async (): Promise<string> => {
   const silent = 'your Mac did not answer. Try again.';
   if (!connected()) return silent;
   try {
-    const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
+    const reply = await (tunnel as Connection).request('GET', '/v1/arrangement', headers('GET'));
     if (reply.status !== 200) return silent;
     const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown };
     if (pairing !== owner) return silent;
@@ -3466,7 +3494,7 @@ const takesThreads = async (d: LiveDirect): Promise<boolean> => {
   if (d.thread !== '') return true;
   if (!(await until(connected))) throw new Error(lastError || 'Your Mac is not connected.');
   const path = `/v1/team/rooms/${encodeURIComponent(d.space)}/directs/${encodeURIComponent(d.other)}/threads`;
-  const status = (await (tunnel as Tunnel).request('GET', path, headers('GET'))).status;
+  const status = (await (tunnel as Connection).request('GET', path, headers('GET'))).status;
   if (status !== 200 && status !== 404) throw new Error('Your Mac did not answer. Try again.');
   return status === 200;
 };
@@ -3738,6 +3766,7 @@ class GithubError extends Error {
   }
 }
 const githubKept = (store: Store): GithubKept | null => {
+  if (LOCAL) return github ?? null;
   if (github === undefined) {
     let value: string | null = null;
     try {
@@ -3795,10 +3824,14 @@ const githubCall = async (store: Store, method: string, path: string, body?: Rec
   if (!url.startsWith(`${GITHUB_API}/`)) throw new GithubError(0, OUT_OF_REACH);
   let reply: Response;
   try {
-    reply = await fetch(url, {
+    const request = LOCAL ? localFetch(`/github${url.slice(GITHUB_API.length)}`, {
+      method, body: body ? JSON.stringify(body) : undefined,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+    }) : fetch(url, {
       method, body: body ? JSON.stringify(body) : undefined, exactTimeout: 20000,
       headers: { Authorization: `Bearer ${kept.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     });
+    reply = await request;
   } catch {
     throw new GithubError(0, OUT_OF_REACH);
   }
@@ -3871,12 +3904,6 @@ const githubItem = (raw: unknown): LvIssue[] => {
 // A pull request on its page (docs/issues.md, "A pull request"): what GitHub's GraphQL API says of it, and the words
 // of the page. The approvals that this run sent, by `<id> <sha>`, count before GitHub shows them.
 const pullApproved = new Set<string>();
-const PULL_QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-  viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed
-  pullRequest(number: $number) { state merged isDraft mergeStateStatus reviewDecision baseRefName headRefOid viewerDidAuthor
-    viewerLatestReview { state commit { oid } }
-    commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
-      ... on CheckRun { name status conclusion } ... on StatusContext { context state } } } } } } } } } }`;
 interface PullCheck { name?: string; status?: string; conclusion?: string | null; context?: string; state?: string }
 interface PullRepo {
   viewerPermission?: string; squashMergeAllowed?: boolean; mergeCommitAllowed?: boolean; rebaseMergeAllowed?: boolean;
@@ -4076,17 +4103,32 @@ const sources: Sources = {
   // In a build for the tests, the case `keychain-unread` is a read that did not tell: the real one answers on real time,
   // which no step of a test holds.
   loadSaved: async ([_pairs, variant], store, storage) => {
-    if (FIXTURE === '1' && variant === FIXTURE_CASES.keychainUnread) return { answered: false, paired: false, macName: '', deviceId: '', fixture: true };
+    if (LOCAL) {
+      try {
+        localSession = store.get(LOCAL_SESSION) ?? '';
+        if (!localSession) throw new Error('Open the local Coconuts URL printed by the launcher.');
+        const response = await localFetch('/session');
+        if (!response.ok) throw new Error('Open the local Coconuts URL printed by the launcher.');
+        const { id } = await response.json() as { id: string };
+        pairing = { route: `local:${id}`, macName: 'this computer', deviceId: id, token: '', client: '',
+          macKey: '', privateKey: '', publicKey: '' };
+        return { answered: true, paired: true, macName: pairing.macName, deviceId: id, fixture: false, local: true };
+      } catch (error) {
+        settle(failed(error));
+        return { answered: false, paired: false, macName: '', deviceId: '', fixture: false, local: true };
+      }
+    }
+    if (FIXTURE === '1' && variant === FIXTURE_CASES.keychainUnread) return { answered: false, paired: false, macName: '', deviceId: '', fixture: true, local: false };
     if (loadPairing(store)) await within(openKept(store, storage), undefined);
     else if (pairing !== null && (pairingFailed || (doubts < DOUBTS && (await keepsState(storage))))) {
       // The Keychain may have answered while the storage was read.
       if (!loadPairing(store) && pairing !== null) {
         if (!pairingFailed) doubts += 1;
-        return { answered: false, paired: false, macName: '', deviceId: '', fixture: FIXTURE === '1' };
+        return { answered: false, paired: false, macName: '', deviceId: '', fixture: FIXTURE === '1', local: false };
       }
     }
     const saved = loadPairing(store);
-    return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '', fixture: FIXTURE === '1' };
+    return { answered: true, paired: saved !== null, macName: saved?.macName ?? '', deviceId: saved?.deviceId ?? '', fixture: FIXTURE === '1', local: false };
   },
 
   // A wake can finish after the person unpaired. Check the pairing again before posting.
@@ -4212,6 +4254,7 @@ const sources: Sources = {
   // The socket ticket of a round: with the pairing ticket of the setup, or with the client token of the saved pairing.
   prepare: async ([key], store, storage) => {
     roundKey = key;
+    if (LOCAL) return key;
     try {
       let next: Plan;
       let authorization: string;
@@ -4248,6 +4291,7 @@ const sources: Sources = {
 
   // The socket of a round. It opens synchronously, with the ticket that `prepare` kept, and queues what comes.
   socket: ([key]) => {
+    if (LOCAL) return { key, status: 'open', n: 0 };
     const entry = tickets.get(key);
     tickets.delete(key);
     if (!entry) throw new Error('Connect again.');
@@ -4296,14 +4340,17 @@ const sources: Sources = {
 
   // The handshake of a round, then its work: a pairing pairs and keeps the keys; a session with the Mac reads its state.
   sync: async ([key, open], store, storage) => {
-    await within(openKept(store, storage), undefined);
-    const paired = loadPairing(store);
-    if (!open || !conn || conn.key !== key || !plan) return status(key);
+    if (!LOCAL) await within(openKept(store, storage), undefined);
+    const paired = LOCAL ? pairing : loadPairing(store);
+    if (!open || (!LOCAL && (!conn || conn.key !== key || !plan))) return status(key);
     try {
-      if (!tunnel || tunnelKey !== key || tunnel.session.broken) {
+      const currentPlan = plan;
+      if (LOCAL) {
+        tunnel = localConnection;
+      } else if (conn && currentPlan && (!tunnel || !('session' in tunnel) || tunnelKey !== key || tunnel.session.broken)) {
         tunnel = null;
         const c = conn;
-        const made = await connect(linkOf(c), plan.keys, plan.macKey, plan.psk);
+        const made = await connect(linkOf(c), currentPlan.keys, currentPlan.macKey, currentPlan.psk);
         // A socket of a newer round took the place of this one meanwhile.
         if (conn !== c) throw new Error('A new connection replaced this one.');
         tunnel = made;
@@ -4311,15 +4358,16 @@ const sources: Sources = {
       }
       // The tunnel of this round, also when a newer round replaces the module's meanwhile.
       const mac = tunnel;
-      if (plan.kind === 'pair') {
+      if (!mac) return status(key);
+      if (!LOCAL && currentPlan?.kind === 'pair' && 'session' in mac) {
         if (!setup) throw new Error('This code no longer works.');
         const reply = await mac.request('POST', '/v1/pair', { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
           utf8(JSON.stringify({ code: setup.code, device_name: 'Coconuts on Exact' })));
         if (reply.status !== 200) throw new Error(reply.status === 401 ? 'This code no longer works.' : failureOf(reply));
         const made = JSON.parse(text(reply.body)) as { token: string; device_id: string };
         const kept: Pairing = {
-          route: plan.route, macKey: toBase64Url(plan.macKey), macName: setup.name, deviceId: made.device_id, token: made.token,
-          client: clientToken(mac.session.handshakeHash), privateKey: toBase64Url(plan.keys.privateKey), publicKey: toBase64Url(plan.keys.publicKey),
+          route: currentPlan.route, macKey: toBase64Url(currentPlan.macKey), macName: setup.name, deviceId: made.device_id, token: made.token,
+          client: clientToken(mac.session.handshakeHash), privateKey: toBase64Url(currentPlan.keys.privateKey), publicKey: toBase64Url(currentPlan.keys.publicKey),
         };
         store.set(SAVED, JSON.stringify(kept));
         pairing = kept;
@@ -4380,7 +4428,7 @@ const sources: Sources = {
       }
       // The phone keeps the state at most every 10 seconds of the Mac's clock while changes stream, and what is left once
       // a read brings no change.
-      if (next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
+      if (!LOCAL && next && paired && unsaved && (at - cachedAt >= CACHE_EVERY || (page !== null && page.cursor === page.after))) {
         unsaved = false;
         cachedAt = at;
         await saveCache(storage, paired.route, { ...next, titles: Object.fromEntries(openedTitle), spaces: liveSpaces, device: paired.deviceId });
@@ -4526,7 +4574,7 @@ const sources: Sources = {
           await write('POST', `/v1/team/rooms/${encodeURIComponent(agent.space)}/directs/${encodeURIComponent(agent.id)}/messages`, { text: words, ...about });
           // The send names no thread, so the Mac's answer names none: a read of the spaces brings the message into the
           // chat of the thread that the Mac chose (a page's message goes to the thread of that page).
-          await readSpaces(tunnel as Tunnel).catch(() => undefined);
+          await readSpaces(tunnel as Connection).catch(() => undefined);
           if (latest) liveState = fromSnapshot(latest);
           version += 1;
           return { ok: true, error: '' };
@@ -4595,7 +4643,7 @@ const sources: Sources = {
         if (file.html !== undefined) body = new TextEncoder().encode(safeHtml(file.html));
         else {
           if (!connected()) return pageFailed(id, file.name, lastError || 'Your Mac is not connected.');
-          const reply = await (tunnel as Tunnel).request('GET', file.path, headers('GET'));
+          const reply = await (tunnel as Connection).request('GET', file.path, headers('GET'));
           if (reply.status !== 200) return pageFailed(id, file.name, failureOf(reply));
           body = html ? new TextEncoder().encode(safeHtml(new TextDecoder().decode(reply.body))) : reply.body;
         }
@@ -4674,7 +4722,7 @@ const sources: Sources = {
       return { id, title: page.title, text: [page.title, page.summary ?? ''].filter((t) => t !== '').join('\n\n'), error: '' };
     }
     try {
-      const reply = await (tunnel as Tunnel).request('GET', `/v1/documents/${encodeURIComponent(id)}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
+      const reply = await (tunnel as Connection).request('GET', `/v1/documents/${encodeURIComponent(id)}`, headers('GET', { 'Accept-Encoding': 'gzip' }));
       if (reply.status !== 200) return { id, title: '', text: '', error: failureOf(reply) };
       const pageJson = (await jsonOf(reply)) as { title?: string; content?: string };
       return { id, title: pageJson.title ?? '', text: pageJson.content ?? '', error: '' };
@@ -4970,7 +5018,7 @@ const sources: Sources = {
     try {
       const made = (await write('POST', `/v1/team/rooms/${encodeURIComponent(space.space)}/groups`, { name: title, members, ...(agentChat === '' ? {} : { agent: agentChat.slice(3) }) })) as { group?: LvGroup };
       wrote();
-      await readSpaces(tunnel as Tunnel).catch(() => undefined);
+      await readSpaces(tunnel as Connection).catch(() => undefined);
       if (latest) liveState = fromSnapshot(latest);
       version += 1;
       return { id: made.group ? threadChatId(`g-${space.space}-${made.group.id}`, '') : '' };
@@ -4996,7 +5044,7 @@ const sources: Sources = {
     try {
       await write('PATCH', chatBase(direct), { name: title, members });
       wrote();
-      await readSpaces(tunnel as Tunnel).catch(() => undefined);
+      await readSpaces(tunnel as Connection).catch(() => undefined);
       if (latest) liveState = fromSnapshot(latest);
       version += 1;
       return { ok: true, error: '' };
@@ -5018,7 +5066,7 @@ const sources: Sources = {
     try {
       await write('POST', `${chatBase(direct)}/leave`, {});
       wrote();
-      await readSpaces(tunnel as Tunnel).catch(() => undefined);
+      await readSpaces(tunnel as Connection).catch(() => undefined);
       if (latest) liveState = fromSnapshot(latest);
       version += 1;
       return { ok: true, error: '' };
@@ -5272,6 +5320,12 @@ const sources: Sources = {
   // signed out is not signed in, at once.
   loadGithub: async ([live], store, storage) => {
     if (!live) return { answered: true, signedIn: fixtureGithub.signedIn, login: fixtureGithub.signedIn ? 'fixture' : '' };
+    if (LOCAL) {
+      const response = await localFetch('/github/user').catch(() => null);
+      const user = response?.ok ? await response.json() as { login: string } : null;
+      github = user ? { login: user.login, token: '' } : null;
+      return { answered: true, signedIn: github !== null, login: user?.login ?? '' };
+    }
     // A Keychain that keeps failing counts too: after the last doubt the person can sign in again.
     if (!githubKept(store) && github === undefined && githubDoubts < GITHUB_DOUBTS && (githubFailed || (await markedGithub(storage)))) {
       // The Keychain may have answered while the storage was read.
@@ -5288,6 +5342,7 @@ const sources: Sources = {
   // The start of a sign-in (POST /login/device/code): the code that the person types on github.com, the address of
   // that page and the seconds between two asks. The fixture gives a code that GitHub does not know.
   startGithub: async ([live]) => {
+    if (LOCAL) return { ok: false, code: '', address: '', interval: 0, error: 'Sign in with gh auth login in your terminal if needed, then restart the local launcher.' };
     const address = `${GITHUB_SITE}/login/device`;
     if (!live) {
       fixtureGithub.asked = true;
@@ -5365,7 +5420,7 @@ const sources: Sources = {
   // and the login go to the Mac through the tunnel; signed out, the Mac forgets them. A Mac from before the notices
   // does not know the route and changes nothing.
   handGithub: async ([live, signedIn], store) => {
-    if (!live) return { ok: false };
+    if (!live || LOCAL) return { ok: false };
     const kept = signedIn ? githubKept(store) : null;
     try {
       if (kept) await write('PUT', '/v1/device/github', { token: kept.token, login: kept.login });
@@ -5378,7 +5433,8 @@ const sources: Sources = {
   },
 
   // Sign out: the phone forgets the token. GitHub keeps the permission of the app until the person revokes it there.
-  signOutGithub: ([live], store) => {
+  signOutGithub: async ([live], store) => {
+    if (LOCAL && !(await localFetch('/github/logout', { method: 'POST' })).ok) return { ok: false };
     if (live) githubOut(store);
     else [fixtureGithub.signedIn, fixtureGithub.asked] = [false, false];
     return { ok: true };
@@ -5750,7 +5806,7 @@ const sources: Sources = {
       await new Promise<void>((resolve) => setTimeout(resolve, CONNECT_LOOK));
     }
     try {
-      const reply = await (tunnel as Tunnel).request('GET', '/v1/arrangement', headers('GET'));
+      const reply = await (tunnel as Connection).request('GET', '/v1/arrangement', headers('GET'));
       if (reply.status !== 200) return kept();
       const body = (await jsonOf(reply)) as { arrangement?: unknown; error?: unknown; space?: unknown };
       if (pairing !== owner) return layoutOf({});

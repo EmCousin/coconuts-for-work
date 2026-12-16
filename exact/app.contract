@@ -3306,7 +3306,7 @@ component Coconut
                         footer
                           text barNote testId="settings-deleted-note"
                     // Unpair asks first (unpair-phone), in a section of its own, as Sign Out in iOS Settings.
-                    if mode == "live"
+                    if mode == "live" and not saved.local
                       section
                         button press=askUnpair testId="settings-unpair"
                           text `Unpair this ${phone}` color="-exact-system-red"

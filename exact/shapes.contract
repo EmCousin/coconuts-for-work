@@ -620,6 +620,7 @@ shape Saved
   macName: string
   deviceId: string
   fixture: bool
+  local: bool
 
 // The pairing code that this phone shows: the person sends `pair <code>` to their agent, which seals a setup for the
 // rendezvous box of the code on the relay. `id` is the box.
