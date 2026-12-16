@@ -2,7 +2,7 @@
 
 Omarchy can run the Python service and the Exact browser app. The native Exact client is an experimental build target.
 
-## Open the preview in a browser
+## Prepare the web build
 
 Use Bun 1.4.2 or later and Rust via rustup. Set `EXACT` to the Exact checkout named in [Coconuts on Exact](exact.md). In the SDK checkout, run `bun install --frozen-lockfile` and `cargo fetch --locked` before the first build. The pinned SDK also needs this toolchain for the web target:
 
@@ -10,13 +10,7 @@ Use Bun 1.4.2 or later and Rust via rustup. Set `EXACT` to the Exact checkout na
 rustup toolchain install nightly-2026-08-21 --profile minimal --component rust-src --component llvm-tools
 ```
 
-Then, from the Coconuts checkout:
-
-```sh
-(cd exact && COCONUT_FIXTURE=1 bun exact.mjs web)
-```
-
-Open the URL the command prints to see sample chats, pages, and GitHub issues. This does not need the Coconuts service or a GitHub login.
+To open Coconuts on this computer, use [the live browser setup below](#open-the-live-app-on-this-computer). Exact's `bun exact.mjs web` development server (usually port 8765) opens the unpaired client. `COCONUT_FIXTURE=1` makes test data available to the test runner; it does not start a demo.
 
 ## Build the native desktop client
 
@@ -109,6 +103,6 @@ python3 linux/local-ui.py --data-dir "$data" --dist exact/.exact/local-web \
   --repo OWNER/REPO --member "Desktop browser"
 ```
 
-Open the URL the launcher prints and leave it running. Keep the URL private. Use the same member name on later launches, or pass an existing phone member ID on the first launch to use that member's chats. If the service has more than one active company, pass `--company` with its name or ID. To configure the company agent to use the same repo, add `--agent-folder /path/to/agent`.
+Open the private URL that `linux/local-ui.py` prints on port 8970 and leave the launcher running. The browser connects directly to the service and does not need a phone pairing link. Use the same member name on later launches, or pass an existing phone member ID on the first launch to use that member's chats. If the service has more than one active company, pass `--company` with its name or ID. To configure the company agent to use the same repo, add `--agent-folder /path/to/agent`.
 
 The browser talks to the service on this computer. The GitHub token stays in the launcher. Company sync and phone connections still use the deployment relay.
