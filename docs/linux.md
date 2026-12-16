@@ -32,7 +32,7 @@ Run the binary whose path the build prints. To build against a real deployment, 
 COCONUTS_COMPANY=/path/to/company.json scripts/exact-own-id.sh linux
 ```
 
-See [the company of a deployment](company.md) for what belongs in that file. Live pairing needs a supported Mac host on that deployment's relay. Live pairing on the Linux client has not been verified.
+See [the company of a deployment](company.md) for what belongs in that file. Live pairing uses that deployment's relay. Live pairing on the Linux client has not been verified.
 
 ## Run the local service
 
@@ -63,7 +63,30 @@ uv pip install --python "$data/team-venv/bin/python" -r linux/requirements.txt
 
 Use a [deployment company file](company.md) with a reachable HTTPS relay. With the service running, `python3 scripts/team.py --data-dir "$data" create --name "Example Team"` creates a company. Replace `create --name "Example Team"` with `join` to join an existing company using an invite link on standard input.
 
-The Linux helper uses the service's existing periodic sync. Run `python3 scripts/team.py --data-dir "$data" sync` to sync immediately. The relay sidecar for pairing clients is still Mac-only.
+The Linux helper uses the service's existing periodic sync. Run `python3 scripts/team.py --data-dir "$data" sync` to sync immediately.
+
+## Pair a phone with this host
+
+Create or join the company first. Install the Python relay host from the checkout root. It needs Python 3.11 or later and three Python packages; it needs no Swift compiler or native app.
+
+```sh
+data="${XDG_STATE_HOME:-$HOME/.local/state}/coconuts"
+uv venv --python /usr/bin/python3 "$data/tunnel-venv"
+uv pip install --python "$data/tunnel-venv/bin/python" -r scripts/tunnel-requirements.txt
+python3 scripts/tunnel.py route --data-dir "$data" --relay https://relay.example
+touch "$data/team-phones"
+unit="$(systemd-escape --path --template=coconuts@.service "$PWD")"
+systemctl --user restart "$unit"
+python3 scripts/tunnel.py status --data-dir "$data"
+```
+
+Replace `https://relay.example` with the HTTPS relay in your [deployment company file](company.md). When status is `connected`, make a one-time link:
+
+```sh
+python3 scripts/pairing.py --data-dir "$data" --member "Member name"
+```
+
+Paste the link into Coconuts on the iPhone. If the host has more than one company, add `--company` with its name or ID. The Python relay host carries phone requests; encrypted phone notifications still use the macOS notification helper. If needed, check `logs/tunnel-error.log` in the service data directory.
 
 ## Open the live app on this computer
 
@@ -88,4 +111,4 @@ python3 linux/local-ui.py --data-dir "$data" --dist exact/.exact/local-web \
 
 Open the URL the launcher prints and leave it running. Keep the URL private. Use the same member name on later launches, or pass an existing phone member ID on the first launch to use that member's chats. If the service has more than one active company, pass `--company` with its name or ID. To configure the company agent to use the same repo, add `--agent-folder /path/to/agent`.
 
-The browser talks to the service on this computer. The GitHub token stays in the launcher. Company sync still uses the deployment relay, and a phone still needs a host with the relay sidecar.
+The browser talks to the service on this computer. The GitHub token stays in the launcher. Company sync and phone connections still use the deployment relay.

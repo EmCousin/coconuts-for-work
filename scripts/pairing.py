@@ -78,9 +78,12 @@ def tunnel_ticket(secret: str) -> tuple[str, str]:
     return hashlib.sha256(ticket.encode()).hexdigest(), hkdf(data, "coconut pairing psk").hex()
 
 
-def mac_name() -> str:
-    result = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, check=False)
-    return (result.stdout.strip() or socket.gethostname().removesuffix(".local"))[:80]
+def host_name() -> str:
+    if sys.platform == 'darwin':
+        result = subprocess.run(["scutil", "--get", "ComputerName"], capture_output=True, text=True, check=False)
+        if result.stdout.strip():
+            return result.stdout.strip()[:80]
+    return socket.gethostname().removesuffix(".local")[:80]
 
 
 def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
@@ -108,7 +111,7 @@ def tunnel_payload(data: Path, member: list[str] | None = None) -> dict:
     temporary.chmod(0o600)
     os.replace(temporary, path)
     return validate(dict(version=2, relay=route["relay"], route=route["route"], mac_key=route["mac_key"],
-                            secret=secret, expires=expires, name=mac_name()))
+                         secret=secret, expires=expires, name=host_name()))
 
 
 def link(payload: dict) -> str:
@@ -164,9 +167,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stdin", action="store_true", help="Read setup JSON privately from standard input.")
     parser.add_argument("--share", action="store_true", help="Accepted for older callers. The command always prints the link.")
+    parser.add_argument("--data-dir", type=Path, default=host.DEFAULT_DATA)
+    parser.add_argument("--member", help="Name of the member pairing their phone.")
+    parser.add_argument("--company", help="Company name or ID, if this host has more than one.")
     args = parser.parse_args()
+    if args.company and not args.member:
+        parser.error("--company requires --member")
     try:
-        payload = json.load(sys.stdin) if args.stdin else local_payload()
+        member = ["--member", args.member, *(["--team", args.company] if args.company else [])] if args.member else None
+        payload = json.load(sys.stdin) if args.stdin else tunnel_payload(args.data_dir.resolve(), member)
         render(payload)
     except (ValueError, KeyError, OSError):
         raise SystemExit("Coconuts could not create the setup link. Check the host.") from None

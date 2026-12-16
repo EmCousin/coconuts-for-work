@@ -1,0 +1,3 @@
+cryptography>=43
+noiseprotocol==0.3.1
+websockets>=15,<17

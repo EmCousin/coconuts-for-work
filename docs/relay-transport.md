@@ -1,10 +1,10 @@
 # Relay transport
 
-The iPhone and the Mac talk only through the Cloudflare relay. The relay forwards ciphertext. It sees route IDs, timing, and sizes, never content. The backend listens only on `127.0.0.1`, so the Mac needs no VPN and no open port.
+The iPhone and its host (macOS or Linux) talk only through the Cloudflare relay. The relay forwards ciphertext. It sees route IDs, timing, and sizes, never content. The backend listens only on `127.0.0.1`, so the host needs no VPN and no open port.
 
 ## Encryption
 
-The Mac tunnel sidecar compiles `tunnel/Noise.swift` and `tunnel/TunnelFrames.swift`, with CryptoKit only. The iPhone app has the same protocol in TypeScript (`exact/tunnel.ts`).
+The native macOS sidecar compiles `tunnel/Noise.swift` and `tunnel/TunnelFrames.swift`, with CryptoKit only. The Python sidecar uses `noiseprotocol`, `cryptography`, and `websockets`. Both speak the same protocol as the iPhone app (`exact/tunnel.ts`).
 
 - **Pairing:** `Noise_IKpsk2_25519_ChaChaPoly_SHA256`. The pre-shared key comes from the one-time secret in the pairing link.
 - **Normal sessions:** `Noise_IK_25519_ChaChaPoly_SHA256`.
@@ -45,7 +45,11 @@ One ciphertext holds one `TunnelFrame`: `type u8 | stream u32 (big-endian) | fla
 
 The iPhone opens odd stream numbers. Each stream starts with a window of 1 MB, so a large state download, file transfers, and long polls share one socket.
 
-## Mac tunnel sidecar
+## Tunnel sidecar
+
+On Linux the service starts the Python sidecar; see [Pair a phone with this host](linux.md#pair-a-phone-with-this-host). A macOS checkout can also use the Python sidecar: install the same requirements into `<data>/tunnel-venv` with Python 3.11 or later, run `python3 scripts/tunnel.py route --data-dir <data>`, and restart the checkout's service. If that checkout runs the older tunnel LaunchAgent, use `tunnel.py rebuild` instead to restart that agent. The existing identity, route, and paired phone keys keep their formats.
+
+### Native macOS sidecar
 
 `scripts/tunnel-sidecar.swift` is the Mac end of the tunnel. `scripts/tunnel.py` compiles it with `tunnel/Noise.swift`, `tunnel/TunnelFrames.swift`, and `scripts/tunnel-events.swift`, and installs it as the LaunchAgent `com.acme.coconuts.login.tunnel`.
 

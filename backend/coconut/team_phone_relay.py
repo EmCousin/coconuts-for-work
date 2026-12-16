@@ -48,7 +48,8 @@ def stop_left(root) -> None:
                                    timeout=5).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return False
-        return f'tunnel-sidecar run --data-dir {Path(root)} --backend ' in words
+        return any(f'{name} run --data-dir {Path(root)} --backend ' in words
+                   for name in ('tunnel-sidecar', 'portable_tunnel.py'))
 
     if ours():
         try:

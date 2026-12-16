@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, install, and inspect Coconuts' tunnel sidecar, which connects this Mac to the relay.
+"""Build, install, and inspect the sidecar that connects this host to the relay.
 
 The sidecar (scripts/tunnel-sidecar.swift) runs as the LaunchAgent `<mac.label_prefix>.tunnel` of the company file
 (docs/company.md). It forwards each iPhone request from the relay to the backend's loopback listener on
@@ -9,8 +9,10 @@ from pathlib import Path
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
+import tempfile
 
 from host import (DEFAULT_DATA, ROOT, TUNNEL_LABEL, TUNNEL_PORT, deployment, private_directory, refuse_example,
                   write_agent)
@@ -44,10 +46,36 @@ def app_sidecar() -> Path | None:
     return Path(value) if value else None
 
 
+def portable_python(data_dir: Path) -> Path | None:
+    python = data_dir.resolve() / 'tunnel-venv/bin/python'
+    return python if sys.platform == 'linux' or python.is_file() else None
+
+
 def build(data_dir: Path) -> Path:
     if app_sidecar() is not None:
         tunnel_directory(data_dir)
         return app_sidecar()
+    python = portable_python(data_dir)
+    if python is not None:
+        source = ROOT / 'scripts/portable_tunnel.py'
+        if not python.is_file() or subprocess.run(
+                [str(python), str(source), '--help'],
+                capture_output=True).returncode:
+            raise SystemExit('Install the relay host dependencies in <data>/tunnel-venv (docs/linux.md).')
+        directory = tunnel_directory(data_dir)
+        target = directory / 'tunnel-sidecar'
+        command = shlex.join([str(python), '-u', str(source)])
+        with tempfile.NamedTemporaryFile(mode='w', dir=directory, delete=False) as helper:
+            pending = Path(helper.name)
+            try:
+                helper.write(f'#!/bin/sh\nexec {command} "$@"\n')
+                helper.flush()
+                pending.chmod(0o700)
+                pending.replace(target)
+            finally:
+                pending.unlink(missing_ok=True)
+        (directory / 'sidecar.sha256').unlink(missing_ok=True)
+        return target
     compile_sidecar(data_dir)
     return data_dir.resolve() / 'tunnel/tunnel-sidecar'
 
@@ -121,13 +149,19 @@ def rebuild(data_dir: Path) -> None:
     if app_sidecar() is not None:
         app_rebuild(data_dir)
         return
+    if sys.platform == 'linux':
+        build(data_dir)
+        print('Installed the relay host. Restart the Coconuts service to load it.')
+        return
     if not loaded():
         if uninstalled_marker(data_dir).is_file():
             print('The tunnel sidecar is uninstalled. Nothing to rebuild.')
             return
         install(data_dir, saved_relay(data_dir) or RELAY_URL)
         return
-    if not compile_sidecar(data_dir):
+    if portable_python(data_dir) is not None:
+        build(data_dir)
+    elif not compile_sidecar(data_dir):
         print('The tunnel sidecar is up to date.')
         return
     if launchctl('kickstart', '-k', f'gui/{os.getuid()}/{LABEL}').returncode:
@@ -158,7 +192,11 @@ def route(data_dir: Path, relay: str = RELAY_URL) -> None:
     """Register a route with the relay once. `coconuts settings phones on` runs this. It also gives the Mac the
     sender key of its notifications (`<data>/push/sender.key`, backend/coconut/team_phone_push.py). `relay` is for a
     relay on this Mac, in a test or a preview."""
+    if (data_dir.resolve() / 'tunnel/route.json').is_file() and app_sidecar() is None and portable_python(data_dir):
+        build(data_dir)
     register(data_dir, relay)
+    if app_sidecar() is None and portable_python(data_dir):
+        return
     try:
         build_encryption(data_dir.resolve() / 'push')
     except (OSError, subprocess.SubprocessError, SystemExit):
@@ -192,6 +230,8 @@ def main() -> None:
     parser.add_argument('--data-dir', type=Path, default=DEFAULT_DATA)
     parser.add_argument('--relay', default=RELAY_URL)
     args = parser.parse_args()
+    if sys.platform == 'linux' and args.command in ('install', 'uninstall'):
+        parser.error('On Linux, manage the Coconuts service with systemctl --user (docs/linux.md).')
     try:
         if args.command == 'build':
             print(build(args.data_dir))
@@ -207,7 +247,7 @@ def main() -> None:
             print(json.dumps(status(args.data_dir), indent=2))
     except subprocess.CalledProcessError as error:
         sys.exit(error.stderr.strip() if isinstance(error.stderr, str) and error.stderr else
-                 'The tunnel sidecar did not build or start. Check the Xcode Command Line Tools.')
+                 'The relay host did not build or start. See its error output.')
 
 
 if __name__ == '__main__':
