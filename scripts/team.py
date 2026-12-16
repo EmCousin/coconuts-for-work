@@ -134,7 +134,9 @@ def main() -> None:
     commands.add_parser('sync', help='Read each room from the relay now, then print the rooms.')
     create = commands.add_parser('create', help='Make a room. This Mac is its admin.')
     create.add_argument('--name', required=True, help='The name of the company.')
-    create.add_argument('--relay', help='The HTTPS address of another relay.')
+    location = create.add_mutually_exclusive_group()
+    location.add_argument('--relay', help='The HTTPS address of another relay.')
+    location.add_argument('--local', action='store_true', help='Keep the company on this computer.')
     join = commands.add_parser('join', help='Join a room with the invite link on standard input.')
     for command in (create, join):
         command.add_argument('--member-name', help='The name that the people of the company see for this Mac.')
@@ -166,6 +168,8 @@ def main() -> None:
         body = dict(member(args), name=args.name)
         if args.relay:
             body['relay'] = args.relay
+        if args.local:
+            body['local'] = True
         answer = call(args.data_dir, 'POST', '/v1/team/rooms', body)
     elif args.command == 'join':
         answer = call(args.data_dir, 'POST', '/v1/team/join', dict(member(args), link=read_link()))

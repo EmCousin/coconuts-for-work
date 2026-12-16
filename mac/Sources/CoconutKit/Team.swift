@@ -23,7 +23,7 @@ public enum CompanyOption {
 /// Python (`chatArguments`), not this tool.
 public enum TeamCommand: Equatable, Sendable {
     case show(json: Bool, noun: String = "company")
-    case create(name: String, memberName: String?, relay: String?)
+    case create(name: String, memberName: String?, relay: String?, local: Bool = false)
     case join(name: String?)
     case newBot(String, home: String?)
     case addBot(String, team: String?)
@@ -34,7 +34,7 @@ public enum TeamCommand: Equatable, Sendable {
 
     public static let usage = """
         Usage: coconuts company [--json]
-               coconuts company create <name> [--member-name <text>] [--json]
+               coconuts company create <name> [--member-name <text>] [--local] [--json]
                coconuts company join [--name <text>] [--json]       (the invite link on standard input)
                coconuts company leave --confirm <name of the company> [--company <name or ID>] [--json]
                coconuts agent new <name> [--home <path>] [--json]
@@ -92,6 +92,7 @@ public enum TeamCommand: Equatable, Sendable {
         var positional: [String] = []
         var options: [String: String] = [:]
         var confirmed = false
+        var local = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -103,6 +104,10 @@ public enum TeamCommand: Equatable, Sendable {
             // `--confirm` of connect-chat takes no value: the plan of the command is the question.
             if argument == "--confirm" && arguments.first == "connect-chat" {
                 confirmed = true
+                continue
+            }
+            if argument == "--local" && arguments.first == "create" && !local {
+                local = true
                 continue
             }
             guard argument.hasPrefix("--") else {
@@ -134,8 +139,9 @@ public enum TeamCommand: Equatable, Sendable {
         case "create":
             // --relay names a relay on this Mac, for a test. The usage does not show it.
             try only(["--member-name", "--relay"])
-            guard positional.count == 2 else { throw TeamFailure.usage }
-            return .create(name: positional[1], memberName: options["--member-name"], relay: options["--relay"])
+            guard positional.count == 2, !local || options["--relay"] == nil else { throw TeamFailure.usage }
+            return .create(name: positional[1], memberName: options["--member-name"], relay: options["--relay"],
+                           local: local)
         case "join":
             try only(["--name"])
             guard positional.count == 1 else { throw TeamFailure(lines: [linkArgument], status: 64) }
@@ -367,8 +373,8 @@ public struct TeamTool: Sendable {
             switch command {
             case .show(let listJSON, let noun):
                 return try await show(json: listJSON || json, noun: noun)
-            case .create(let name, let memberName, let relay):
-                return try await create(name: name, memberName: memberName, relay: relay, json: json)
+            case .create(let name, let memberName, let relay, let local):
+                return try await create(name: name, memberName: memberName, relay: relay, local: local, json: json)
             case .join(let name):
                 return try await join(name: name, json: json)
             case .newBot(let name, let home):

@@ -544,8 +544,8 @@ public struct PairLink: Equatable, Sendable {
 extension TeamTool {
     /// `coconuts company create <name>`: make a company. This Mac is its admin. It replaces `python3 scripts/team.py create`
     /// for a person and an agent. `relay` is a relay on this Mac, for a test or a preview.
-    func create(name: String, memberName: String?, relay: String?, json: Bool = false) async throws -> TeamOutput {
-        let data = try await makeSpaceAnswer(name: name, memberName: memberName, relay: relay)
+    func create(name: String, memberName: String?, relay: String?, local: Bool = false, json: Bool = false) async throws -> TeamOutput {
+        let data = try await makeSpaceAnswer(name: name, memberName: memberName, relay: relay, local: local)
         let room = try JSONDecoder.team.decode(Answer.self, from: data).room
         if json { return TeamOutput(lines: [try AgentTool.text(data)]) }
         return TeamOutput(lines: ["This Mac made \(room.name).", "ID: \(room.room)",
@@ -558,11 +558,12 @@ extension TeamTool {
     }
 
     /// The answer of the service to `POST /v1/team/rooms`: `{"room": <the space>}`.
-    func makeSpaceAnswer(name: String, memberName: String?, relay: String?) async throws -> Data {
-        if try decode(try await call("GET", "/v1/team/rooms")).helper == false { throw TeamFailure.noHelper }
+    func makeSpaceAnswer(name: String, memberName: String?, relay: String?, local: Bool = false) async throws -> Data {
+        if !local, try decode(try await call("GET", "/v1/team/rooms")).helper == false { throw TeamFailure.noHelper }
         var body: [String: Any] = ["name": name]
         if let memberName { body["member_name"] = memberName }
         if let relay { body["relay"] = relay }
+        if local { body["local"] = true }
         return try await call("POST", "/v1/team/rooms", body)
     }
 }

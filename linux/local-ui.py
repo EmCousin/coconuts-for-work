@@ -99,7 +99,7 @@ class LocalUI(ThreadingHTTPServer):
                 raise ValueError('The browser device is no longer paired. Check the service and its tunnel port.')
             return device
         self.phone('GET', '/health', {})
-        code, _, _ = phone_pairing(data, member, company)
+        code, _, _ = phone_pairing(data, member, company, local_browser=True)
         peer = secrets.token_hex(32)
         body = json.dumps({'code': code, 'device_name': 'Coconuts browser'})
         status, _, reply = self.phone('POST', '/v1/pair', {'X-Coconut-Peer': peer, 'Content-Type': 'application/json'},

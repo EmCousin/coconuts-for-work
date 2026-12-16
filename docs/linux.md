@@ -44,6 +44,17 @@ The service stores its data in `${XDG_STATE_HOME:-$HOME/.local/state}/coconuts` 
 
 To check the local runner without model credentials, run `python3 scripts/runner_check.py` from the checkout.
 
+## Create a company on this computer
+
+With the service running, create a local company. This doesn't need a relay, a company configuration file, or the company sync helper.
+
+```sh
+data="${XDG_STATE_HOME:-$HOME/.local/state}/coconuts"
+python3 scripts/team.py --data-dir "$data" create --local --name "My company"
+```
+
+Then [open the live browser app](#open-the-live-app-on-this-computer). A local company stays on this computer: it can't send invites, pair a phone, or publish a page to the web. GitHub access still needs an internet connection.
+
 ## Sync a company
 
 The Linux service can use the Python company helper. From the checkout root, install the helper in the service's state directory:
@@ -84,7 +95,7 @@ Paste the link into Coconuts on the iPhone. If the host has more than one compan
 
 ## Open the live app on this computer
 
-Set up the local service and company helper above, then create or join a company on your deployment's relay. Sign in to GitHub with `gh auth login` if `gh auth status` shows no account. The browser inbox reads the repository you pass to `--repo` using that login.
+Start the service and create a local company, or create or join a company on your deployment's relay using the steps above. Sign in to GitHub with `gh auth login` if `gh auth status` shows no account. The browser inbox reads the repository you pass to `--repo` using that login.
 
 Enable the local service's device routes and restart it:
 
@@ -98,8 +109,8 @@ systemctl --user restart "$unit"
 From the checkout root, build and launch:
 
 ```sh
-(cd exact && COCONUT_LOCAL=1 COCONUT_FIXTURE=0 bun exact.mjs web-build --render none --out .exact/local-web)
-python3 linux/local-ui.py --data-dir "$data" --dist exact/.exact/local-web \
+(cd exact && COCONUT_LOCAL=1 COCONUT_FIXTURE=0 bun exact.mjs web-build --render none --out dist/local-web)
+python3 linux/local-ui.py --data-dir "$data" --dist exact/dist/local-web \
   --repo OWNER/REPO --member "Desktop browser"
 ```
 

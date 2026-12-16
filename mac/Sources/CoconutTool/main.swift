@@ -47,8 +47,8 @@ let commands = [
           company [--json]
                     Print the companies of this Mac: the name, the state, the admin, the members, the agents and the
                     sync error. --json prints the answer of the service as JSON.
-          company create <name> [--member-name <text>] [--json]
-                    Make a company. This Mac is its admin. --member-name is your name in the member list. --json
+          company create <name> [--member-name <text>] [--local] [--json]
+                    Make a company. --local keeps it on this computer. --member-name is your name in the member list. --json
                     prints the answer of the service as JSON: the new company in room.
           company join [--name <text>] [--json]
                     Join a company with the invite link on standard input. The link is a secret: pipe it to the

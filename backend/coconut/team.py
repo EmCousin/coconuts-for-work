@@ -10,7 +10,7 @@ The routes are for the tools on this Mac (server.py). A tool calls them on the m
 phone of a member has routes of its own (team_phones.py).
 
 - `GET /v1/team/rooms`: the spaces with their members, their agents and their sync state, and the agents of this Mac.
-- `POST /v1/team/rooms` with `{name, member_name, avatar, color, relay}`: make a space. This Mac is its admin.
+- `POST /v1/team/rooms` with `{name, member_name, avatar, color, relay, local}`: make a company. `local: true` keeps it on this host.
 - `PATCH /v1/team/rooms/<room>` with `{member_name, avatar, color}`: change what the space sees for this Mac.
 - `POST /v1/team/rooms/<room>/invites` with `{ttl, uses}`: make an invite link. Each member of an active space can do
   this.
@@ -60,7 +60,7 @@ from .team_pages import TeamPages
 from .team_relay import HEX64, TeamRelay, TeamRelayError, relay_origin
 from .team_socket import TeamSocket
 from .team_store import ACTIVE, JOINING, MAX_TICKET_SECONDS, MEMBER_LIMITS, SCHEMA, TeamStore, unicode_text
-from .team_sync import INACTIVE, ROOM_ERRORS, TEAM_EVENT, TeamSync, member_payload, room_error, utc_now
+from .team_sync import INACTIVE, ROOM_ERRORS, TEAM_EVENT, TeamSync, encode_payload, member_payload, room_error, utc_now
 from .team_typing import TeamTyping
 
 __all__ = ['SCHEMA', 'Team']
@@ -319,7 +319,8 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         view = {'room': space['room'], 'name': space['name'], 'relay': space['relay'], 'state': space['state'],
                 'member': space['member'], 'admin': space['admin'], 'is_admin': is_admin,
                 # Each member of an active space invites (team_invite). The app shows Invite only with this field.
-                'can_invite': space['state'] == ACTIVE, 'epoch': space['epoch'],
+                'can_invite': space['state'] == ACTIVE and bool(space['relay']), 'epoch': space['epoch'],
+                'local': not space['relay'],
                 # A space has no chat of people, so no message to delete. An older app reads the field.
                 'can_delete_messages': False,
                 'created_at': space['created_at'], 'members': members,
@@ -352,6 +353,21 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         from .service_base import ServiceError
         name = checked_name(data.get('name'), 'the name of the company', person=False)
         profile = member_profile(data)
+        local = data.get('local', False)
+        if type(local) is not bool or (local and 'relay' in data):
+            raise ServiceError(400, 'Choose either a local company or a relay.')
+        if local:
+            room_id, member = token_hex(32), token_hex(32)
+            # A local member has no agreement key. Keep the member payload format for the existing local views.
+            profile = dict(profile, entry=token_hex(16), agreement=base64.urlsafe_b64encode(bytes(32)).decode().rstrip('='))
+            with self._team_operation, self.transaction():
+                self.team_store.add_room(room=room_id, relay='', name=name, member=member, admin=member,
+                                         state=ACTIVE, epoch=0, profile=json.dumps(profile), created_at=utc_now(),
+                                         layout_agent='')
+                space = self.team_store.room(room_id)
+                self._team_accept_local(space, profile['entry'], True, encode_payload(member_payload(profile), 1, utc_now()))
+            self.team_wake()
+            return self._team_answer(room_id)
         try:
             relay = relay_origin(data.get('relay') or company.relay_url(self.root))
         except ValueError:
@@ -388,6 +404,8 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         space = self._team_space(room_id)
         if space['state'] != ACTIVE:
             raise ServiceError(409, INACTIVE[space['state']])
+        if not space['relay']:
+            raise ServiceError(409, 'A local company cannot invite another computer.')
         ttl = whole(data, 'ttl', DEFAULT_INVITE_SECONDS, INVITE_SECONDS,
                     'An invite link lasts from 1 minute to 7 days. Choose a time in that range.')
         uses = whole(data, 'uses', 1, INVITE_USES, 'An invite link admits 1 to 64 Macs. Choose a number in that range.')
@@ -548,7 +566,7 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
             # no `delete` entry would stay for the other Macs. When the relay does not answer the leave, the lock
             # goes, the space stays `active` and the Mac is still a member, so a later `member` entry is correct.
             with self._team_space_lock(room_id):
-                if secrets is not None and space['state'] in (ACTIVE, JOINING):
+                if space['relay'] and secrets is not None and space['state'] in (ACTIVE, JOINING):
                     try:
                         if space['state'] == ACTIVE and space['admin'] != space['member']:
                             self._team_retire_member(space)
@@ -591,6 +609,8 @@ class Team(TeamSync, TeamSocket, TeamPages, PublicPages, TeamDirects, TeamEpochs
         space = self._team_space(room_id)
         if space['state'] != ACTIVE:
             raise ServiceError(409, INACTIVE[space['state']])
+        if not space['relay']:
+            raise ServiceError(409, 'Remove a member of a local company with coconuts member remove.')
         if space['admin'] != space['member']:
             raise ServiceError(403, 'Only the admin of the company can remove a member.')
         if member == space['member']:

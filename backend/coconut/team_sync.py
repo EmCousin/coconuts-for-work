@@ -166,8 +166,9 @@ class TeamSync:
         with an open socket waits for its socket or for its long interval (TeamSocket._team_due)."""
         every, woken = self._team_take_wakes()
         with self.lock:
-            spaces = [space['room'] for space in self.team_store.rooms() if space['state'] == ACTIVE]
-        self._team_socket_watch(spaces)
+            spaces = {space['room']: bool(space['relay']) for space in self.team_store.rooms()
+                      if space['state'] == ACTIVE}
+        self._team_socket_watch([room for room, remote in spaces.items() if remote])
         for space in spaces:
             if self.stopping.is_set():
                 return
@@ -235,6 +236,14 @@ class TeamSync:
         agents and the pages that this Mac shares (TeamPages._team_publish), and that each kept entry of this Mac has the
         space key of its epoch. No person is at this Mac, so it writes no `usage` entry."""
         lock = self._team_space_lock(room)
+        with lock:
+            with self.lock:
+                space = self.team_store.room(room)
+            if space is None:
+                return
+            if not space['relay']:
+                self._team_publish(room)
+                return
         if room not in self._team_retried:
             with lock:
                 self._team_retry_waiting(room)
@@ -549,15 +558,22 @@ class TeamSync:
         chat, the text, the reply, the agent and the page. The store does not open an own box again. The body has the
         epoch of the space, or `epoch`: a `key` entry has the epoch before its new one (TeamEpochs).
         """
-        epoch = space['epoch'] if epoch is None else epoch
-        secrets = team_keys.read(self.root, space['room'])
-        key = secrets['keys'].get(str(epoch))
-        if key is None:
-            raise TeamKeysError('This Mac has no room key for its epoch.')
-        self._team_settle(space['room'])
+        if space['relay']:
+            epoch = space['epoch'] if epoch is None else epoch
+            secrets = team_keys.read(self.root, space['room'])
+            key = secrets['keys'].get(str(epoch))
+            if key is None:
+                raise TeamKeysError('This Mac has no room key for its epoch.')
+            self._team_settle(space['room'])
         with self.lock:
             existing = self.team_store.entry(space['room'], entry_id)
         payload = encode_payload(fields, (existing['rev'] if existing else 0) + 1, utc_now())
+        if not space['relay']:
+            with self.transaction():
+                current = self.team_store.room(space['room'])
+                if current is not None:
+                    self._team_accept_local(current, entry_id, kept, payload, existing)
+            return
         body = self.team_helper.seal(space['room'], entry_id, epoch, key, secrets['member_key'], payload)
         if check is not None:
             # A stop blocks the next write. It cannot recall a write already sent to the relay, as with text replies.
@@ -581,6 +597,15 @@ class TeamSync:
                 # The sync reads this write again later. The store then has it already.
                 self.team_store.accept(current, entry, opened)
                 self._team_tell(space['room'])
+
+    def _team_accept_local(self, space, entry_id, kept, payload, existing=None):
+        """Apply this host's entry in the caller's transaction, using the same views as a shared company."""
+        seq = space['seq'] + 1
+        entry = dict(seq=seq, first=existing['first'] if existing else seq, id=entry_id, member=space['member'],
+                     at=int(time.time() * 1000), kept=kept, body=b'')
+        self.team_store.accept(space, entry, read_entry({'epoch': 0, 'payload': payload}))
+        self.team_store.update_room(space['room'], seq=seq)
+        self._team_tell(space['room'])
 
     def _team_settle(self, room_id: str) -> None:
         """Read the space to its end when a write of this Mac got no answer. The relay can have that write. Without

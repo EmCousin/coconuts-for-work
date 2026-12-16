@@ -14,7 +14,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from e2e_support import ROOT, Refused, Scratch  # noqa: E402
+from e2e_support import BACKEND, ROOT, Refused, Scratch, request  # noqa: E402
+sys.path.insert(0, str(BACKEND))
+from coconut.service_base import ServiceError  # noqa: E402
+from coconut.team_phones import phone_pairing  # noqa: E402
 
 EXAMPLE = json.loads((ROOT / 'company.example.json').read_text())
 
@@ -65,6 +68,49 @@ class CompanyFile(unittest.TestCase):
         room = scratch.mac('POST', '/v1/team/rooms', {'name': 'Acme', 'member_name': 'Ann'})['room']
         self.assertEqual(room['relay'], scratch.relay.url)
         self.assertIn(room['room'], scratch.relay.rooms)
+
+    def test_local_company_needs_no_helper_or_relay(self):
+        class WithoutHelper(Scratch):
+            def listening(self):
+                self.environment.pop('COCONUT_TEAM_HELPER')
+                return super().listening()
+
+        scratch = self.start(WithoutHelper())
+        self.assertFalse(scratch.mac('GET', '/v1/team/rooms')['helper'])
+        room = scratch.mac('POST', '/v1/team/rooms', {'name': 'Acme', 'local': True})['room']
+        self.assertTrue(room['local'])
+        self.assertFalse(room['can_invite'])
+        self.assertEqual(room['members'][0]['member'], room['admin'])
+        path = f"/v1/team/rooms/{room['room']}"
+        self.assertEqual(scratch.mac_status('POST', path + '/invites', {}), 409)
+        changed = scratch.mac('PATCH', path, {'member_name': 'Ann'})['room']
+        self.assertEqual(changed['members'][0]['name'], 'Ann')
+        synced = scratch.mac('POST', '/v1/team/sync', {})['rooms'][0]
+        self.assertIsNone(synced['sync']['error'])
+        self.assertFalse(synced['sync']['socket'])
+        self.assertFalse(scratch.relay.rooms)
+        self.assertTrue(scratch.mac('DELETE', path)['left'])
+
+    def test_mixed_companies_keep_pairing_explicit_and_browser_uses_no_relay_slot(self):
+        scratch = self.start(Scratch())
+        scratch.company()
+        phone = scratch.pair('Ann')
+        local = scratch.mac('POST', '/v1/team/rooms', {'name': 'Juno', 'local': True})['room']
+        with self.assertRaisesRegex(ServiceError, 'more than one active company'):
+            phone_pairing(scratch.data, 'Lin')
+        with self.assertRaisesRegex(ServiceError, 'opened in the browser'):
+            phone_pairing(scratch.data, 'Lin', local['room'])
+        peers = scratch.data / 'tunnel' / 'peers.json'
+        peers.parent.mkdir(exist_ok=True)
+        peers.write_text(json.dumps([{'key': phone.peer, 'created': '0'}]
+                                    + [{'key': f'{i:064x}', 'created': str(i)} for i in range(2, 32)]))
+        code, _, _ = phone_pairing(scratch.data, 'Lin', local['room'], local_browser=True)
+        peer = 'ff' * 32
+        paired = request(scratch.tunnel_port, 'POST', '/v1/pair', {'code': code, 'device_name': 'Browser'},
+                         {'X-Coconut-Peer': peer})
+        state = request(scratch.tunnel_port, 'GET', '/v1/state',
+                        headers={'Authorization': f"Bearer {paired['token']}", 'X-Coconut-Peer': peer})
+        self.assertEqual(state['space_name'], 'Juno')
 
 
 if __name__ == '__main__':

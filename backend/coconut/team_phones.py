@@ -117,7 +117,7 @@ def migrate(db) -> None:
 
 
 def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 600,
-                  of: str | None = None) -> tuple[str, int, str | None]:
+                  of: str | None = None, *, local_browser: bool = False) -> tuple[str, int, str | None]:
     """The operator command: a version 2 pairing secret for the phone of a member of a space of this Mac, its expiry
     in Unix seconds, and a line for the operator or None. `team` is the space ID or the name of the space; without it,
     this Mac must have one active space. The store keeps only the hash of the secret.
@@ -148,9 +148,10 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
         try:
             # A member ID names its space.
             home = given and db.execute('SELECT room FROM team_phones WHERE member=?', (given,)).fetchone()
-            spaces = [row for row in db.execute('SELECT room, name, member FROM team_rooms WHERE state=?', (ACTIVE,))
-                     if (team is None or team == row[0] or same_name(team, row[1]))
-                     and (not given or home and home[0] == row[0])]
+            spaces = [row for row in db.execute('SELECT room, name, member, relay FROM team_rooms WHERE state=?',
+                                                (ACTIVE,))
+                       if (team is None or team == row[0] or same_name(team, row[1]))
+                       and (not given or home and home[0] == row[0])]
             if given and not spaces:
                 raise ServiceError(409, 'No phone member of an active company of this Mac has this member ID. Run '
                                         'coconuts member.')
@@ -158,7 +159,9 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                 raise ServiceError(409, 'This Mac has more than one active company. Name one of them.' if spaces
                                    else 'This Mac has no active company.' if team is None
                                    else 'This Mac has no active company with this ID or name.')
-            space = spaces[0][0]
+            space, _, owner, relay = spaces[0]
+            if not relay and not local_browser:
+                raise ServiceError(409, 'A local company can be opened in the browser on this computer.')
             phones = db.execute('SELECT member, name FROM team_phones WHERE room=?', (space,)).fetchall()
             note = None
             if given:
@@ -173,7 +176,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                                             'in place of the name. For another person, choose another name.')
                 # Open with a link (docs/team-log.md, known limits): a failed close, a quote of a copy.
                 linked = of and db.execute('SELECT name FROM team_members WHERE room=? AND member=? AND member!=? '
-                                           'AND bot_only=0', (space, of, spaces[0][2])).fetchone()
+                                           'AND bot_only=0', (space, of, owner)).fetchone()
                 if of and not linked:
                     raise ServiceError(409, 'No member of this company with a Mac has the member ID of --of.')
                 member = token_hex(32)
@@ -185,7 +188,7 @@ def phone_pairing(data_dir, name: str, team: str | None = None, lifetime: int = 
                 # the log. The entry is the member ID: no entry of the log has 64 characters.
                 db.execute("INSERT OR REPLACE INTO team_names (room, entry, member, kind, name) "
                            "VALUES (?, ?, ?, 'member', ?)", (space, member, member, name))
-            full = relay_full(db, path.parent)
+            full = relay_full(db, path.parent) if relay else None
             if full:
                 raise ServiceError(409, full)
             code, expires = issue_pairing_code(db, lifetime, tunnel=True)
@@ -297,14 +300,16 @@ class TeamPhones:
     def phone_pair(self, data: dict, peer: str) -> dict:
         """POST /v1/pair through the tunnel, with a code of `phone_pairing`. The device keeps the member of the code."""
         def bind(device_id):
-            # Only after a valid code. The refusal names no phone of another member: `coconuts member` shows them.
-            if relay_full(self.db, self.root, peer):
-                raise ServiceError(409, 'This Mac has no room for one more phone. Ask its owner to remove a phone.')
             # A device of this Mac always has a member: a code without one (coconuts member pair <code>) pairs nothing.
-            member = self.db.execute('SELECT member FROM pairing WHERE hash=?', (digest(str(data['code'])),)).fetchone()
-            if member[0] is None:
+            member = self.db.execute('''SELECT p.member, r.relay FROM pairing p
+                JOIN team_phones m ON m.member=p.member JOIN team_rooms r ON r.room=m.room WHERE p.hash=?''',
+                                     (digest(str(data['code'])),)).fetchone()
+            if member is None:
                 raise ServiceError(409, 'This code names no member of a company. Ask the owner of the Mac to pair your '
                                         'phone with coconuts member pair <code> <member>.')
+            # A code for a local company is issued only to its browser and needs no relay slot.
+            if member[1] and relay_full(self.db, self.root, peer):
+                raise ServiceError(409, 'This Mac has no room for one more phone. Ask its owner to remove a phone.')
             self.db.execute('UPDATE devices SET member=? WHERE id=?', (member[0], device_id))
             # The limit of pair_device counts failed attempts only here: each member of a space pairs at the same time.
             # Its attempt is the newest row, in this transaction.

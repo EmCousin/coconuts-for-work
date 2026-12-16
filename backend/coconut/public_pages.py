@@ -79,6 +79,10 @@ class PublicPages:
         public = data.get('public')
         if not isinstance(public, bool):
             raise ServiceError(400, 'public must be true or false.')
+        with self.lock:
+            room = self.team_store.room(space)
+        if public and room is not None and not room['relay']:
+            raise ServiceError(409, 'Pages in a local company cannot be made public.')
         found = self._phone_find(space, member, value)
         if found is None:
             from .team_phone_pages import NOT_FOUND
@@ -119,7 +123,7 @@ class PublicPages:
         with self.lock:
             space = self.team_store.room(room)
             sent = {row[0]: row[1] for row in self.db.execute('SELECT key, digest FROM public_sent WHERE room=?', (room,))}
-        if space is None or space['state'] != ACTIVE:
+        if space is None or space['state'] != ACTIVE or not space['relay']:
             return
         marked = self._public_keys(room)
         if not marked and not sent:

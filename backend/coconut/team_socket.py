@@ -389,7 +389,8 @@ class TeamSocket:
         """The spaces for the helper: each active space with its relay and its member token. The key files are read
         without the service lock."""
         with self.lock:
-            spaces = [(space['room'], space['relay']) for space in self.team_store.rooms() if space['state'] == ACTIVE]
+            spaces = [(space['room'], space['relay']) for space in self.team_store.rooms()
+                      if space['state'] == ACTIVE and space['relay']]
         result = []
         for space, relay in spaces:
             try:
