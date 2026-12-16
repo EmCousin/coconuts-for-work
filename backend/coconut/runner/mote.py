@@ -102,7 +102,9 @@ class Mote(Harness):
     label = 'mote'
     sign_in = 'Put the key of the model in {file}, as one line ANTHROPIC_API_KEY=... The file has mode 0600.'
     MISSING = 'Coconuts on this Mac has no copy of mote. Update Coconuts on the Mac.'
-    SIGNED_OUT = 'I cannot answer yet: Coconuts on this Mac is not set up. Open Coconuts on the Mac to finish the set-up.'
+    SIGNED_OUT = ('I cannot answer yet: mote needs a model API key. See the Linux setup guide for model access.'
+                  if sys.platform == 'linux' else
+                  'I cannot answer yet: Coconuts on this Mac is not set up. Open Coconuts on the Mac to finish the set-up.')
     persona = 'SOUL.md'
     takes_key = True
     key_note = ' An agent folder that has a key in its own `.env` keeps that key: mote reads it first.'

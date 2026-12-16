@@ -117,3 +117,16 @@ python3 linux/local-ui.py --data-dir "$data" --dist exact/dist/local-web \
 Open the private URL that `linux/local-ui.py` prints on port 8970 and leave the launcher running. The browser connects directly to the service and does not need a phone pairing link. Use the same member name on later launches, or pass an existing phone member ID on the first launch to use that member's chats. If the service has more than one active company, pass `--company` with its name or ID. To configure the company agent to use the same repo, add `--agent-folder /path/to/agent`.
 
 The browser talks to the service on this computer. The GitHub token stays in the launcher. Company sync and phone connections still use the deployment relay.
+
+## Let the agent answer
+
+Signing in to GitHub lets Coconuts read your repo. For chat replies, the agent also needs access to a model. With the default runner, mote, save your model API key without putting it in shell history:
+
+```sh
+read -rs -p 'Anthropic API key: ' key
+printf '\n'
+printf 'ANTHROPIC_API_KEY=%s\n' "$key" | PYTHONPATH=backend python3 -m coconut.runner key --data-dir "$data"
+unset key
+```
+
+If you already use Claude Code, you can use its existing login instead. Check `claude auth status`, then run `PYTHONPATH=backend python3 -m coconut.runner use claude-code --data-dir "$data"` and restart the service. If the service can't find `claude`, set `COCONUT_CLAUDE` to the absolute path from `command -v claude` in the service environment.
